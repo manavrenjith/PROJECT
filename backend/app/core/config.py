@@ -1,6 +1,6 @@
 import json
 from functools import lru_cache
-from typing import List, Optional, Union
+from typing import Any, Dict, List, Optional, Union
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -253,6 +253,39 @@ class Settings(BaseSettings):
         default=20,
         description="Maximum allowed questions for exam practice sessions",
     )
+
+    # Adaptive Foundations (Event Logging & Experiments)
+    ENABLE_ANSWER_EVENT_LOGGING: bool = Field(
+        default=True,
+        description="Enable non-blocking AnswerEvent logging on answer submissions",
+    )
+    ENABLE_ADAPTIVE_EXPERIMENTS: bool = Field(
+        default=False,
+        description="Enable adaptive experiment arm routing (defaults OFF)",
+    )
+    EXPERIMENT_ARMS: Union[Dict[str, Dict[str, float]], str] = Field(
+        default_factory=lambda: {"default": {"control": 0.5, "treatment": 0.5}},
+        description="Per-experiment arm names and weights mapping (JSON string or dict)",
+    )
+
+    @field_validator("EXPERIMENT_ARMS", mode="before")
+    @classmethod
+    def parse_experiment_arms(cls, v: Any) -> Dict[str, Dict[str, float]]:
+        default_cfg: Dict[str, Dict[str, float]] = {"default": {"control": 0.5, "treatment": 0.5}}
+        if v is None or v == "":
+            return default_cfg
+        parsed = json.loads(v) if isinstance(v, str) else v
+        if not isinstance(parsed, dict) or not parsed:
+            raise ValueError("EXPERIMENT_ARMS must be a non-empty mapping")
+        # Allow flat {arm: weight} shorthand by wrapping under "default"
+        if all(isinstance(val, (int, float)) for val in parsed.values()):
+            return {"default": {str(k): float(val) for k, val in parsed.items()}}
+        result: Dict[str, Dict[str, float]] = {}
+        for exp_name, arms in parsed.items():
+            if not isinstance(arms, dict) or not arms:
+                raise ValueError(f"Experiment '{exp_name}' must map to a non-empty dict of arm weights")
+            result[str(exp_name)] = {str(arm): float(weight) for arm, weight in arms.items()}
+        return result
 
 
 

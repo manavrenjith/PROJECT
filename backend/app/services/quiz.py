@@ -1142,6 +1142,31 @@ class QuizService:
         except Exception as g_exc:
             logger.warning(f"Failed to process gamification for quiz {quiz.id}: {g_exc}")
 
+        # Granular AnswerEvent logging (savepoint-isolated, non-blocking)
+        try:
+            from app.services import answer_events
+
+            await db.flush()
+            event_source = answer_events.map_quiz_type_to_source(getattr(quiz, "quiz_type", None))
+            async with db.begin_nested():
+                for res_item in eval_results:
+                    q_obj = res_item["question"]
+                    await answer_events.record_answer_event(
+                        user_id=user.id,
+                        subject_id=quiz.subject_id,
+                        question_id=q_obj.id,
+                        quiz_attempt_id=attempt_id,
+                        source=event_source,
+                        score=res_item["score"],
+                        is_correct=res_item["is_correct"],
+                        grader=answer_events.map_evaluated_by_to_grader(res_item.get("evaluated_by")),
+                        module=q_obj.module or quiz.module,
+                        topic=q_obj.topic or quiz.topic,
+                        db=db,
+                    )
+        except Exception as evt_exc:
+            logger.warning(f"Failed to record answer events for quiz {quiz.id}: {evt_exc}")
+
         await db.commit()
 
         # Invalidate weak topics cache so latest practice evidence is immediately reflected

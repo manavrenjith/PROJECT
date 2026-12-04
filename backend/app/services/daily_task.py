@@ -849,6 +849,7 @@ TASK OBJECTIVE: {task.description}
                 submission_map[ans_item.question_id] = ans_item.answer
 
         eval_results: List[Dict[str, Any]] = []
+        eval_by_map: Dict[str, str] = {}
         weak_concepts: List[str] = []
         total_score = 0.0
         correct_count = 0
@@ -902,6 +903,7 @@ TASK OBJECTIVE: {task.description}
                 if concept not in weak_concepts:
                     weak_concepts.append(concept)
 
+            eval_by_map[str(q.id)] = eval_by
             eval_results.append({
                 "question_id": str(q.id),
                 "question_order": q.question_order,
@@ -1021,6 +1023,34 @@ TASK OBJECTIVE: {task.description}
             meta["verification_score"] = percentage
             task.metadata_json = meta
             msg = f"Verification test score {percentage}% is below the required {int(passing_threshold)}%. Review the topic and retry."
+
+        # Granular AnswerEvent logging (savepoint-isolated, non-blocking)
+        try:
+            from app.services import answer_events
+
+            await db.flush()
+            event_subject_id = quiz.subject_id or task.subject_id
+            async with db.begin_nested():
+                for res_item in eval_results:
+                    q_id_str = res_item["question_id"]
+                    q_obj = question_map.get(uuid.UUID(q_id_str))
+                    await answer_events.record_answer_event(
+                        user_id=user.id,
+                        subject_id=event_subject_id,
+                        question_id=uuid.UUID(q_id_str),
+                        quiz_attempt_id=attempt.id,
+                        source="DAILY_TASK",
+                        score=res_item["score"],
+                        is_correct=res_item["is_correct"],
+                        grader=answer_events.map_evaluated_by_to_grader(
+                            eval_by_map.get(q_id_str, "DETERMINISTIC")
+                        ),
+                        module=(q_obj.module if q_obj else None) or quiz.module or task.module,
+                        topic=(q_obj.topic if q_obj else None) or quiz.topic or task.topic,
+                        db=db,
+                    )
+        except Exception as evt_exc:
+            logger.warning(f"Failed to record answer events for daily task {task.id}: {evt_exc}")
 
         await db.commit()
         await db.refresh(task)
