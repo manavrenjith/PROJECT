@@ -15,6 +15,9 @@ from app.db.models.rag_evaluation import RAGEvaluation, RAGBenchmarkItem
 from app.db.models.point_transaction import PointTransaction
 from app.db.models.badge import Badge, StudentBadge
 from app.db.models.notification import Notification
+from app.db.models.concept import Concept
+from app.db.models.answer_event import AnswerEvent
+from app.db.models.experiment_assignment import ExperimentAssignment
 
 __all__ = [
     "Base",
@@ -40,5 +43,8 @@ __all__ = [
     "Badge",
     "StudentBadge",
     "Notification",
+    "Concept",
+    "AnswerEvent",
+    "ExperimentAssignment",
 ]
 
