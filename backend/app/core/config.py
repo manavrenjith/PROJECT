@@ -263,6 +263,14 @@ class Settings(BaseSettings):
         default=False,
         description="Enable adaptive experiment arm routing (defaults OFF)",
     )
+    EXAM_CHOICE_DISCOUNT: bool = Field(
+        default=True,
+        description="Divide choice-group question marks by the number of alternatives in the group",
+    )
+    EXAM_WEIGHT_SMOOTHING_PSEUDO_COUNT: float = Field(
+        default=1.0,
+        description="Pseudo-count shrinking single-paper concept weight estimates toward their module average",
+    )
     EXPERIMENT_ARMS: Union[Dict[str, Dict[str, float]], str] = Field(
         default_factory=lambda: {"default": {"control": 0.5, "treatment": 0.5}},
         description="Per-experiment arm names and weights mapping (JSON string or dict)",
