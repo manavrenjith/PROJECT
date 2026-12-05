@@ -271,6 +271,22 @@ class Settings(BaseSettings):
         default=False,
         description="Enable exam-aware adaptive study plan endpoint GET /api/v1/adaptive/plan (defaults OFF)",
     )
+    ENABLE_MASTERY_GAMIFICATION: bool = Field(
+        default=False,
+        description="Enable mastery-based XP, review-day streaks, and evidence badges (defaults OFF)",
+    )
+    MASTERY_DAILY_XP_CAP: int = Field(
+        default=100,
+        description="Daily cap on mastery XP awarded per UTC day",
+    )
+    MASTERY_CALIBRATION_WINDOW: int = Field(
+        default=20,
+        description="Number of recent confidence-rated answers used for Brier calibration score",
+    )
+    MASTERY_CALIBRATED_THRESHOLD: float = Field(
+        default=0.80,
+        description="Minimum 1-Brier calibration score over window required for CALIBRATED badge",
+    )
     ADAPTIVE_PLAN_MIN_EVENTS: int = Field(
         default=20,
         description="Minimum answer events in the subject before the scheduler plan is considered reliable",

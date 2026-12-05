@@ -1,5 +1,5 @@
 import uuid
-from datetime import date
+from datetime import date, datetime
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -136,3 +136,70 @@ class AdaptivePlanResponse(BaseModel):
     parameters_version: str
     reason: Optional[str] = None
     items: List[AdaptivePlanItemResponse]
+
+
+class MasteryModuleBreakdownResponse(BaseModel):
+    """Per-module projected exam score breakdown."""
+
+    module: str
+    projected_marks: float
+    available_marks: float
+    share: float
+    concept_count: int
+
+
+class MasteryStreakResponse(BaseModel):
+    """Review-day streak and freeze counts."""
+
+    current_streak: int = 0
+    freezes_available: int = 0
+    freezes_earned: int = 0
+    freezes_used: int = 0
+    total_review_days: int = 0
+
+
+class MasteryBadgeResponse(BaseModel):
+    """Unlocked mastery badge summary."""
+
+    id: str
+    name: str
+    description: str
+    rarity: str
+    unlocked_at: datetime
+
+
+class MasteryCalibrationResponse(BaseModel):
+    """Brier-based confidence calibration summary over recent rated answers."""
+
+    score: float
+    rated_count: int
+    window_size: int
+    is_calibrated: bool
+
+
+class MasterySummaryResponse(BaseModel):
+    """Mastery-based gamification summary for a student and subject (behind ENABLE_MASTERY_GAMIFICATION)."""
+
+    subject_id: uuid.UUID
+    subject_code: Optional[str] = None
+    subject_name: Optional[str] = None
+    exam_date: date
+    assumed_exam_date: bool
+    reliability: str
+    weights_confidence: str
+    student_events_count: int = 0
+    min_events_required: int = 20
+    projected_score: Optional[float] = None
+    available_marks: Optional[float] = None
+    projected_share: Optional[float] = None
+    per_module: List[MasteryModuleBreakdownResponse] = Field(default_factory=list)
+    uncertainty_note: str
+    streak: MasteryStreakResponse
+    mastered_concepts_count: int = 0
+    mastery_xp_total: int = 0
+    mastery_xp_today: int = 0
+    daily_xp_cap: int = 100
+    recent_badges: List[MasteryBadgeResponse] = Field(default_factory=list)
+    calibration: Optional[MasteryCalibrationResponse] = None
+    rated_answers_count: int = 0
+    calibration_min_rated: int = 20

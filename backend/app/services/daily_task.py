@@ -890,9 +890,15 @@ TASK OBJECTIVE: {task.description}
 
         question_map: Dict[uuid.UUID, QuizQuestion] = {q.id: q for q in quiz.questions}
         submission_map: Dict[uuid.UUID, str] = {}
+        telemetry_map: Dict[uuid.UUID, Dict[str, Optional[int]]] = {}
         for ans_item in answers:
             if ans_item.question_id in question_map:
                 submission_map[ans_item.question_id] = ans_item.answer
+                telemetry_map[ans_item.question_id] = {
+                    "confidence": getattr(ans_item, "confidence", None),
+                    "response_ms": getattr(ans_item, "response_ms", None),
+                    "hints_used": getattr(ans_item, "hints_used", None),
+                }
 
         eval_results: List[Dict[str, Any]] = []
         eval_by_map: Dict[str, str] = {}
@@ -1081,16 +1087,22 @@ TASK OBJECTIVE: {task.description}
 
                 for res_item in eval_results:
                     q_id_str = res_item["question_id"]
-                    q_obj = question_map.get(uuid.UUID(q_id_str))
-                    await answer_events.record_answer_event(
+                    q_uuid = uuid.UUID(q_id_str)
+                    q_obj = question_map.get(q_uuid)
+                    t_meta = telemetry_map.get(q_uuid, {})
+                    raw_hints = t_meta.get("hints_used")
+                    evt = await answer_events.record_answer_event(
                         user_id=user.id,
                         subject_id=event_subject_id,
-                        question_id=uuid.UUID(q_id_str),
+                        question_id=q_uuid,
                         bank_item_id=extract_bank_item_id(q_obj),
                         quiz_attempt_id=attempt.id,
                         source="DAILY_TASK",
                         score=res_item["score"],
                         is_correct=res_item["is_correct"],
+                        response_ms=t_meta.get("response_ms"),
+                        hints_used=int(raw_hints) if raw_hints is not None else 0,
+                        confidence=t_meta.get("confidence"),
                         grader=answer_events.map_evaluated_by_to_grader(
                             eval_by_map.get(q_id_str, "DETERMINISTIC")
                         ),
@@ -1098,6 +1110,12 @@ TASK OBJECTIVE: {task.description}
                         topic=(q_obj.topic if q_obj else None) or quiz.topic or task.topic,
                         db=db,
                     )
+                    if evt is not None and self.settings.ENABLE_MASTERY_GAMIFICATION:
+                        from app.services import mastery_gamification
+
+                        await mastery_gamification.on_answer_logged(
+                            db, user.id, evt, settings=self.settings
+                        )
         except Exception as evt_exc:
             logger.warning(f"Failed to record answer events for daily task {task.id}: {evt_exc}")
 

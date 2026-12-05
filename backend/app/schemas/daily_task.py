@@ -62,6 +62,22 @@ class DailyTaskVerificationAnswer(BaseModel):
 
     question_id: uuid.UUID
     answer: str = Field(..., description="Student's submitted answer text or selected choice")
+    confidence: Optional[int] = Field(
+        default=None,
+        ge=1,
+        le=5,
+        description="Optional self-reported confidence rating (1 to 5)",
+    )
+    response_ms: Optional[int] = Field(
+        default=None,
+        ge=0,
+        description="Optional client-measured response time in milliseconds",
+    )
+    hints_used: Optional[int] = Field(
+        default=None,
+        ge=0,
+        description="Optional number of hints used before submitting this answer",
+    )
 
 
 class DailyTaskVerificationSubmitRequest(BaseModel):

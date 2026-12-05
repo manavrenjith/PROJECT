@@ -1004,6 +1004,7 @@ class QuizService:
         # Build mapping of question_id -> QuizQuestion
         question_map: Dict[uuid.UUID, QuizQuestion] = {q.id: q for q in quiz.questions}
         submission_map: Dict[uuid.UUID, str] = {}
+        telemetry_map: Dict[uuid.UUID, Dict[str, Optional[int]]] = {}
 
         # Validate answers
         for item in answers:
@@ -1018,6 +1019,11 @@ class QuizService:
                     detail=f"Duplicate submission for question ID {item.question_id}.",
                 )
             submission_map[item.question_id] = item.answer
+            telemetry_map[item.question_id] = {
+                "confidence": getattr(item, "confidence", None),
+                "response_ms": getattr(item, "response_ms", None),
+                "hints_used": getattr(item, "hints_used", None),
+            }
 
         eval_results: List[Dict[str, Any]] = []
         weak_topics: List[str] = []
@@ -1201,7 +1207,9 @@ class QuizService:
 
                 for res_item in eval_results:
                     q_obj = res_item["question"]
-                    await answer_events.record_answer_event(
+                    t_meta = telemetry_map.get(q_obj.id, {})
+                    raw_hints = t_meta.get("hints_used")
+                    evt = await answer_events.record_answer_event(
                         user_id=user.id,
                         subject_id=quiz.subject_id,
                         question_id=q_obj.id,
@@ -1210,11 +1218,20 @@ class QuizService:
                         source=event_source,
                         score=res_item["score"],
                         is_correct=res_item["is_correct"],
+                        response_ms=t_meta.get("response_ms"),
+                        hints_used=int(raw_hints) if raw_hints is not None else 0,
+                        confidence=t_meta.get("confidence"),
                         grader=answer_events.map_evaluated_by_to_grader(res_item.get("evaluated_by")),
                         module=q_obj.module or quiz.module,
                         topic=q_obj.topic or quiz.topic,
                         db=db,
                     )
+                    if evt is not None and self.settings.ENABLE_MASTERY_GAMIFICATION:
+                        from app.services import mastery_gamification
+
+                        await mastery_gamification.on_answer_logged(
+                            db, user.id, evt, settings=self.settings
+                        )
         except Exception as evt_exc:
             logger.warning(f"Failed to record answer events for quiz {quiz.id}: {evt_exc}")
 

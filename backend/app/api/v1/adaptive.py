@@ -15,6 +15,7 @@ from app.schemas.adaptive import (
     AdaptivePlanResponse,
     AdaptiveRecommendationsResponse,
     AdaptiveStudyPlanResponse,
+    MasterySummaryResponse,
 )
 from app.services.adaptive_learning import (
     AdaptiveLearningService,
@@ -26,6 +27,7 @@ from app.services.adaptive_plan import (
     build_plan,
 )
 from app.services.experiments import get_effective_arm
+from app.services.mastery_gamification import get_mastery_summary
 
 logger = logging.getLogger(__name__)
 
@@ -126,6 +128,44 @@ async def get_adaptive_plan(
             arm=arm,
             settings=settings,
             write_log=True,
+        )
+    except SubjectNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+
+
+@router.get(
+    "/mastery",
+    response_model=MasterySummaryResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Get mastery-based gamification summary",
+    description="Returns projected exam score, reliability, review-day streak/freezes, mastered concepts count, calibration, and recent badges (gated by ENABLE_MASTERY_GAMIFICATION).",
+)
+async def get_adaptive_mastery(
+    subject_id: uuid.UUID = Query(..., description="Target subject UUID"),
+    exam_date: Optional[date] = Query(
+        default=None, description="Optional target exam date (YYYY-MM-DD)"
+    ),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> MasterySummaryResponse:
+    """Return mastery gamification summary (or 404 when ENABLE_MASTERY_GAMIFICATION is False)."""
+    settings = get_settings()
+    if not settings.ENABLE_MASTERY_GAMIFICATION:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Mastery gamification is not enabled",
+        )
+
+    try:
+        return await get_mastery_summary(
+            session=db,
+            user_id=current_user.id,
+            subject_id=subject_id,
+            exam_date=exam_date,
+            settings=settings,
         )
     except SubjectNotFoundError as exc:
         raise HTTPException(
