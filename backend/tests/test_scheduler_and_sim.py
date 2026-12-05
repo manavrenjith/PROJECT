@@ -26,9 +26,11 @@ from app.learner.scheduler import (
     plan_horizon,
 )
 from app.learner.simulate import (
+    P5sExamAwarePolicy,
     SchedulingPolicy,
     SimCellConfig,
     generate_true_student_spec,
+    shrink_weights,
     simulate_cell,
     simulate_student_trajectory,
 )
@@ -262,3 +264,48 @@ def test_simulator_hides_true_state_and_is_deterministic():
     r1 = simulate_cell(cell, n_students=15, seed=42, n_bootstrap=50)
     r2 = simulate_cell(cell, n_students=15, seed=42, n_bootstrap=50)
     assert r1 == r2
+
+
+def test_shrink_weights_properties():
+    """Verify shrinkage sums correctly, matches raw at k=0, approaches uniform at large k, and gives zero-count > 0."""
+    counts = [10.0, 5.0, 0.0, 3.0, 0.0]
+    n = len(counts)
+    total_marks = 100.0
+
+    # 1. k=0 matches raw counts (scaled to total_marks when requested, or raw sum when None)
+    w_raw = shrink_weights(counts, k=0.0, total_marks=None)
+    assert w_raw == pytest.approx(counts, abs=1e-12)
+
+    w_k0 = shrink_weights(counts, k=0.0, total_marks=total_marks)
+    assert sum(w_k0) == pytest.approx(total_marks, abs=1e-12)
+    expected_raw_scaled = [total_marks * (c / sum(counts)) for c in counts]
+    assert w_k0 == pytest.approx(expected_raw_scaled, abs=1e-12)
+    assert w_k0[2] == 0.0
+    assert w_k0[4] == 0.0
+
+    # 2. Positive k gives zero-count concepts strictly positive weight and preserves total_marks
+    for k in (1.0, 2.0, 4.0, 8.0):
+        w_k = shrink_weights(counts, k=k, total_marks=total_marks)
+        assert sum(w_k) == pytest.approx(total_marks, abs=1e-12)
+        assert w_k[2] > 0.0
+        assert w_k[4] > 0.0
+        # Zero-count weight formula: 100 * (k / n) / (total + k)
+        expected_zero = total_marks * (k / n) / (sum(counts) + k)
+        assert w_k[2] == pytest.approx(expected_zero, abs=1e-12)
+
+    # 3. Large k approaches uniform (total_marks / n)
+    w_large = shrink_weights(counts, k=1_000_000.0, total_marks=total_marks)
+    assert sum(w_large) == pytest.approx(total_marks, abs=1e-12)
+    uniform = total_marks / float(n)
+    for w in w_large:
+        assert w == pytest.approx(uniform, abs=1e-3)
+
+    # 4. P5sExamAwarePolicy preserves total marks and gives unseen concepts positive weight
+    concepts = [
+        ConceptInfo(f"c{i}", "M1", c * (5.0 / 3.0))
+        for i, c in enumerate(counts)
+    ]
+    p5s = P5sExamAwarePolicy(k=4.0)
+    smoothed = p5s.smoothed_concepts(concepts)
+    assert sum(c.weight for c in smoothed) == pytest.approx(sum(c.weight for c in concepts), abs=1e-12)
+    assert all(c.weight > 0.0 for c in smoothed)

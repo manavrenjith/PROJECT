@@ -122,3 +122,10 @@ This amendment defines a **new, post-hoc** evaluation of a smoothed variant `P5s
 > `P5s` is claimed useful only if, in the moderate-misspecification setting averaged over the grid, the paired advantage over the strongest baseline has a 95% interval entirely above zero, and it is significantly worse in no more than 25% of cells.
 
 **Evidentiary strength disclaimer:** Passing this amended criterion is **weaker evidence** than passing the original pre-registered criterion because the smoothed variant `P5s` was designed after observing the failure of raw `P5` on the original grid.
+
+### 8.4 Recorded Amendment 1 Results (`2026-12-05`, `eval_seed = 9003`)
+- **Calibration (`calibration_seed = 9001`)**: Strongest baseline `P3_spaced_only` (`59.96`); chosen shrinkage `k = 8` (`k=0`: `+0.7623`, `k=1`: `+1.3568`, `k=2`: `+1.8154`, `k=4`: `+1.6764`, `k=8`: `+1.9287`).
+- **Fresh seed `9003` (`108` cells × `300` students, `1000` bootstraps)**:
+  - `P5` (raw): moderate-misspecification pooled advantage `+1.0916` (`95% CI [+0.9498, +1.2244]`), significantly worse in `52/108` (`48.1%`) cells (`48` flat, `4` peaked) — **FAIL**.
+  - `P5s` (`k = 8`): moderate-misspecification pooled advantage `+1.9681` (`95% CI [+1.8301, +2.1063]`), significantly worse in `45/108` (`41.7%`) cells (`44` flat, `1` peaked) — **FAIL** (exceeds `25%` losing-cell threshold).
+- **Budget = 90 diagnostic (`36` cells)**: Mean fraction of concepts practised at least once (`P3 = 99.9%`, `P5 = 67.1%`, `P5s = 96.4%`; in peaked cells `P5 = 47.4%` -> `P5s = 97.0%`); mean per-concept day-cap (`max 2/day`) blocked items (`P3 = 32.69`, `P5 = 179.10`, `P5s = 186.35`). Smoothing fixes `P5` zero-weight coverage gaps (`4` -> `1` peaked losses), while remaining losses (`44/54` flat cells) persist because noisy 3-paper counts still mis-rank truly equal-weight concepts across high-budget horizons.

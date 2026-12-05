@@ -48,3 +48,4 @@ scratch/verify_*.py
 # Generated offline learner replay outputs
 evaluation/learner_replay/
 evaluation/scheduler_sim/
+evaluation/scheduler_sim_amendment1/
