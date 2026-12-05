@@ -71,6 +71,143 @@ class BktForgetParams:
 DEFAULT_PARAMS = BktForgetParams()
 
 
+def m1_predict_entry(
+    entry: Optional[Tuple[float, float, float]],
+    t: float,
+    params: BktForgetParams = DEFAULT_PARAMS,
+    s_min: float = DEFAULT_S_MIN,
+) -> float:
+    """Predict P(correct) at time ``t`` from a single ``(m, S, t_last)`` state tuple."""
+    if entry is None:
+        m = params.p_init
+        r = 1.0
+    else:
+        m, stability, t_last = entry
+        dt_days = (float(t) - t_last) / SECONDS_PER_DAY
+        if dt_days <= 0.0:
+            r = 1.0
+        else:
+            s_eff = stability if stability > s_min else s_min
+            r = (1.0 + FORGETTING_F * (dt_days / s_eff)) ** (-0.5)
+    p = params.g + (1.0 - params.s - params.g) * m * r
+    if p < 1e-6:
+        return 1e-6
+    if p > 1.0 - 1e-6:
+        return 1.0 - 1e-6
+    return p
+
+
+def m1_branch_split(
+    entry: Optional[Tuple[float, float, float]],
+    obs_t: float,
+    params: BktForgetParams = DEFAULT_PARAMS,
+    s_min: float = DEFAULT_S_MIN,
+) -> Tuple[float, Tuple[float, float, float], Tuple[float, float, float]]:
+    """Compute (p_correct, state_if_correct, state_if_incorrect) for unhinted M1 step in one pass."""
+    p_init = params.p_init
+    p_learn = params.p_learn
+    s = params.s
+    g = params.g
+    a = params.a
+    f = params.f
+
+    if entry is None:
+        m_prior = p_init
+        s_curr = params.S0 if params.S0 > s_min else s_min
+        r = 1.0
+    else:
+        m_prior, s_prev, t_last = entry
+        s_curr = s_prev if s_prev > s_min else s_min
+        dt_days = (float(obs_t) - t_last) / SECONDS_PER_DAY
+        if dt_days <= 0.0:
+            r = 1.0
+        else:
+            r = (1.0 + FORGETTING_F * (dt_days / s_curr)) ** (-0.5)
+
+    m_eff = m_prior * r
+    p = g + (1.0 - s - g) * m_eff
+    if p < 1e-6:
+        p = 1e-6
+    elif p > 1.0 - 1e-6:
+        p = 1.0 - 1e-6
+
+    t_f = float(obs_t)
+
+    # Branch y = 1 (correct, hints_used = 0)
+    num1 = m_eff * (1.0 - s)
+    den1 = num1 + (1.0 - m_eff) * g
+    post1 = num1 / den1 if den1 > 0.0 else m_eff
+    m1_next = post1 + (1.0 - post1) * p_learn
+    s1_next = s_curr * (1.0 + a * (1.0 - r) * post1)
+    if s1_next > MAX_STABILITY_DAYS:
+        s1_next = MAX_STABILITY_DAYS
+
+    # Branch y = 0 (incorrect, hints_used = 0)
+    num0 = m_eff * s
+    den0 = num0 + (1.0 - m_eff) * (1.0 - g)
+    post0 = num0 / den0 if den0 > 0.0 else m_eff
+    m0_next = post0 + (1.0 - post0) * p_learn
+    s0_next = s_curr * f
+    if s0_next < s_min:
+        s0_next = s_min
+
+    return p, (m1_next, s1_next, t_f), (m0_next, s0_next, t_f)
+
+
+def m1_step_entry(
+    entry: Optional[Tuple[float, float, float]],
+    obs_t: float,
+    score: float,
+    hints_used: int,
+    params: BktForgetParams = DEFAULT_PARAMS,
+    s_min: float = DEFAULT_S_MIN,
+) -> Tuple[float, float, float]:
+    """Advance a single ``(m, S, t_last)`` state tuple using M1's exact update equations."""
+    if entry is None:
+        m_prior = params.p_init
+        stability_curr = max(s_min, params.S0)
+        r = 1.0
+    else:
+        m_prior, stability_prev, t_last = entry
+        stability_curr = max(s_min, stability_prev)
+        dt_days = max(0.0, (float(obs_t) - t_last) / SECONDS_PER_DAY)
+        r = forgetting_retention(dt_days, stability_curr, s_min)
+
+    # 1. Apply memory decay first
+    m_eff = m_prior * r
+
+    # 2. Tempered BKT posterior
+    y = score >= CORRECT_SCORE_THRESHOLD
+    if y:
+        l1 = 1.0 - params.s
+        l0 = params.g
+    else:
+        l1 = params.s
+        l0 = 1.0 - params.g
+
+    if hints_used > 0:
+        l1 = l1 ** params.w_h
+        l0 = l0 ** params.w_h
+
+    num = m_eff * l1
+    den = num + (1.0 - m_eff) * l0
+    posterior = num / den if den > 0.0 else m_eff
+
+    # 3. Learning transition
+    m_next = posterior + (1.0 - posterior) * params.p_learn
+
+    # 4. Stability update
+    if y:
+        stability_next = min(
+            MAX_STABILITY_DAYS,
+            stability_curr * (1.0 + params.a * (1.0 - r) * posterior),
+        )
+    else:
+        stability_next = max(s_min, stability_curr * params.f)
+
+    return (m_next, stability_next, float(obs_t))
+
+
 class BktForgetPredictor(Predictor):
     """M1: Bayesian Knowledge Tracing with power-law forgetting and hint tempering.
 
@@ -131,69 +268,23 @@ class BktForgetPredictor(Predictor):
         concept: str,
         t: float,
     ) -> float:
-        entry = state.get(concept)
-        if entry is None:
-            m = self.params.p_init
-            r = 1.0
-        else:
-            m, stability, t_last = entry
-            dt_days = max(0.0, (float(t) - t_last) / SECONDS_PER_DAY)
-            r = forgetting_retention(dt_days, stability, self.s_min)
-
-        p = self.params.g + (1.0 - self.params.s - self.params.g) * m * r
-        return clamp_prob(p)
+        return m1_predict_entry(state.get(concept), t, self.params, self.s_min)
 
     def update(
         self,
         state: Dict[str, Tuple[float, float, float]],
         obs: AnswerObs,
     ) -> Dict[str, Tuple[float, float, float]]:
-        params = self.params
-        entry = state.get(obs.concept)
-        if entry is None:
-            m_prior = params.p_init
-            stability_curr = max(self.s_min, params.S0)
-            r = 1.0
-        else:
-            m_prior, stability_prev, t_last = entry
-            stability_curr = max(self.s_min, stability_prev)
-            dt_days = max(0.0, (float(obs.t) - t_last) / SECONDS_PER_DAY)
-            r = forgetting_retention(dt_days, stability_curr, self.s_min)
-
-        # 1. Apply memory decay first
-        m_eff = m_prior * r
-
-        # 2. Tempered BKT posterior
-        y = obs.score >= CORRECT_SCORE_THRESHOLD
-        if y:
-            l1 = 1.0 - params.s
-            l0 = params.g
-        else:
-            l1 = params.s
-            l0 = 1.0 - params.g
-
-        if obs.hints_used > 0:
-            l1 = l1 ** params.w_h
-            l0 = l0 ** params.w_h
-
-        num = m_eff * l1
-        den = num + (1.0 - m_eff) * l0
-        posterior = num / den if den > 0.0 else m_eff
-
-        # 3. Learning transition
-        m_next = posterior + (1.0 - posterior) * params.p_learn
-
-        # 4. Stability update
-        if y:
-            stability_next = min(
-                MAX_STABILITY_DAYS,
-                stability_curr * (1.0 + params.a * (1.0 - r) * posterior),
-            )
-        else:
-            stability_next = max(self.s_min, stability_curr * params.f)
-
+        next_entry = m1_step_entry(
+            state.get(obs.concept),
+            obs.t,
+            obs.score,
+            obs.hints_used,
+            self.params,
+            self.s_min,
+        )
         next_state = dict(state)
-        next_state[obs.concept] = (m_next, stability_next, float(obs.t))
+        next_state[obs.concept] = next_entry
         return next_state
 
     @staticmethod
