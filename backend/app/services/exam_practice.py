@@ -147,7 +147,16 @@ class ExamPracticeService:
         self.quiz_service = quiz_service or get_quiz_service()
         self.learning_service = learning_service or get_learning_activity_service()
         self.adaptive_service = adaptive_service or get_adaptive_learning_service()
+        self._custom_settings = settings is not None
         self.settings = settings or get_settings()
+
+    def _is_question_bank_capture_enabled(self) -> bool:
+        if self._custom_settings:
+            return bool(self.settings.ENABLE_QUESTION_BANK_CAPTURE)
+        current = get_settings()
+        if current is not self.settings:
+            self.settings = current
+        return bool(self.settings.ENABLE_QUESTION_BANK_CAPTURE)
 
     @staticmethod
     def _calculate_question_points_distribution(total_questions: int, quiz_type: str = "EXAM_PRACTICE") -> List[int]:
@@ -854,6 +863,51 @@ class ExamPracticeService:
                 db.add(q_obj)
 
         if persist:
+            if self._is_question_bank_capture_enabled():
+                try:
+                    from app.services.concepts import is_usable_topic, resolve_concept
+                    from app.services.question_bank import capture_draft
+
+                    for q_obj in valid_questions:
+                        q_meta = q_obj.metadata_json or {}
+                        resolved_concept_id = None
+                        c_topic = q_obj.topic or q_meta.get("concept")
+                        if c_topic and is_usable_topic(c_topic):
+                            try:
+                                async with db.begin_nested():
+                                    c_row = await resolve_concept(
+                                        subject_id=subject.id,
+                                        module=q_obj.module or target_module,
+                                        topic=c_topic,
+                                        db=db,
+                                    )
+                                    if c_row is not None:
+                                        resolved_concept_id = c_row.id
+                            except Exception:
+                                resolved_concept_id = None
+                        await capture_draft(
+                            db,
+                            subject_id=subject.id,
+                            concept_id=resolved_concept_id,
+                            question_dict={
+                                "question_type": q_obj.question_type,
+                                "question_text": q_obj.question_text,
+                                "options": q_obj.options_json,
+                                "correct_answer": q_obj.correct_answer,
+                                "marks": q_meta.get("possible_points"),
+                            },
+                            source="LLM_DRAFT",
+                            citation={
+                                "document_id": q_meta.get("source_document_id"),
+                                "chunk_ids": q_obj.source_chunk_ids,
+                                "source_type": q_meta.get("source_type"),
+                                "exam_year": q_meta.get("exam_year"),
+                            },
+                            module=q_obj.module or target_module,
+                        )
+                except Exception as cap_exc:
+                    logger.warning(f"Non-blocking question bank capture failed in exam_practice: {cap_exc}")
+
             quiz.question_count = len(valid_questions)
             quiz.questions = valid_questions
             quiz.subject = subject

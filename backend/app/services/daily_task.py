@@ -59,7 +59,16 @@ class DailyTaskService:
         self.validator = validator_service or get_retrieval_validator()
         self.learning_service = learning_service or get_learning_activity_service()
         self.quiz_service = quiz_service or get_quiz_service()
+        self._custom_settings = settings is not None
         self.settings = settings or get_settings()
+
+    def _is_question_bank_capture_enabled(self) -> bool:
+        if self._custom_settings:
+            return bool(self.settings.ENABLE_QUESTION_BANK_CAPTURE)
+        current = get_settings()
+        if current is not self.settings:
+            self.settings = current
+        return bool(self.settings.ENABLE_QUESTION_BANK_CAPTURE)
 
     def to_response(self, task: DailyTask) -> DailyTaskResponse:
         """Convert ORM model to API response schema, populating subject and verification details."""
@@ -791,6 +800,43 @@ TASK OBJECTIVE: {task.description}
         meta["verification_required"] = True
         meta["passing_threshold"] = self.settings.DAILY_TASK_PASSING_THRESHOLD
         task.metadata_json = meta
+        if task.subject_id is not None and self._is_question_bank_capture_enabled():
+            try:
+                from app.services.concepts import is_usable_topic, resolve_concept
+                from app.services.question_bank import capture_draft
+
+                resolved_concept_id = None
+                if task.topic and is_usable_topic(task.topic):
+                    try:
+                        async with db.begin_nested():
+                            c_row = await resolve_concept(
+                                subject_id=task.subject_id,
+                                module=task.module,
+                                topic=task.topic,
+                                db=db,
+                            )
+                            if c_row is not None:
+                                resolved_concept_id = c_row.id
+                    except Exception:
+                        resolved_concept_id = None
+
+                cit = {
+                    "document_id": str(task.document_id) if task.document_id else None,
+                    "chunk_ids": chunk_ids,
+                }
+                for q_item in valid_questions:
+                    await capture_draft(
+                        db,
+                        subject_id=task.subject_id,
+                        concept_id=resolved_concept_id,
+                        question_dict=q_item,
+                        source="LLM_DRAFT",
+                        citation=cit,
+                        module=task.module,
+                    )
+            except Exception as cap_exc:
+                logger.warning(f"Non-blocking question bank capture failed for task {task.id}: {cap_exc}")
+
         await db.commit()
 
         stmt_reload = (
@@ -1031,6 +1077,8 @@ TASK OBJECTIVE: {task.description}
             await db.flush()
             event_subject_id = quiz.subject_id or task.subject_id
             async with db.begin_nested():
+                from app.services.question_bank import extract_bank_item_id
+
                 for res_item in eval_results:
                     q_id_str = res_item["question_id"]
                     q_obj = question_map.get(uuid.UUID(q_id_str))
@@ -1038,6 +1086,7 @@ TASK OBJECTIVE: {task.description}
                         user_id=user.id,
                         subject_id=event_subject_id,
                         question_id=uuid.UUID(q_id_str),
+                        bank_item_id=extract_bank_item_id(q_obj),
                         quiz_attempt_id=attempt.id,
                         source="DAILY_TASK",
                         score=res_item["score"],

@@ -263,6 +263,10 @@ class Settings(BaseSettings):
         default=False,
         description="Enable adaptive experiment arm routing (defaults OFF)",
     )
+    ENABLE_QUESTION_BANK_CAPTURE: bool = Field(
+        default=False,
+        description="Capture newly generated quiz questions as DRAFT question_bank_items (defaults OFF)",
+    )
     EXAM_CHOICE_DISCOUNT: bool = Field(
         default=True,
         description="Divide choice-group question marks by the number of alternatives in the group",

@@ -162,7 +162,16 @@ class QuizService:
         self.llm = llm_service or get_llm_service()
         self.validator = validator_service or get_retrieval_validator()
         self.learning_service = learning_service or get_learning_activity_service()
+        self._custom_settings = settings is not None
         self.settings = settings or get_settings()
+
+    def _is_question_bank_capture_enabled(self) -> bool:
+        if self._custom_settings:
+            return bool(self.settings.ENABLE_QUESTION_BANK_CAPTURE)
+        current = get_settings()
+        if current is not self.settings:
+            self.settings = current
+        return bool(self.settings.ENABLE_QUESTION_BANK_CAPTURE)
 
     async def get_today_quiz(
         self,
@@ -769,6 +778,45 @@ class QuizService:
             )
             db.add(question)
 
+        if subject_id is not None and self._is_question_bank_capture_enabled():
+            try:
+                from app.services.question_bank import capture_draft
+
+                resolved_concept_id = None
+                if topic:
+                    try:
+                        from app.services.concepts import is_usable_topic, resolve_concept
+
+                        if is_usable_topic(topic):
+                            async with db.begin_nested():
+                                concept_obj = await resolve_concept(
+                                    subject_id=subject_id,
+                                    module=module,
+                                    topic=topic,
+                                    db=db,
+                                )
+                                if concept_obj is not None:
+                                    resolved_concept_id = concept_obj.id
+                    except Exception:
+                        resolved_concept_id = None
+
+                citation_payload = {
+                    "document_id": str(document_id) if document_id else None,
+                    "chunk_ids": chunk_ids,
+                }
+                for q_dict in quiz_data["questions"]:
+                    await capture_draft(
+                        db,
+                        subject_id=subject_id,
+                        concept_id=resolved_concept_id,
+                        question_dict=q_dict,
+                        source="LLM_DRAFT",
+                        citation=citation_payload,
+                        module=module,
+                    )
+            except Exception as cap_exc:
+                logger.warning(f"Non-blocking question bank capture failed for quiz {quiz.id}: {cap_exc}")
+
         await db.commit()
         await db.refresh(quiz)
 
@@ -1149,12 +1197,15 @@ class QuizService:
             await db.flush()
             event_source = answer_events.map_quiz_type_to_source(getattr(quiz, "quiz_type", None))
             async with db.begin_nested():
+                from app.services.question_bank import extract_bank_item_id
+
                 for res_item in eval_results:
                     q_obj = res_item["question"]
                     await answer_events.record_answer_event(
                         user_id=user.id,
                         subject_id=quiz.subject_id,
                         question_id=q_obj.id,
+                        bank_item_id=extract_bank_item_id(q_obj),
                         quiz_attempt_id=attempt_id,
                         source=event_source,
                         score=res_item["score"],
