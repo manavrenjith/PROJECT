@@ -275,6 +275,10 @@ class Settings(BaseSettings):
         default_factory=lambda: {"default": {"control": 0.5, "treatment": 0.5}},
         description="Per-experiment arm names and weights mapping (JSON string or dict)",
     )
+    LEARNER_HASH_SALT: str = Field(
+        default="padam-offline-learner-salt-change-in-prod",
+        description="Configurable salt for one-way SHA-256 hashing of student IDs in offline learner evaluation",
+    )
 
     @field_validator("EXPERIMENT_ARMS", mode="before")
     @classmethod
