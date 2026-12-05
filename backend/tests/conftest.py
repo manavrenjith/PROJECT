@@ -57,6 +57,16 @@ async def init_test_db():
     except Exception:
         pass
 
+    # Reset in-memory gamification singleton cache after dropping DB tables
+    try:
+        from app.services.gamification import get_gamification_service
+
+        gamification = get_gamification_service()
+        gamification._badges_seeded = False
+        gamification._badges_cache.clear()
+    except Exception:
+        pass
+
 
 @pytest_asyncio.fixture
 async def async_client():
