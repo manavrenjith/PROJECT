@@ -97,3 +97,28 @@ The scheduler deliberately omits several real-world educational complexities:
 ## 7. Limitations
 
 All simulation results come from synthetic students governed by M1-family forgetting and learning equations. Even under moderate or severe parameter misspecification and noisy 3-paper weights, these simulations demonstrate only that the scheduling optimization logic is internally sound and robust to parameter mismatch—they do **not** prove that real students will achieve higher exam scores without a prospective classroom/platform experiment.
+
+---
+
+## 8. Amendment 1 (post-hoc, written after seeing the first grid results)
+
+**Date:** 2026-12-05 *(written prior to implementing or running `P5s`)*
+
+### 8.1 Record of Original Pre-Registered Outcome
+The original pre-registered grid outcome (`eval_seed = 42`, `calibration_seed = 9001`, `108` cells × `300` paired students) **remains FAIL**: while the moderate-misspecification pooled `P5` advantage over `P3_spaced_only` was `+0.9665` (95% CI `[+0.8268, +1.1028]`), `P5` was significantly worse than `P3_spaced_only` in `51/108` cells (`47.2%`, exceeding the `25%` threshold), with `47` of those `51` losses occurring in `flat`-weight cells. The root cause was that the simulator fed `P5` raw 3-paper counts (`weight = 0` for any concept unobserved in the 3 sampled papers), causing `plan_day` to assign zero value to unseen concepts even under large daily budgets, whereas the production `app.services.exam_weights` service smooths concept weight estimates.
+
+### 8.2 Smoothed Variant (`P5s`) & Selection Protocol
+This amendment defines a **new, post-hoc** evaluation of a smoothed variant `P5s` (it is a new test, not a re-scoring of the original run):
+
+- **Definition of `P5s`**: `P5` (`plan_day` with M1 online updates) using concept weights shrunk toward uniform before scheduling:
+  $$w_c = \frac{\text{count}_c + k \cdot \frac{1}{n}}{\text{total} + k}$$
+  and then scaled to the same total marks as the unsmoothed weights (`100.0` marks total across all $n$ concepts).
+- **Prior-target note**: The simulator has no concept-level module differences, so the shrinkage target is uniform ($1/n$). The production `exam_weights` service shrinks toward the module pooled mean, which is a stronger prior when modules differ in weight density.
+- **Tuning of $k$**: $k \in \{0, 1, 2, 4, 8\}$ is selected **exclusively on the calibration seed (`9001`)** by maximizing the mean `P5s` paired advantage over the calibration-selected strongest baseline across the `36` moderate-misspecification cells.
+- **Fresh evaluation seed**: Once $k$ is fixed from seed `9001`, `P5s` (alongside raw `P5` for side-by-side comparison) is evaluated once on a **fresh, previously unused evaluation seed (`9003`)** across the same `108`-cell grid (`300` paired students/cell, `1000` bootstrap resamples).
+
+### 8.3 Amended Evaluation Criterion
+> **Amended criterion (post-hoc, written before running `P5s` on fresh seed `9003`):**
+> `P5s` is claimed useful only if, in the moderate-misspecification setting averaged over the grid, the paired advantage over the strongest baseline has a 95% interval entirely above zero, and it is significantly worse in no more than 25% of cells.
+
+**Evidentiary strength disclaimer:** Passing this amended criterion is **weaker evidence** than passing the original pre-registered criterion because the smoothed variant `P5s` was designed after observing the failure of raw `P5` on the original grid.
