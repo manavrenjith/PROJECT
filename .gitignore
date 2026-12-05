@@ -44,3 +44,6 @@ backend/scratch_*.py
 scratch/measure_*.py
 scratch/test_pipeline_run.py
 scratch/verify_*.py
+
+# Generated offline learner replay outputs
+evaluation/learner_replay/
