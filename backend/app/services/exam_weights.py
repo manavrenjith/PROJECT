@@ -60,9 +60,11 @@ async def compute_concept_weights(
     Choice-group assumption:
       When ``settings.EXAM_CHOICE_DISCOUNT`` is True (default), items sharing a
       non-empty ``choice_group`` within the same sitting ``(exam_year, exam_session)``
-      are treated as ``k`` equally likely alternatives where the student answers one,
-      so each item contributes ``effective_marks = marks / k``. When False or
-      ``choice_group`` is empty, ``effective_marks = float(marks)``.
+      are grouped by distinct ``question_no`` into ``k`` equally likely alternatives
+      (sub-parts sharing a ``question_no`` belong to the same alternative). The
+      student chooses one alternative, so each row contributes
+      ``effective_marks = marks / k``. When False or ``choice_group`` is empty,
+      ``effective_marks = float(marks)``.
 
     Empirical-Bayes smoothing formula:
       To prevent concepts observed in only one paper from being over-weighted, each
@@ -136,13 +138,15 @@ async def compute_concept_weights(
     def _paper_key(item: PyqItem) -> Tuple[int, str]:
         return (item.exam_year, (item.exam_session or "").strip())
 
-    # Count choice-group sizes per sitting
-    group_counts: Dict[Tuple[int, str, str], int] = defaultdict(int)
+    # Count distinct alternatives (question_no values) per choice_group in each sitting;
+    # sub-parts that share a question_no belong to the same alternative.
+    group_alternatives: Dict[Tuple[int, str, str], Set[str]] = defaultdict(set)
     for it in active_items:
         cg = (it.choice_group or "").strip()
         if cg:
             pk = _paper_key(it)
-            group_counts[(pk[0], pk[1], cg)] += 1
+            qno = (it.question_no or "").strip()
+            group_alternatives[(pk[0], pk[1], cg)].add(qno)
 
     # Load concepts referenced by active items
     concept_ids = {it.concept_id for it in active_items if it.concept_id is not None}
@@ -169,7 +173,7 @@ async def compute_concept_weights(
 
         cg = (it.choice_group or "").strip()
         if choice_discount and cg:
-            denom = max(1, group_counts[(pk[0], pk[1], cg)])
+            denom = max(1, len(group_alternatives[(pk[0], pk[1], cg)]))
             eff_marks = float(it.marks) / float(denom)
         else:
             eff_marks = float(it.marks)

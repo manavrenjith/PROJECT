@@ -327,6 +327,81 @@ async def test_exam_weights_hand_computed_choice_smoothing_and_draft_filtering()
         assert by_key_draft["minimax"].total_effective_marks == pytest.approx(12.0, abs=1e-4)
 
 
+@pytest.mark.asyncio
+async def test_exam_weights_choice_group_counts_distinct_question_no_subparts():
+    """Verify choice_group alternatives are counted by distinct question_no, not row count.
+
+    Hand-computed arithmetic (with EXAM_CHOICE_DISCOUNT=True, pseudo-count m=1.0):
+      Single sitting (2024, May), choice_group='M1_B' contains 3 rows across 2 questions:
+        - Q11 sub_part='a': 7 marks -> Concept C1 (Minimax)
+        - Q11 sub_part='b': 7 marks -> Concept C2 (Alpha-Beta Pruning)
+        - Q12 sub_part=None: 14 marks -> Concept C3 (Expectimax)
+      Distinct question_no values in choice_group 'M1_B' = {'11', '12'} -> 2 alternatives.
+      Sub-parts 11a and 11b share question_no='11', so they belong to the same alternative:
+        - 11a effective marks = 7 / 2 = 3.5  (M_C1 = 3.5, n_C1 = 1, raw = 3.5)
+        - 11b effective marks = 7 / 2 = 3.5  (M_C2 = 3.5, n_C2 = 1, raw = 3.5)
+        - 12  effective marks = 14 / 2 = 7.0 (M_C3 = 7.0, n_C3 = 1, raw = 7.0)
+      Total marks in paper = 3.5 + 3.5 + 7.0 = 14.0 (not 28/3 = 9.3333 from counting 3 rows).
+      Module 1 pooled average mu_mod1 = (3.5 + 3.5 + 7.0) / (1 + 1 + 1) = 14.0 / 3 = 4.6667.
+      Smoothed expected_marks (m = 1.0):
+        - C1: (3.5 + 1.0 * (14.0 / 3.0)) / (1 + 1.0) = 24.5 / 6.0 = 4.0833
+        - C2: (3.5 + 1.0 * (14.0 / 3.0)) / (1 + 1.0) = 24.5 / 6.0 = 4.0833
+        - C3: (7.0 + 1.0 * (14.0 / 3.0)) / (1 + 1.0) = 35.0 / 6.0 = 5.8333
+    """
+    subj = await _create_subject("CST401", "Artificial Intelligence")
+
+    async with async_session_factory() as db:
+        c1 = await resolve_concept(subj.id, "Module 1", "Minimax", db=db)
+        c2 = await resolve_concept(subj.id, "Module 1", "Alpha-Beta Pruning", db=db)
+        c3 = await resolve_concept(subj.id, "Module 1", "Expectimax", db=db)
+        assert c1 and c2 and c3
+
+        items = [
+            PyqItem(
+                subject_id=subj.id, concept_id=c1.id, exam_year=2024, exam_session="May",
+                part="B", module="Module 1", question_no="11", sub_part="a", marks=7,
+                choice_group="M1_B", question_text="Explain Minimax.", review_status="REVIEWED",
+            ),
+            PyqItem(
+                subject_id=subj.id, concept_id=c2.id, exam_year=2024, exam_session="May",
+                part="B", module="Module 1", question_no="11", sub_part="b", marks=7,
+                choice_group="M1_B", question_text="Explain Alpha-Beta pruning.", review_status="REVIEWED",
+            ),
+            PyqItem(
+                subject_id=subj.id, concept_id=c3.id, exam_year=2024, exam_session="May",
+                part="B", module="Module 1", question_no="12", sub_part=None, marks=14,
+                choice_group="M1_B", question_text="Explain Expectimax search.", review_status="REVIEWED",
+            ),
+        ]
+        db.add_all(items)
+        await db.commit()
+
+        settings_discounted = Settings(
+            DATABASE_URL="sqlite+aiosqlite:///:memory:",
+            JWT_SECRET_KEY="test-secret-key-for-unit-testing-32-chars-long",
+            EXAM_CHOICE_DISCOUNT=True,
+            EXAM_WEIGHT_SMOOTHING_PSEUDO_COUNT=1.0,
+        )
+        res = await compute_concept_weights(
+            db=db, subject_id=subj.id, only_reviewed=True, settings=settings_discounted
+        )
+
+        assert res.total_marks == pytest.approx(14.0, abs=1e-4)
+        assert res.tagged_marks == pytest.approx(14.0, abs=1e-4)
+        by_key = {c.canonical_key: c for c in res.concepts}
+        assert by_key["minimax"].total_effective_marks == pytest.approx(3.5, abs=1e-4)
+        assert by_key["minimax"].raw_marks_per_paper == pytest.approx(3.5, abs=1e-4)
+        assert by_key["minimax"].expected_marks == pytest.approx(24.5 / 6.0, abs=1e-4)
+
+        assert by_key["alpha-beta pruning"].total_effective_marks == pytest.approx(3.5, abs=1e-4)
+        assert by_key["alpha-beta pruning"].raw_marks_per_paper == pytest.approx(3.5, abs=1e-4)
+        assert by_key["alpha-beta pruning"].expected_marks == pytest.approx(24.5 / 6.0, abs=1e-4)
+
+        assert by_key["expectimax"].total_effective_marks == pytest.approx(7.0, abs=1e-4)
+        assert by_key["expectimax"].raw_marks_per_paper == pytest.approx(7.0, abs=1e-4)
+        assert by_key["expectimax"].expected_marks == pytest.approx(35.0 / 6.0, abs=1e-4)
+
+
 # ==============================================================================
 # 3. CONCEPT SUGGESTION SCRIPT TESTS
 # ==============================================================================
