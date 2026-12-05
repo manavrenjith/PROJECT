@@ -20,6 +20,7 @@ from app.db.base import Base
 
 if TYPE_CHECKING:
     from app.db.models.concept import Concept
+    from app.db.models.question_bank_item import QuestionBankItem
     from app.db.models.subject import Subject
     from app.db.models.user import User
 
@@ -52,6 +53,11 @@ class AnswerEvent(Base):
     )
     question_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         Uuid(as_uuid=True),
+        nullable=True,
+    )
+    bank_item_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("question_bank_items.id", ondelete="SET NULL"),
         nullable=True,
     )
     quiz_attempt_id: Mapped[Optional[uuid.UUID]] = mapped_column(
@@ -108,6 +114,7 @@ class AnswerEvent(Base):
     user: Mapped["User"] = relationship("User", lazy="select")
     subject: Mapped[Optional["Subject"]] = relationship("Subject", lazy="select")
     concept: Mapped[Optional["Concept"]] = relationship("Concept", lazy="select")
+    bank_item: Mapped[Optional["QuestionBankItem"]] = relationship("QuestionBankItem", lazy="select")
 
     __table_args__ = (
         CheckConstraint(
@@ -128,6 +135,7 @@ class AnswerEvent(Base):
         ),
         Index("ix_answer_events_user_created", "user_id", "created_at"),
         Index("ix_answer_events_concept_id", "concept_id"),
+        Index("ix_answer_events_bank_item_id", "bank_item_id"),
         Index("ix_answer_events_user_concept_created", "user_id", "concept_id", "created_at"),
         Index(
             "uq_answer_events_user_attempt_question",

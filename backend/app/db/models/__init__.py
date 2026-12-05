@@ -19,6 +19,7 @@ from app.db.models.concept import Concept
 from app.db.models.answer_event import AnswerEvent
 from app.db.models.experiment_assignment import ExperimentAssignment
 from app.db.models.pyq_item import PyqItem
+from app.db.models.question_bank_item import QuestionBankItem
 
 __all__ = [
     "Base",
@@ -48,5 +49,6 @@ __all__ = [
     "AnswerEvent",
     "ExperimentAssignment",
     "PyqItem",
+    "QuestionBankItem",
 ]
 
