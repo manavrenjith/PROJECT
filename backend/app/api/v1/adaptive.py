@@ -1,14 +1,18 @@
 import logging
+from datetime import date
 from typing import Optional
+import uuid
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
+from app.core.config import get_settings
 from app.db.models.user import User
 from app.db.session import get_db
 from app.schemas.adaptive import (
     AdaptiveNextResponse,
+    AdaptivePlanResponse,
     AdaptiveRecommendationsResponse,
     AdaptiveStudyPlanResponse,
 )
@@ -16,6 +20,12 @@ from app.services.adaptive_learning import (
     AdaptiveLearningService,
     get_adaptive_learning_service,
 )
+from app.services.adaptive_plan import (
+    ADAPTIVE_PLAN_EXPERIMENT_NAME,
+    SubjectNotFoundError,
+    build_plan,
+)
+from app.services.experiments import get_effective_arm
 
 logger = logging.getLogger(__name__)
 
@@ -70,3 +80,55 @@ async def get_study_plan(
 ) -> AdaptiveStudyPlanResponse:
     """Return a lightweight personalized study plan for the authenticated student."""
     return await adaptive_service.get_study_plan(user=current_user, db=db, duration_days=duration_days)
+
+
+@router.get(
+    "/plan",
+    response_model=AdaptivePlanResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Get exam-aware adaptive study plan",
+    description="Generates an explainable exam-aware study plan for a subject (gated by ENABLE_ADAPTIVE_PLAN).",
+)
+async def get_adaptive_plan(
+    subject_id: uuid.UUID = Query(..., description="Target subject UUID"),
+    minutes: Optional[float] = Query(
+        default=None, gt=0, le=360, description="Study time budget in minutes"
+    ),
+    exam_date: Optional[date] = Query(
+        default=None, description="Optional target exam date (YYYY-MM-DD)"
+    ),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> AdaptivePlanResponse:
+    """Return an explainable exam-aware study plan (or 404 when ENABLE_ADAPTIVE_PLAN is False)."""
+    settings = get_settings()
+    if not settings.ENABLE_ADAPTIVE_PLAN:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Adaptive study plan is not enabled",
+        )
+
+    arm = await get_effective_arm(
+        user_id=current_user.id,
+        experiment=ADAPTIVE_PLAN_EXPERIMENT_NAME,
+        db=db,
+        settings=settings,
+        default_arm="treatment",
+    )
+
+    try:
+        return await build_plan(
+            session=db,
+            user_id=current_user.id,
+            subject_id=subject_id,
+            minutes=minutes,
+            exam_date=exam_date,
+            arm=arm,
+            settings=settings,
+            write_log=True,
+        )
+    except SubjectNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc

@@ -1,4 +1,5 @@
 import uuid
+from datetime import date
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -90,3 +91,48 @@ class AdaptiveStudyPlanResponse(BaseModel):
 
     duration_days: int
     days: List[AdaptiveStudyPlanDay]
+
+
+class AdaptivePlanItemResponse(BaseModel):
+    """Single item in an exam-aware adaptive study plan (or wrapped fallback item)."""
+
+    concept_id: Optional[uuid.UUID] = None
+    concept_key: Optional[str] = None
+    display_name: str
+    module: Optional[str] = None
+    activity_name: str
+    minutes: float
+    expected_marks_gained: float = 0.0
+    p_exam_before: Optional[float] = None
+    p_exam_after: Optional[float] = None
+    predicted_recall_now: Optional[float] = None
+    days_since_last_practice: Optional[float] = None
+    weight: float = 0.0
+    evidence_count: int = 0
+    weight_papers_count: int = 0
+    weight_items_count: int = 0
+    reason: str
+
+
+class AdaptivePlanResponse(BaseModel):
+    """Explainable exam-aware adaptive study plan response (behind ENABLE_ADAPTIVE_PLAN)."""
+
+    subject_id: uuid.UUID
+    subject_code: Optional[str] = None
+    subject_name: Optional[str] = None
+    minutes_budget: float
+    minutes_used: float
+    total_expected_marks_gained: float
+    exam_date: Optional[date] = None
+    assumed_exam_date: bool
+    weights_confidence: str
+    weights_papers_count: int = 0
+    weights_tagged_items_count: int = 0
+    student_events_count: int = 0
+    reliability: str
+    fallback_used: bool
+    arm: str
+    policy_name: str
+    parameters_version: str
+    reason: Optional[str] = None
+    items: List[AdaptivePlanItemResponse]
