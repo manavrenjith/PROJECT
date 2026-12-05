@@ -107,17 +107,41 @@ where $\lambda = 10^{-3}$ and $z_k(\theta)$ is the range-normalized distance fro
 
 ---
 
+## 2B. Model M2: M1 with Online Student Ability Offset (`models/bkt_forget.py`)
+
+Model M2 extends M1 with a scalar per-student ability offset $u_{\text{student}}$ on the logit scale to capture strong vs. weak students without altering M1 itself:
+
+$$p_{M2} = \sigma\!\Big(\operatorname{logit}(p_{M1}) + u_{\text{student}}\Big)$$
+
+where $\sigma(z) = \frac{1}{1 + e^{-z}}$ and $\operatorname{logit}(p) = \ln\!\frac{p}{1 - p}$.
+
+- **Initialization**: $u_{\text{student}} = 0.0$ and $n_{\text{student}} = 0$, so before a student's first answer, $p_{M2} = p_{M1}$.
+- **Online update after observing $y = \mathbb{I}[\text{obs.score} \ge 0.6]$**:
+  Using the prediction $p$ made **strictly before** observing $y$:
+  $$K_u = \frac{K_0}{1 + n_{\text{student}} / n_0}, \qquad u_{\text{student}} \leftarrow \operatorname{clip}\!\Big(u_{\text{student}} + K_u \cdot (y - p),\; -3,\; 3\Big)$$
+  and $n_{\text{student}} \leftarrow n_{\text{student}} + 1$, while the underlying M1 per-concept state updates identically to M1.
+- **Fitting choice (M1 parameters held fixed)**: On each training split, M2 first fits the 8 shared M1 parameters identically to `BktForgetPredictor.fit(train_students)`, holds those M1 parameters fixed, and fits $(K_0, n_0)$ on training students via grid search over bounded grids $K_0 \in \{0.0, 0.05, 0.10, 0.20, 0.35, 0.50, 0.75, 1.0\}$ and $n_0 \in \{2.0, 5.0, 10.0, 20.0, 50.0\}$ minimizing prequential training log-loss. Holding M1 parameters fixed gives a clean ablation isolating the student offset, keeps `p_M1` trajectories identical so grid evaluation is fast, and leaves M1 itself untouched for reproducibility.
+
+---
+
 ## 3. Baseline Models (`models/baselines.py`)
 
-- **B0 (`GlobalMeanPredictor`)**: Predicts the training-set global mean correctness $\bar{y}_{\text{train}}$ for every observation.
+Every baseline uses the **training first-attempt correctness rate** $\bar{y}_{\text{first}}$ whenever it has no prior relevant history, ensuring fair cold-start comparisons:
+
+- **B0 (`GlobalMeanPredictor`)**: Legacy constant training-set global mean correctness $\bar{y}_{\text{train}}$ (kept for reference).
+- **B0s (`SegmentMeanPredictor`)**: Segment-aware base rates fitted on training folds: predicts $\bar{y}_{\text{first}}$ on a student's first-ever attempt on a concept and the training later-attempt correctness rate $\bar{y}_{\text{warm}}$ on subsequent attempts on that concept.
 - **B1 (`CurrentPadamPredictor`)**: Replicates the current PADAM heuristic from `app/services/progress.py`:
-  - With $n = 0$ prior observations on the concept: predicts $\bar{y}_{\text{train}}$.
+  - With $n = 0$ prior observations on the concept: predicts $\bar{y}_{\text{first}}$.
   - With $n \ge 1$ prior observations on the concept: computes raw damped mastery
     $$m_{\text{raw}} = \left(\frac{1}{n}\sum_{j=1}^{n} s_j\right) \cdot \min\!\left(1.0, \frac{n}{2.0}\right) \in [0, 1]$$
-    Because $m_{\text{raw}}$ can hit exact $0.0$ or $1.0$ (e.g. $n=1, s_1=0$), we map it symmetrically into $(0, 1)$ via:
-    $$p = 0.05 + 0.90 \cdot m_{\text{raw}} \in [0.05, 0.95]$$
-    This preserves monotonicity and $m_{\text{raw}} = 0.5 \implies p = 0.5$ while avoiding $\pm \log(10^{-6})$ log-loss blow-ups.
-- **B2 (`EmaPredictor`)**: Per-concept exponential moving average initialized at $\bar{y}_{\text{train}}$ with update $\text{ema} \leftarrow \alpha y + (1 - \alpha)\text{ema}$. When `alpha` is not fixed, `fit()` selects $\alpha \in \{0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.7\}$ minimizing training prequential log-loss.
+    and maps it symmetrically into $(0, 1)$ via $p = 0.05 + 0.90 \cdot m_{\text{raw}} \in [0.05, 0.95]$.
+- **B1c (`CalibratedPadamPredictor`)**: The **fair calibrated current-rule baseline**. Computes the exact same raw PADAM mastery value $m_{\text{raw}}$ when $n \ge 1$, then applies a 2-parameter logistic calibration map fitted **only on training-fold warm observations**:
+  $$p = \sigma\!\big(b_0 + b_1 \cdot \operatorname{logit}(\operatorname{clip}(m_{\text{raw}}, 10^{-3}, 1 - 10^{-3}))\big)$$
+  fitted via L2-regularized Newton-Raphson (capped at 25 iterations, $\lambda = 10^{-2}$ shrinking toward $(b_0=0, b_1=1)$). With $n = 0$, predicts $\bar{y}_{\text{first}}$. **All claims about "the current PADAM rule" in log-loss/calibration comparisons must use B1c**, because AUC is invariant to monotonic calibration whereas uncalibrated log-loss penalizes B1 for mapping a heuristic mastery score linearly to probability.
+- **B2 (`EmaPredictor`)**: Per-concept exponential moving average initialized at $\bar{y}_{\text{first}}$ on no history and updated via $\text{ema} \leftarrow \alpha y + (1 - \alpha)\text{ema}$ (on first update, initialized from the training warm/global prior or $\bar{y}_{\text{first}}$). When `alpha` is not fixed, `fit()` selects $\alpha \in \{0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.7\}$ minimizing training prequential log-loss.
+- **B3 (`StudentRatePredictor`)**: Predicts each student's running accuracy across **all** their earlier answers shrunk toward the training population rate $\bar{y}_{\text{train}}$ with a Beta prior of strength $M$:
+  $$p = \begin{cases} \bar{y}_{\text{first}} & \text{if } n_{\text{student}} = 0 \\ \dfrac{k_{\text{correct}} + M \cdot \bar{y}_{\text{train}}}{n_{\text{student}} + M} & \text{if } n_{\text{student}} \ge 1 \end{cases}$$
+  where $M \in \{1.0, 2.0, 5.0, 10.0, 20.0, 50.0\}$ is fitted on training students to minimize prequential log-loss.
 
 ---
 
@@ -128,26 +152,38 @@ where $\lambda = 10^{-3}$ and $z_k(\theta)$ is the range-normalized distance fro
    - **Student-level $K$-fold CV (default $K=5$)**: Students are partitioned into $K$ disjoint folds. On each fold, all models fit exclusively on the $K-1$ training folds and are evaluated prequentially on the held-out students.
    - **Temporal split (`--temporal [FRAC]`)**: Models fit on the earliest `FRAC` (default `0.7`) of observations globally by timestamp. For held-out post-cutoff evaluation, each student's state is rolled forward through their own pre-cutoff history without scoring those training events, and metrics are computed strictly on post-cutoff events.
 3. **Segments**: Every model is evaluated on the exact same events, reported overall plus split into **Cold-Start** (first-ever attempt on a concept by that student) and **Warm** (2nd+ attempt).
-4. **Metrics & Student-Level Paired Bootstrap**:
-   - Metrics: `log_loss`, `auc` (Mann-Whitney $U$ with exact average-rank ties), `brier`, `ece` (10 equal-width bins), `accuracy` at `0.5`.
-   - Confidence intervals: 1,000 bootstrap resamples **by student** (not by event) to preserve within-student correlation.
-   - Paired differences vs B1: $\Delta\text{Log-Loss} = \text{LogLoss}_M - \text{LogLoss}_{B1}$ (negative is better) and $\Delta\text{AUC} = \text{AUC}_M - \text{AUC}_{B1}$ (positive is better), computed on the identical bootstrap student resamples.
-5. **Data-Sufficiency Guard**: Datasets with $< 20$ students or $< 500$ events emit a prominent warning (and exit non-zero under `--strict`).
-6. **Privacy (`db.py`)**: `load_answer_observations()` hashes `users.id` via `SHA-256(salt + ":" + user_id)` using `settings.LEARNER_HASH_SALT` before constructing `AnswerObs`. No raw user IDs, usernames, or emails ever leave `db.py`.
+4. **Strongest Baseline Selection & Paired Comparisons**:
+   - The **strongest baseline** among `{B0s, B1, B1c, B2, B3}` is selected solely by **mean training-fold prequential log-loss** (never by test-fold results).
+   - Paired differences in `log_loss`, `brier`, and `auc` with 95% student-level bootstrap intervals are reported against both the **strongest baseline** and **B1c**.
+5. **Metrics, Per-Fold Reporting & Calibration**:
+   - Metrics: `log_loss`, `auc` (Mann-Whitney $U$ with exact average-rank ties; a constant predictor within a fold has AUC $= 0.5$ identically), `brier`, `ece` (10 equal-width bins), `accuracy` at `0.5`.
+   - Both **pooled** metrics (with 1,000-resample student-level bootstrap 95% CIs for all metrics except ECE) and **per-fold** mean $\pm$ SD across folds are reported.
+   - **ECE note**: Percentile bootstrap intervals are omitted for ECE because finite-sample upward bias makes ECE bootstrap intervals systematically mis-centered (often excluding the point estimate); instead, a 10-bin reliability table (`bin`, `count`, `mean_pred`, `observed_rate`) is written to the JSON report.
+6. **Data-Sufficiency Guard**: Datasets with $< 20$ students or $< 500$ events emit a prominent warning (and exit non-zero under `--strict`).
+7. **Privacy (`db.py`)**: `load_answer_observations()` hashes `users.id` via `SHA-256(salt + ":" + user_id)` using `settings.LEARNER_HASH_SALT` before constructing `AnswerObs`. No raw user IDs, usernames, or emails ever leave `db.py`.
 
 ---
 
-## 5. Known Limitations
+## 5. Pre-Registered Evaluation Criterion
 
-1. **Shared parameters**: Fitting 8 global parameters ignores concept difficulty heterogeneity and student-level learning-rate differences. This is a deliberate bias-variance trade-off for sparse early datasets; per-concept extensions require substantially more data per concept.
-2. **Binary correctness threshold**: Binarizing `score >= 0.6` discards partial-credit signal (e.g. `0.7` vs `1.0` on deterministic short-answer grading).
-3. **Deterministic short-answer grader noise**: Keyword-stem overlap (`QuizService._evaluate_short_answer`) introduces label noise compared to human or LLM grading; filtering by `grader` in `db.py` is recommended when analysing real logs.
-4. **Cold-start / small data**: On small datasets ($< 20$ students or $< 500$ events), multi-parameter models can overfit or produce wide bootstrap intervals.
+> **Pre-registered criterion (recorded prior to running M2 experiments):**
+> M2 is considered an improvement only if its paired log-loss difference against the strongest baseline has a 95% interval entirely below zero on the heterogeneous process, and it is not worse than M1 on the matching and violating processes.
 
 ---
 
-## 6. Interpreting Synthetic Results
+## 6. Threats to Validity
 
-`app/learner/synthetic.py` provides two generators:
-- **Matching process**: Generates irregular practice gaps (hours to weeks) directly from M1's generative equations. Parameter recovery and beating B0/B1/B2 on this dataset are **strictly a sanity check** on the implementation and optimizer — they are **not** evidence of real-world benefit, because the data was generated from the model's own assumptions.
-- **Violating process**: Uses concept-specific slip/guess/learn rates, student ability offsets, and exponential decay. It tests how M1 behaves under realistic structural misspecification without assuming M1 will outperform simpler baselines.
+1. **Synthetic data built from the model's own assumptions**: The `matching` and `heterogeneous` synthetic processes share M1's power-law forgetting and BKT state dynamics. Outperforming baselines on these datasets verifies implementation sanity and hypothesis consistency under controlled conditions, **not** real-world superiority on actual KTU student trajectories.
+2. **Binary correctness threshold**: Binarizing `score >= 0.6` discards partial-credit signal (e.g., `0.7` vs `1.0` on deterministic short-answer grading) and can create threshold artifacts near `0.6`.
+3. **Deterministic short-answer grader**: Keyword-stem overlap (`QuizService._evaluate_short_answer`) introduces grading noise relative to human or rubric-based LLM grading; evaluating separately by `grader` (`DETERMINISTIC` vs. others) is essential when real logs accumulate.
+4. **Weak identifiability of parameters**: On sparse or short student trajectories, several parameters—especially `w_h` (when few attempts use hints), `S0`/`a` trade-offs, and `s`/`g`/`p_init`—are weakly identified and depend materially on L2 regularization toward defaults.
+5. **Uncertain reuse of items**: Current `QUIZ`, `EXAM_PRACTICE`, `PYQ_PRACTICE`, and `DAILY_TASK` flows generate fresh per-quiz `QuizQuestion` rows via the LLM rather than drawing from a shared item bank, meaning distinct-student coverage per `question_id` is near zero and per-item difficulty parameters cannot yet be reliably calibrated from response logs.
+
+---
+
+## 7. Interpreting Synthetic Processes
+
+`app/learner/synthetic.py` provides three deterministic generators:
+- **Matching (`generate_matching_students`)**: Irregular practice gaps (hours to weeks) following M1's shared-parameter dynamics.
+- **Violating (`generate_violating_students`)**: Concept-specific slip/guess/learn rates, student ability offsets, and fixed-rate exponential decay.
+- **Heterogeneous (`generate_heterogeneous_students`)**: Per-student ability offsets drawn from $\mathcal{N}(0, \sigma^2)$ (default $\sigma = 1.0$) applied on the logit scale to `p_init` and `p_learn`, keeping M1's forgetting/hint/stability dynamics otherwise identical.
