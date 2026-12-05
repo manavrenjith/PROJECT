@@ -459,3 +459,67 @@ def plan_horizon(
         used_fallback_weights=used_fallback,
         final_states=cur_states,
     )
+
+
+DEFAULT_EB_K_MAX: float = 64.0
+
+
+def shrink_weights(
+    counts: Sequence[float],
+    k: float,
+    total_marks: Optional[float] = None,
+) -> List[float]:
+    """Shrink raw concept counts toward uniform (1/n) and scale to total_marks.
+
+    Formula:
+        w_c = (count_c + k * (1 / n)) / (total + k)
+    then scaled so sum(w_c) == total_marks (or sum(counts) when total_marks is None).
+    """
+    n = len(counts)
+    if n == 0:
+        return []
+    k_val = float(k)
+    if k_val < 0.0:
+        raise ValueError(f"Shrinkage pseudo-count k must be >= 0, got {k}")
+    raw = [max(0.0, float(c)) for c in counts]
+    total = sum(raw)
+    target_marks = total if total_marks is None else max(0.0, float(total_marks))
+    denom = total + k_val
+    if denom <= 0.0:
+        if target_marks > 0.0:
+            return [target_marks / float(n)] * n
+        return [0.0] * n
+    prior_each = k_val / float(n)
+    return [target_marks * ((c + prior_each) / denom) for c in raw]
+
+
+def estimate_empirical_bayes_k(
+    counts: Sequence[float],
+    k_min: float = 0.0,
+    k_max: float = DEFAULT_EB_K_MAX,
+) -> float:
+    """Estimate Dirichlet-multinomial shrinkage strength k from observed paper counts.
+
+    Compares observed Pearson chi-squared dispersion against uniform multinomial
+    sampling noise (expected chi2 = n - 1):
+        d = chi2 / (n - 1),   k_hat = clip((T - d) / (d - 1), k_min, k_max)
+    When d <= 1 (counts look like pure uniform sampling noise), returns k_max.
+    """
+    n = len(counts)
+    if n <= 1:
+        return float(k_min)
+    raw = [max(0.0, float(c)) for c in counts]
+    total = sum(raw)
+    if total <= 0.0:
+        return float(k_max)
+    expected = total / float(n)
+    chi2 = sum(((c - expected) ** 2) / expected for c in raw)
+    d = chi2 / float(n - 1)
+    if d <= 1.0 + 1e-12:
+        return float(k_max)
+    k_hat = (total - d) / (d - 1.0)
+    if k_hat < k_min:
+        return float(k_min)
+    if k_hat > k_max:
+        return float(k_max)
+    return float(k_hat)

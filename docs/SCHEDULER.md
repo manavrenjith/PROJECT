@@ -155,3 +155,16 @@ If `P5u` diagnoses weight noise:
 - **Fresh evaluation**: Evaluate `P5e` on a **new, previously unused evaluation seed (`9005`)** across the full `108`-cell grid (`300` students/cell, `1000` bootstraps), with zero calibration on seed `9005`.
 - **Extended fixed-$k$ calibration check**: Extend the `P5s` calibration grid on `calibration_seed = 9001` (`36` moderate-misspecification cells) to $k \in \{0, 1, 2, 4, 8, 16, 32, 64\}$ to test whether $k=8$ was boundary-constrained.
 - **Criterion & evidentiary strength**: Judge `P5e` on seed `9005` against the same `25%` losing-cell threshold and positive moderate-misspecification pooled CI. Because this is a **third post-hoc look at the same simulator**, any pass is exploratory/diagnostic evidence rather than confirmatory pre-registered proof.
+
+### 9.4 Recorded Amendment 2 Results (`2026-12-05`)
+- **A1 `P5u` Diagnostic (`eval_seed = 9003`, `108` cells × `300` students, `1000` bootstraps, paired vs `P3_spaced_only`)**:
+  - **Flat (`54` cells)**: `P5` `-2.5731` (`1` win, `48` losses); `P5s (k=8)` `-1.5833` (`3` wins, `44` losses); `P5u` `+0.5651` (`25` wins, `9` losses).
+  - **Peaked (`54` cells)**: `P5` `+4.5581` (`41` wins, `5` losses); `P5s (k=8)` `+5.2773` (`45` wins, `0` losses); `P5u` `+0.6293` (`23` wins, `10` losses).
+  - **Diagnosis**: Under the pre-committed rule, `P5u` beats `P3` on flat cells (`+0.5651`, `25` wins vs `9` losses), confirming the `44/54` flat-cell losses under `P5s (k=8)` were caused by residual **weight noise** rather than the gain formula or greedy planner.
+- **Extended `P5s` Calibration (`calibration_seed = 9001`, `36` moderate-misspecification cells × `60` students)**:
+  - `k=0`: `+0.7623`, `k=1`: `+1.3568`, `k=2`: `+1.8154`, `k=4`: `+1.6764`, `k=8`: `+1.9287`, `k=16`: `+1.9536`, `k=32`: `+2.2052`, `k=64`: `+2.3311` (`strongest_baseline = P3_spaced_only` at `59.9617`). Confirms `k=8` sat at a binding boundary.
+- **A2 `P5e` Fresh Evaluation (`eval_seed = 9005`, `108` cells × `300` students, `1000` bootstraps, zero calibration on `9005`)**:
+  - Mean empirical-Bayes estimated $\hat{k}$: `flat = 63.9330`, `peaked = 11.2886`.
+  - `P5` (raw): moderate-misspecification pooled advantage `+1.1625` (`95% CI [+1.0310, +1.3013]`), significantly worse in `53/108` (`49.1%`: `48` flat, `5` peaked) — **FAIL**.
+  - `P5e` (empirical-Bayes): moderate-misspecification pooled advantage `+2.7034` (`95% CI [+2.5715, +2.8391]`), significantly worse in `20/108` (`18.5%`: `20` flat, `0` peaked; `flat` mean `-0.3044` with `11` wins/`20` losses, `peaked` mean `+5.2800` with `45` wins/`0` losses) — **PASS** against the `25%` criterion (`18.5% <= 25%` and CI > 0).
+  - **Honest evidentiary strength**: This is a third post-hoc look at the same synthetic simulator (`42` -> `9003` -> `9005`); earlier pre-registered (`42`) and Amendment 1 (`9003`) criteria remain **FAIL**, and `P5e`'s pass on `9005` is exploratory evidence supporting empirical-Bayes shrinkage rather than confirmatory proof.

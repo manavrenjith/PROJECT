@@ -18,19 +18,22 @@ from app.learner.scheduler import (
     DEFAULT_ACTIVITY_CATALOGUE,
     ActivityType,
     ConceptInfo,
+    estimate_empirical_bayes_k,
     expected_after,
     expected_after_and_collapsed_state,
     exact_activity_branches,
     p_exam,
     plan_day,
     plan_horizon,
+    shrink_weights,
 )
 from app.learner.simulate import (
+    P5eExamAwarePolicy,
     P5sExamAwarePolicy,
+    P5uExamAwarePolicy,
     SchedulingPolicy,
     SimCellConfig,
     generate_true_student_spec,
-    shrink_weights,
     simulate_cell,
     simulate_student_trajectory,
 )
@@ -307,5 +310,38 @@ def test_shrink_weights_properties():
     ]
     p5s = P5sExamAwarePolicy(k=4.0)
     smoothed = p5s.smoothed_concepts(concepts)
+    assert sum(c.weight for c in smoothed) == pytest.approx(sum(c.weight for c in concepts), abs=1e-12)
+    assert all(c.weight > 0.0 for c in smoothed)
+
+
+def test_p5u_and_p5e_empirical_bayes_shrinkage():
+    """Verify P5u uniform weights and P5e dispersion-based k estimation bounds and behaviour."""
+    concepts = [
+        ConceptInfo("c0", "M1", 10.0),
+        ConceptInfo("c1", "M1", 2.0),
+        ConceptInfo("c2", "M1", 0.0),
+        ConceptInfo("c3", "M1", 8.0),
+    ]
+
+    # P5u gives strictly uniform weights summing to total marks
+    u_concepts = P5uExamAwarePolicy.uniform_concepts(concepts)
+    assert len(u_concepts) == 4
+    assert all(c.weight == pytest.approx(5.0, abs=1e-12) for c in u_concepts)
+
+    # Pure uniform counts -> k_hat hits upper bound 64.0
+    assert estimate_empirical_bayes_k([3, 3, 3, 3]) == pytest.approx(64.0, abs=1e-12)
+    # Zero total -> 64.0
+    assert estimate_empirical_bayes_k([0, 0, 0, 0]) == pytest.approx(64.0, abs=1e-12)
+    # Concentrating all items in 1 concept -> k_hat hits lower bound 0.0
+    assert estimate_empirical_bayes_k([60, 0, 0, 0]) == pytest.approx(0.0, abs=1e-12)
+
+    # Peaked vs near-uniform counts: near-uniform gets larger k_hat than peaked
+    k_flat_like = estimate_empirical_bayes_k([2, 1, 2, 1, 2, 1, 2, 1])
+    k_peaked_like = estimate_empirical_bayes_k([10, 2, 0, 0, 0, 0, 0, 0])
+    assert 0.0 <= k_peaked_like < k_flat_like <= 64.0
+
+    # P5eExamAwarePolicy preserves total marks and stays bounded
+    p5e = P5eExamAwarePolicy()
+    smoothed = p5e.smoothed_concepts(concepts)
     assert sum(c.weight for c in smoothed) == pytest.approx(sum(c.weight for c in concepts), abs=1e-12)
     assert all(c.weight > 0.0 for c in smoothed)

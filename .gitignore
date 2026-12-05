@@ -49,3 +49,4 @@ scratch/verify_*.py
 evaluation/learner_replay/
 evaluation/scheduler_sim/
 evaluation/scheduler_sim_amendment1/
+evaluation/scheduler_sim_amendment2/

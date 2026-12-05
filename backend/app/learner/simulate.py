@@ -23,11 +23,14 @@ from app.learner.models.bkt_forget import (
 )
 from app.learner.scheduler import (
     DEFAULT_ACTIVITY_CATALOGUE,
+    DEFAULT_EB_K_MAX,
     DEFAULT_MAX_ITEMS_PER_CONCEPT,
     ActivityType,
     ConceptInfo,
+    estimate_empirical_bayes_k,
     expected_after_and_collapsed_state,
     plan_day,
+    shrink_weights,
 )
 
 BASE_T: float = 1700000000.0
@@ -338,100 +341,6 @@ class P3SpacedOnlyPolicy(SchedulingPolicy):
         )
 
 
-def shrink_weights(
-    counts: Sequence[float],
-    k: float,
-    total_marks: Optional[float] = None,
-) -> List[float]:
-    """Shrink raw concept counts toward uniform (1/n) and scale to total_marks.
-
-    Formula:
-        w_c = (count_c + k * (1 / n)) / (total + k)
-    then scaled so sum(w_c) == total_marks (or sum(counts) when total_marks is None).
-    """
-    n = len(counts)
-    if n == 0:
-        return []
-    k_val = float(k)
-    if k_val < 0.0:
-        raise ValueError(f"Shrinkage pseudo-count k must be >= 0, got {k}")
-    raw = [max(0.0, float(c)) for c in counts]
-    total = sum(raw)
-    target_marks = total if total_marks is None else max(0.0, float(total_marks))
-    denom = total + k_val
-    if denom <= 0.0:
-        if target_marks > 0.0:
-            return [target_marks / float(n)] * n
-        return [0.0] * n
-    prior_each = k_val / float(n)
-    return [target_marks * ((c + prior_each) / denom) for c in raw]
-
-
-class P5sExamAwarePolicy(SchedulingPolicy):
-    """P5s: Exam-aware greedy scheduler with 3-paper weights shrunk toward uniform."""
-
-    name: str = "P5s_exam_aware"
-
-    def __init__(
-        self,
-        k: float = 0.0,
-        marks_per_item: float = 5.0 / 3.0,
-        params: BktForgetParams = DEFAULT_PARAMS,
-        s_min: float = DEFAULT_S_MIN,
-        max_items_per_concept: int = DEFAULT_MAX_ITEMS_PER_CONCEPT,
-    ) -> None:
-        self.k = float(k)
-        self.marks_per_item = float(marks_per_item)
-        self.params = params
-        self.s_min = s_min
-        self.max_items_per_concept = max_items_per_concept
-        self._states: Dict[str, Tuple[float, float, float]] = {}
-
-    def smoothed_concepts(self, concepts: Sequence[ConceptInfo]) -> Tuple[ConceptInfo, ...]:
-        if self.k == 0.0 or not concepts:
-            return tuple(concepts)
-        counts = [c.weight / self.marks_per_item for c in concepts]
-        total_marks = sum(c.weight for c in concepts)
-        smoothed = shrink_weights(counts, self.k, total_marks=total_marks)
-        return tuple(
-            ConceptInfo(concept_id=c.concept_id, module=c.module, weight=w)
-            for c, w in zip(concepts, smoothed)
-        )
-
-    def plan(
-        self,
-        concepts: Sequence[ConceptInfo],
-        activities: Sequence[ActivityType],
-        t_now: float,
-        t_exam: float,
-        minutes_budget: float,
-        rng: random.Random,
-    ) -> List[Tuple[str, ActivityType]]:
-        act_by_name = {a.name: a for a in activities}
-        dp = plan_day(
-            self._states,
-            self.smoothed_concepts(concepts),
-            activities=activities,
-            t_now=t_now,
-            t_exam=t_exam,
-            minutes_budget=minutes_budget,
-            params=self.params,
-            s_min=self.s_min,
-            max_items_per_concept=self.max_items_per_concept,
-        )
-        return [(item.concept_id, act_by_name[item.activity_name]) for item in dp.items]
-
-    def observe(self, obs: AnswerObs) -> None:
-        self._states[obs.concept] = m1_step_entry(
-            self._states.get(obs.concept),
-            obs.t,
-            obs.score,
-            obs.hints_used,
-            self.params,
-            self.s_min,
-        )
-
-
 class P4WeightOnlyPolicy(SchedulingPolicy):
     """P4: Highest estimated exam weight first, ignoring learner state."""
 
@@ -526,35 +435,6 @@ class P5ExamAwarePolicy(SchedulingPolicy):
         )
 
 
-def shrink_weights(
-    counts: Sequence[float],
-    k: float,
-    total_marks: Optional[float] = None,
-) -> List[float]:
-    """Shrink raw concept counts toward uniform (1/n) and scale to total_marks.
-
-    Formula:
-        w_c = (count_c + k * (1 / n)) / (total + k)
-    then scaled so sum(w_c) == total_marks (or sum(counts) when total_marks is None).
-    """
-    n = len(counts)
-    if n == 0:
-        return []
-    k_val = float(k)
-    if k_val < 0.0:
-        raise ValueError(f"Shrinkage pseudo-count k must be >= 0, got {k}")
-    raw = [max(0.0, float(c)) for c in counts]
-    total = sum(raw)
-    target_marks = total if total_marks is None else max(0.0, float(total_marks))
-    denom = total + k_val
-    if denom <= 0.0:
-        if target_marks > 0.0:
-            return [target_marks / float(n)] * n
-        return [0.0] * n
-    prior_each = k_val / float(n)
-    return [target_marks * ((c + prior_each) / denom) for c in raw]
-
-
 class P5sExamAwarePolicy(SchedulingPolicy):
     """P5s: Exam-aware greedy scheduler with 3-paper weights shrunk toward uniform."""
 
@@ -581,6 +461,135 @@ class P5sExamAwarePolicy(SchedulingPolicy):
         counts = [c.weight / self.marks_per_item for c in concepts]
         total_marks = sum(c.weight for c in concepts)
         smoothed = shrink_weights(counts, self.k, total_marks=total_marks)
+        return tuple(
+            ConceptInfo(concept_id=c.concept_id, module=c.module, weight=w)
+            for c, w in zip(concepts, smoothed)
+        )
+
+    def plan(
+        self,
+        concepts: Sequence[ConceptInfo],
+        activities: Sequence[ActivityType],
+        t_now: float,
+        t_exam: float,
+        minutes_budget: float,
+        rng: random.Random,
+    ) -> List[Tuple[str, ActivityType]]:
+        act_by_name = {a.name: a for a in activities}
+        dp = plan_day(
+            self._states,
+            self.smoothed_concepts(concepts),
+            activities=activities,
+            t_now=t_now,
+            t_exam=t_exam,
+            minutes_budget=minutes_budget,
+            params=self.params,
+            s_min=self.s_min,
+            max_items_per_concept=self.max_items_per_concept,
+        )
+        return [(item.concept_id, act_by_name[item.activity_name]) for item in dp.items]
+
+    def observe(self, obs: AnswerObs) -> None:
+        self._states[obs.concept] = m1_step_entry(
+            self._states.get(obs.concept),
+            obs.t,
+            obs.score,
+            obs.hints_used,
+            self.params,
+            self.s_min,
+        )
+
+
+class P5uExamAwarePolicy(SchedulingPolicy):
+    """P5u: Diagnostic exam-aware scheduler with fully uniform concept weights (k -> infinity)."""
+
+    name: str = "P5u_exam_aware"
+
+    def __init__(
+        self,
+        params: BktForgetParams = DEFAULT_PARAMS,
+        s_min: float = DEFAULT_S_MIN,
+        max_items_per_concept: int = DEFAULT_MAX_ITEMS_PER_CONCEPT,
+    ) -> None:
+        self.params = params
+        self.s_min = s_min
+        self.max_items_per_concept = max_items_per_concept
+        self._states: Dict[str, Tuple[float, float, float]] = {}
+
+    @staticmethod
+    def uniform_concepts(concepts: Sequence[ConceptInfo]) -> Tuple[ConceptInfo, ...]:
+        if not concepts:
+            return ()
+        total_marks = sum(c.weight for c in concepts)
+        w = (total_marks if total_marks > 0.0 else 100.0) / float(len(concepts))
+        return tuple(
+            ConceptInfo(concept_id=c.concept_id, module=c.module, weight=w)
+            for c in concepts
+        )
+
+    def plan(
+        self,
+        concepts: Sequence[ConceptInfo],
+        activities: Sequence[ActivityType],
+        t_now: float,
+        t_exam: float,
+        minutes_budget: float,
+        rng: random.Random,
+    ) -> List[Tuple[str, ActivityType]]:
+        act_by_name = {a.name: a for a in activities}
+        dp = plan_day(
+            self._states,
+            self.uniform_concepts(concepts),
+            activities=activities,
+            t_now=t_now,
+            t_exam=t_exam,
+            minutes_budget=minutes_budget,
+            params=self.params,
+            s_min=self.s_min,
+            max_items_per_concept=self.max_items_per_concept,
+        )
+        return [(item.concept_id, act_by_name[item.activity_name]) for item in dp.items]
+
+    def observe(self, obs: AnswerObs) -> None:
+        self._states[obs.concept] = m1_step_entry(
+            self._states.get(obs.concept),
+            obs.t,
+            obs.score,
+            obs.hints_used,
+            self.params,
+            self.s_min,
+        )
+
+
+class P5eExamAwarePolicy(SchedulingPolicy):
+    """P5e: Exam-aware scheduler with empirical-Bayes shrinkage k estimated from paper counts."""
+
+    name: str = "P5e_exam_aware"
+
+    def __init__(
+        self,
+        k_min: float = 0.0,
+        k_max: float = DEFAULT_EB_K_MAX,
+        marks_per_item: float = 5.0 / 3.0,
+        params: BktForgetParams = DEFAULT_PARAMS,
+        s_min: float = DEFAULT_S_MIN,
+        max_items_per_concept: int = DEFAULT_MAX_ITEMS_PER_CONCEPT,
+    ) -> None:
+        self.k_min = float(k_min)
+        self.k_max = float(k_max)
+        self.marks_per_item = float(marks_per_item)
+        self.params = params
+        self.s_min = s_min
+        self.max_items_per_concept = max_items_per_concept
+        self._states: Dict[str, Tuple[float, float, float]] = {}
+
+    def smoothed_concepts(self, concepts: Sequence[ConceptInfo]) -> Tuple[ConceptInfo, ...]:
+        if not concepts:
+            return ()
+        counts = [c.weight / self.marks_per_item for c in concepts]
+        k_hat = estimate_empirical_bayes_k(counts, k_min=self.k_min, k_max=self.k_max)
+        total_marks = sum(c.weight for c in concepts)
+        smoothed = shrink_weights(counts, k_hat, total_marks=total_marks)
         return tuple(
             ConceptInfo(concept_id=c.concept_id, module=c.module, weight=w)
             for c, w in zip(concepts, smoothed)
@@ -822,6 +831,10 @@ def _make_policy(
         return P5ExamAwarePolicy(params=assumed_params)
     if policy_name == "P5s_exam_aware":
         return P5sExamAwarePolicy(k=p5s_k, params=assumed_params)
+    if policy_name == "P5u_exam_aware":
+        return P5uExamAwarePolicy(params=assumed_params)
+    if policy_name == "P5e_exam_aware":
+        return P5eExamAwarePolicy(params=assumed_params)
     raise ValueError(f"Unknown SchedulingPolicy name: {policy_name!r}")
 
 
@@ -1762,4 +1775,196 @@ def compute_budget90_diagnostics(
         "n_students_per_cell": n_students,
         "overall": overall,
         "by_weight_shape": by_shape,
+    }
+
+
+P5U_DIAG_POLICIES: Tuple[str, ...] = (
+    "P3_spaced_only",
+    "P5_exam_aware",
+    "P5s_exam_aware",
+    "P5u_exam_aware",
+)
+
+
+def _worker_p5u_diag_cell(
+    args: Tuple[int, SimCellConfig, int, int, int, float],
+) -> Dict[str, Any]:
+    cell_idx, cell, n_students, base_seed, n_bootstrap, p5s_k = args
+    return simulate_cell(
+        cell,
+        n_students=n_students,
+        seed=base_seed + 10000 * cell_idx,
+        strongest_baseline="P3_spaced_only",
+        n_bootstrap=n_bootstrap,
+        policies=P5U_DIAG_POLICIES,
+        p5s_k=p5s_k,
+    )
+
+
+def run_p5u_diagnostic(
+    *,
+    eval_seed: int = 9003,
+    n_students: int = 300,
+    n_bootstrap: int = 1000,
+    p5s_k: float = 8.0,
+    max_workers: int = 6,
+) -> Dict[str, Any]:
+    """Run A1 diagnostic comparing P3, P5, P5s(k), and P5u on eval_seed split by flat vs peaked."""
+    target_cells = build_experiment_grid()
+    tasks = [
+        (idx, cell, n_students, eval_seed, n_bootstrap, p5s_k)
+        for idx, cell in enumerate(target_cells)
+    ]
+    if max_workers > 1 and len(tasks) > 1:
+        with ProcessPoolExecutor(max_workers=max_workers) as pool:
+            cell_results = list(pool.map(_worker_p5u_diag_cell, tasks))
+    else:
+        cell_results = [_worker_p5u_diag_cell(t) for t in tasks]
+
+    by_weight_shape: Dict[str, Dict[str, Dict[str, Any]]] = {}
+    for ws in ("flat", "peaked"):
+        ws_cells = [r for r in cell_results if r["cell"]["weight_shape"] == ws]
+        by_weight_shape[ws] = {}
+        for p_name in ("P5_exam_aware", "P5s_exam_aware", "P5u_exam_aware"):
+            diffs = [r["paired_vs_strongest"][p_name]["diff_mean"] for r in ws_cells]
+            n_wins = sum(1 for r in ws_cells if r["paired_vs_strongest"][p_name]["ci_low"] > 0.0)
+            n_losses = sum(1 for r in ws_cells if r["paired_vs_strongest"][p_name]["ci_high"] < 0.0)
+            by_weight_shape[ws][p_name] = {
+                "n_cells": len(ws_cells),
+                "mean_advantage": round(sum(diffs) / float(len(diffs)), 4),
+                "n_sig_wins": n_wins,
+                "n_sig_losses": n_losses,
+            }
+
+    return {
+        "eval_seed": eval_seed,
+        "n_students_per_cell": n_students,
+        "n_bootstrap": n_bootstrap,
+        "p5s_k": p5s_k,
+        "by_weight_shape": by_weight_shape,
+        "cells": [
+            {k: v for k, v in r.items() if k not in ("p5_student_diffs", "p5s_student_diffs")}
+            for r in cell_results
+        ],
+    }
+
+
+P5E_EVAL_POLICIES: Tuple[str, ...] = (
+    "P3_spaced_only",
+    "P5_exam_aware",
+    "P5e_exam_aware",
+)
+
+
+def _worker_p5e_eval_cell(
+    args: Tuple[int, SimCellConfig, int, int, str, int],
+) -> Dict[str, Any]:
+    cell_idx, cell, n_students, base_seed, strongest_baseline, n_bootstrap = args
+    scores_by_policy: Dict[str, List[float]] = {p: [] for p in P5E_EVAL_POLICIES}
+    k_hats: List[float] = []
+
+    for s_idx in range(n_students):
+        stu_seed = base_seed + 10000 * cell_idx + s_idx
+        spec = generate_true_student_spec(cell, seed=stu_seed)
+        counts = [c.weight / (5.0 / 3.0) for c in spec.estimated_weights]
+        k_hats.append(estimate_empirical_bayes_k(counts))
+        for p_idx, p_name in enumerate(P5E_EVAL_POLICIES):
+            exp_s, _ = simulate_student_trajectory(
+                spec, p_name, seed=stu_seed * 31 + p_idx + 1
+            )
+            scores_by_policy[p_name].append(exp_s)
+
+    ref_vals = scores_by_policy[strongest_baseline]
+    policy_stats: Dict[str, Dict[str, float]] = {}
+    paired_vs_strongest: Dict[str, Dict[str, float]] = {}
+    for p_idx, p_name in enumerate(P5E_EVAL_POLICIES):
+        mean_v, lo, hi = bootstrap_mean_ci(
+            scores_by_policy[p_name], n_bootstrap=n_bootstrap, seed=base_seed + 10000 * cell_idx + 5000 + p_idx
+        )
+        policy_stats[p_name] = {"mean": round(mean_v, 4), "ci_low": round(lo, 4), "ci_high": round(hi, 4)}
+        diffs = [a - b for a, b in zip(scores_by_policy[p_name], ref_vals)]
+        dm, dlo, dhi = bootstrap_mean_ci(
+            diffs, n_bootstrap=n_bootstrap, seed=base_seed + 10000 * cell_idx + 9000 + p_idx
+        )
+        paired_vs_strongest[p_name] = {"diff_mean": round(dm, 4), "ci_low": round(dlo, 4), "ci_high": round(dhi, 4)}
+
+    return {
+        "cell": asdict(cell),
+        "n_students": n_students,
+        "strongest_baseline": strongest_baseline,
+        "mean_estimated_k": round(sum(k_hats) / float(len(k_hats)), 4),
+        "policies": policy_stats,
+        "paired_vs_strongest": paired_vs_strongest,
+        "p5_student_diffs": [a - b for a, b in zip(scores_by_policy["P5_exam_aware"], ref_vals)],
+        "p5e_student_diffs": [a - b for a, b in zip(scores_by_policy["P5e_exam_aware"], ref_vals)],
+    }
+
+
+def run_p5e_evaluation(
+    *,
+    eval_seed: int = 9005,
+    calibration_seed: int = 9001,
+    n_students: int = 300,
+    calibration_students_per_cell: int = 60,
+    k_candidates: Sequence[float] = (0, 1, 2, 4, 8, 16, 32, 64),
+    n_bootstrap: int = 1000,
+    max_workers: int = 8,
+) -> Dict[str, Any]:
+    """Run Amendment 2 A2: extended-k calibration on calibration_seed and fresh P5e eval on eval_seed."""
+    strongest_baseline, calibration_means = calibrate_strongest_baseline(
+        calibration_seed=calibration_seed,
+        n_students_per_cell=calibration_students_per_cell,
+    )
+    extended_best_k, extended_k_table, _, _ = calibrate_p5s_k(
+        calibration_seed=calibration_seed,
+        k_candidates=k_candidates,
+        n_students_per_cell=calibration_students_per_cell,
+        strongest_baseline=strongest_baseline,
+        max_workers=max_workers,
+    )
+
+    target_cells = build_experiment_grid()
+    tasks = [
+        (idx, cell, n_students, eval_seed, strongest_baseline, n_bootstrap)
+        for idx, cell in enumerate(target_cells)
+    ]
+    if max_workers > 1 and len(tasks) > 1:
+        with ProcessPoolExecutor(max_workers=max_workers) as pool:
+            cell_results = list(pool.map(_worker_p5e_eval_cell, tasks))
+    else:
+        cell_results = [_worker_p5e_eval_cell(t) for t in tasks]
+
+    p5_summary = _summarize_policy_grid(
+        cell_results, "P5_exam_aware", "p5_student_diffs", eval_seed, n_bootstrap
+    )
+    p5e_summary = _summarize_policy_grid(
+        cell_results, "P5e_exam_aware", "p5e_student_diffs", eval_seed, n_bootstrap
+    )
+
+    mean_k_by_shape: Dict[str, float] = {}
+    for ws in ("flat", "peaked"):
+        ws_cells = [r for r in cell_results if r["cell"]["weight_shape"] == ws]
+        mean_k_by_shape[ws] = round(
+            sum(r["mean_estimated_k"] for r in ws_cells) / float(len(ws_cells)), 4
+        )
+
+    clean_cells = [
+        {k: v for k, v in r.items() if k not in ("p5_student_diffs", "p5e_student_diffs")}
+        for r in cell_results
+    ]
+
+    return {
+        "eval_seed": eval_seed,
+        "calibration_seed": calibration_seed,
+        "n_students_per_cell": n_students,
+        "n_bootstrap": n_bootstrap,
+        "n_cells": len(cell_results),
+        "strongest_baseline": strongest_baseline,
+        "calibration_baseline_means": calibration_means,
+        "extended_best_k": extended_best_k,
+        "extended_k_calibration_table": extended_k_table,
+        "mean_estimated_k_by_weight_shape": mean_k_by_shape,
+        "P5_raw": p5_summary,
+        "P5e_empirical_bayes": p5e_summary,
+        "cells": clean_cells,
     }
