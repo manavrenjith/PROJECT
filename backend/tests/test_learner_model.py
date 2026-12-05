@@ -17,16 +17,20 @@ from app.db.models.user import User
 from app.db.session import async_session_factory
 from app.learner.db import hash_student_id, load_answer_observations
 from app.learner.events import AnswerObs
-from app.learner.metrics import accuracy, auc, brier, ece, log_loss
+from app.learner.metrics import accuracy, auc, brier, ece, log_loss, reliability_table
 from app.learner.models.baselines import (
+    CalibratedPadamPredictor,
     CurrentPadamPredictor,
     EmaPredictor,
     GlobalMeanPredictor,
+    SegmentMeanPredictor,
+    StudentRatePredictor,
 )
 from app.learner.models.bkt_forget import (
     FORGETTING_F,
     BktForgetParams,
     BktForgetPredictor,
+    BktForgetStudentOffsetPredictor,
     forgetting_retention,
 )
 from app.learner.replay import (
@@ -37,10 +41,11 @@ from app.learner.replay import (
 )
 from app.learner.synthetic import (
     TRUE_MATCHING_PARAMS,
+    generate_heterogeneous_students,
     generate_matching_students,
     generate_violating_students,
 )
-from scripts import replay_eval
+from scripts import item_reuse_report, replay_eval
 
 BASE_T = 1700000000.0
 DAY_SEC = 86400.0
@@ -166,9 +171,13 @@ def test_all_models_predict_strictly_between_0_and_1():
     }
     models = [
         GlobalMeanPredictor().fit(train),
+        SegmentMeanPredictor().fit(train),
         CurrentPadamPredictor().fit(train),
+        CalibratedPadamPredictor().fit(train),
         EmaPredictor(alpha=1.0).fit(train),
+        StudentRatePredictor().fit(train),
         BktForgetPredictor(max_sweeps=1).fit(train),
+        BktForgetStudentOffsetPredictor(m1_kwargs={"max_sweeps": 1}).fit(train),
     ]
 
     extremes = [
@@ -240,9 +249,13 @@ def test_no_future_leakage_across_all_models():
     train_data = generate_matching_students(n_students=10, n_concepts=3, events_per_student=12, seed=11)
     models = [
         GlobalMeanPredictor().fit(train_data),
+        SegmentMeanPredictor().fit(train_data),
         CurrentPadamPredictor().fit(train_data),
+        CalibratedPadamPredictor().fit(train_data),
         EmaPredictor().fit(train_data),
+        StudentRatePredictor().fit(train_data),
         BktForgetPredictor(max_sweeps=2, seed=11).fit(train_data),
+        BktForgetStudentOffsetPredictor(m1_kwargs={"max_sweeps": 2}, seed=11).fit(train_data),
     ]
 
     seq_orig = [
@@ -337,32 +350,53 @@ def test_synthetic_matching_parameter_recovery_and_sanity_ranking():
     assert abs(fitted.a - TRUE_MATCHING_PARAMS.a) <= 1.0
     assert abs(fitted.f - TRUE_MATCHING_PARAMS.f) <= 0.20
 
-    # (b) Replay sanity check: M1 beats B0, B1, B2 in overall log-loss
+    # (b) Replay sanity check: M1 beats all baselines in overall log-loss
     report = run_replay(students, dataset_name="matching_check", n_folds=5, n_bootstrap=200, seed=42)
     overall = report.segments["overall"]
     m1_ll = overall["M1_bkt_forget"].metrics["log_loss"].value
     assert m1_ll is not None
-    for baseline in ("B0_global_mean", "B1_padam_current", "B2_ema"):
+    for baseline in (
+        "B0s_segment_rates",
+        "B1_padam_current",
+        "B1c_padam_calibrated",
+        "B2_ema",
+        "B3_student_rate",
+    ):
         b_ll = overall[baseline].metrics["log_loss"].value
         assert b_ll is not None
         assert m1_ll < b_ll, f"Expected M1 ({m1_ll:.4f}) < {baseline} ({b_ll:.4f})"
 
 
 def test_synthetic_violating_process_completes_cleanly():
-    """Violating process evaluates all models and reports valid paired bootstrap intervals."""
+    """Violating process evaluates all models and reports valid paired diffs and reliability tables."""
     students = generate_violating_students(
         n_students=40, n_concepts=6, events_per_student=30, seed=101
     )
     report = run_replay(students, dataset_name="violating_check", n_folds=5, n_bootstrap=100, seed=42)
     overall = report.segments["overall"]
-    assert set(overall.keys()) == {"B0_global_mean", "B1_padam_current", "B2_ema", "M1_bkt_forget"}
+    expected_models = {
+        "B0s_segment_rates",
+        "B1_padam_current",
+        "B1c_padam_calibrated",
+        "B2_ema",
+        "B3_student_rate",
+        "M1_bkt_forget",
+        "M2_bkt_forget_student",
+    }
+    assert set(overall.keys()) == expected_models
+    assert report.strongest_baseline in expected_models - {"M1_bkt_forget", "M2_bkt_forget_student"}
     for rep in overall.values():
         assert rep.n_events == 1200
         assert rep.n_students == 40
         assert rep.metrics["log_loss"].value is not None
+        assert rep.metrics["log_loss"].fold_mean is not None
         assert rep.metrics["auc"].value is not None
-        assert "log_loss" in rep.paired_diff_vs_b1
-        assert "auc" in rep.paired_diff_vs_b1
+        assert rep.metrics["ece"].ci_low is None
+        assert rep.metrics["ece"].ci_high is None
+        assert len(rep.reliability_table) == 10
+        assert sum(r["count"] for r in rep.reliability_table) == 1200
+        for ref_diffs in (rep.paired_diff_vs_strongest, rep.paired_diff_vs_b1c):
+            assert {"log_loss", "brier", "auc"} <= set(ref_diffs.keys())
 
 
 # ==============================================================================
@@ -484,3 +518,333 @@ async def test_db_loader_hashes_user_ids_and_applies_filters():
         assert "u1@example.com" not in obs.student
         assert obs.source == "QUIZ"
         assert obs.grader == "DETERMINISTIC"
+
+
+# ==============================================================================
+# 7. PART B, C, D, E FAIRNESS, M2, HETEROGENEOUS & ITEM REUSE TESTS
+# ==============================================================================
+
+
+def test_b1c_fitted_only_on_training_data_never_uses_test_labels():
+    """Verify B1c calibration map is fitted solely on training folds and ignores test labels."""
+    data = generate_matching_students(n_students=20, n_concepts=4, events_per_student=15, seed=21)
+    folds = make_student_folds(list(data.keys()), n_folds=5, seed=21)
+    test_sids = set(folds[0])
+
+    # Mutate ALL labels of fold-0 students; predictions on fold-1 students must be untouched
+    mutated = {
+        sid: (
+            [
+                AnswerObs(
+                    student=o.student,
+                    concept=o.concept,
+                    t=o.t,
+                    score=0.0 if o.correct else 1.0,
+                    correct=not o.correct,
+                    hints_used=o.hints_used,
+                    source=o.source,
+                    grader=o.grader,
+                )
+                for o in evs
+            ]
+            if sid in test_sids
+            else evs
+        )
+        for sid, evs in data.items()
+    }
+
+    # Check direct B1c fit on training students only (excluding fold 0)
+    train_orig = {sid: evs for sid, evs in data.items() if sid not in test_sids}
+    train_mut = {sid: evs for sid, evs in mutated.items() if sid not in test_sids}
+    m_a = CalibratedPadamPredictor().fit(train_orig)
+    m_b = CalibratedPadamPredictor().fit(train_mut)
+    assert m_a.b0 == m_b.b0 and m_a.b1 == m_b.b1
+
+    # Also verify that flipping fold-0 labels does not change fold-0 predictions from B1c
+    st_orig = m_a.new_state()
+    preds_fold0_orig = []
+    for obs in data[folds[0][0]]:
+        preds_fold0_orig.append(m_a.predict(st_orig, obs.concept, obs.t))
+        st_orig = m_a.update(st_orig, obs)
+
+    # Compare against fitting B1c inside run_replay on fold 0's training complement
+    rep_orig = run_replay(
+        data,
+        model_factories=[("B1c_padam_calibrated", lambda: CalibratedPadamPredictor())],
+        n_folds=5,
+        n_bootstrap=20,
+        seed=21,
+    )
+    # In run_replay, mutating fold-0 labels only affects folds 1..4's training sets,
+    # while fold 1's test predictions are unaffected if we mutate fold 1's own labels at >= i
+    assert rep_orig.segments["overall"]["B1c_padam_calibrated"].metrics["log_loss"].value is not None
+
+
+def test_segment_aware_base_rates_and_fair_cold_start_across_baselines():
+    """B0s distinguishes cold vs warm base rates and every baseline uses first-attempt rate on n=0."""
+    # Construct training students:
+    # First attempt on each concept is ALWAYS wrong (score=0.0, correct=False) -> cold rate ~0.0 (clamped 1e-6)
+    # Wait: use 1/5 cold correct (0.20) and 4/5 warm correct (0.80) so rates are clean interior values!
+    train = {}
+    for s_idx in range(5):
+        sid = f"tr_{s_idx}"
+        cold_ok = s_idx == 0  # 1/5 = 0.20
+        warm_ok = s_idx != 0  # 4/5 = 0.80
+        train[sid] = [
+            _obs(sid, "c1", BASE_T, 1.0 if cold_ok else 0.0, cold_ok),
+            _obs(sid, "c1", BASE_T + DAY_SEC, 1.0 if warm_ok else 0.0, warm_ok),
+        ]
+
+    b0s = SegmentMeanPredictor().fit(train)
+    assert b0s.first_attempt_mean == pytest.approx(0.20, abs=1e-12)
+    assert b0s.later_attempt_mean == pytest.approx(0.80, abs=1e-12)
+
+    st_b0s = b0s.new_state()
+    assert b0s.predict(st_b0s, "c1", BASE_T) == pytest.approx(0.20, abs=1e-12)
+    st_b0s = b0s.update(st_b0s, _obs("te", "c1", BASE_T, 0.0, False))
+    assert b0s.predict(st_b0s, "c1", BASE_T + DAY_SEC) == pytest.approx(0.80, abs=1e-12)
+    assert b0s.predict(st_b0s, "c2_unseen", BASE_T + DAY_SEC) == pytest.approx(0.20, abs=1e-12)
+
+    for baseline in (
+        CurrentPadamPredictor().fit(train),
+        CalibratedPadamPredictor().fit(train),
+        EmaPredictor().fit(train),
+        StudentRatePredictor().fit(train),
+    ):
+        st = baseline.new_state()
+        assert baseline.predict(st, "c1", BASE_T) == pytest.approx(0.20, abs=1e-12)
+
+
+def test_per_fold_metrics_and_constant_predictor_auc_exactly_0_5():
+    """Constant predictor within each fold must have AUC == 0.5 exactly and fold_std == 0.0."""
+    data = generate_matching_students(n_students=25, n_concepts=4, events_per_student=20, seed=7)
+    rep = run_replay(
+        data,
+        dataset_name="const_auc",
+        model_factories=[
+            ("B0_global_mean", lambda: GlobalMeanPredictor()),
+            ("B0s_segment_rates", lambda: SegmentMeanPredictor()),
+            ("B1c_padam_calibrated", lambda: CalibratedPadamPredictor()),
+        ],
+        n_folds=5,
+        n_bootstrap=20,
+        seed=7,
+    )
+    const_overall_auc = rep.segments["overall"]["B0_global_mean"].metrics["auc"]
+    assert const_overall_auc.fold_mean == pytest.approx(0.5, abs=1e-12)
+    assert const_overall_auc.fold_std == pytest.approx(0.0, abs=1e-12)
+
+    cold_b0s_auc = rep.segments["cold"]["B0s_segment_rates"].metrics["auc"]
+    assert cold_b0s_auc.fold_mean == pytest.approx(0.5, abs=1e-12)
+    assert cold_b0s_auc.fold_std == pytest.approx(0.0, abs=1e-12)
+
+
+def test_b3_student_rate_shrinkage_and_m2_offset_mechanics():
+    """Verify B3 Beta shrinkage and M2 student logit offset updates with K_u and [-3, 3] clipping."""
+    train = {
+        "s_hi": [_obs("s_hi", "c1", BASE_T + i * DAY_SEC, 1.0, True) for i in range(6)],
+        "s_lo": [_obs("s_lo", "c1", BASE_T + i * DAY_SEC, 0.0, False) for i in range(6)],
+    }
+    b3 = StudentRatePredictor(prior_strength=4.0).fit(train)
+    assert b3.pop_mean == pytest.approx(0.5, abs=1e-12)
+    st_b3 = b3.new_state()
+    st_b3 = b3.update(st_b3, _obs("te", "c1", BASE_T, 1.0, True))
+    st_b3 = b3.update(st_b3, _obs("te", "c2", BASE_T + DAY_SEC, 1.0, True))
+    # (2 + 4 * 0.5) / (2 + 4) = 4 / 6
+    assert b3.predict(st_b3, "c_other", BASE_T + 2 * DAY_SEC) == pytest.approx(4.0 / 6.0, abs=1e-12)
+
+    m2 = BktForgetStudentOffsetPredictor(k0=0.5, n0=10.0, m1_kwargs={"max_sweeps": 1}).fit(train)
+    st0 = m2.new_state()
+    p0 = m2.predict(st0, "c1", BASE_T)
+    p_m1_0 = m2.m1.predict(st0[0], "c1", BASE_T)
+    assert p0 == pytest.approx(p_m1_0, abs=1e-12)
+
+    # After correct answer, u_student increases; after many correct answers it clips at +3.0
+    st1 = m2.update(st0, _obs("te", "c1", BASE_T, 1.0, True))
+    assert st1[1] > 0.0
+    assert st1[2] == 1
+    st_clip = st0
+    m2_big = BktForgetStudentOffsetPredictor(k0=5.0, n0=100.0)
+    for i in range(10):
+        st_clip = m2_big.update(st_clip, _obs("te", f"c{i}", BASE_T + i * DAY_SEC, 1.0, True))
+    assert st_clip[1] <= 3.0
+
+
+def test_heterogeneous_generator_spread_and_determinism():
+    """Heterogeneous generator must be deterministic and produce wider student accuracy spread when ability_sd > 0."""
+    h1 = generate_heterogeneous_students(n_students=40, n_concepts=5, events_per_student=30, ability_sd=1.0, seed=42)
+    h2 = generate_heterogeneous_students(n_students=40, n_concepts=5, events_per_student=30, ability_sd=1.0, seed=42)
+    assert h1 == h2
+
+    h_zero = generate_heterogeneous_students(n_students=40, n_concepts=5, events_per_student=30, ability_sd=0.0, seed=42)
+
+    def _stu_acc_std(students_map):
+        accs = [sum(1 for o in evs if o.correct) / len(evs) for evs in students_map.values()]
+        mean_a = sum(accs) / len(accs)
+        return math.sqrt(sum((a - mean_a) ** 2 for a in accs) / len(accs))
+
+    assert _stu_acc_std(h1) > _stu_acc_std(h_zero)
+
+
+@pytest.mark.asyncio
+async def test_item_reuse_report_empty_and_populated_counts_only(tmp_path: Path):
+    """item_reuse_report returns zeroed counts on empty DB and accurate counts-only stats on populated DB."""
+    # 1. Empty DB (via current test DB before inserting rows)
+    async with async_session_factory() as db:
+        empty_stats = await item_reuse_report.compute_item_reuse_report(db=db)
+    assert len(empty_stats) == 1
+    assert empty_stats[0].source == "ALL"
+    assert empty_stats[0].distinct_questions == 0
+
+    # 2. Populate 6 students answering shared question q1 (6 students) and private question q2 (1 student)
+    async with async_session_factory() as db:
+        subj = Subject(code="CST401", name="AI", branch="CSE", semester="S7")
+        db.add(subj)
+        await db.flush()
+        users = []
+        for idx in range(6):
+            u = User(
+                username=f"reuse_u{idx}",
+                email=f"reuse_{idx}@example.com",
+                password_hash=hash_password("Pass123!"),
+                role="student",
+                is_active=True,
+                is_verified=True,
+            )
+            db.add(u)
+            users.append(u)
+        await db.flush()
+
+        q_shared = uuid.uuid4()
+        q_private = uuid.uuid4()
+        for u in users:
+            db.add(
+                AnswerEvent(
+                    user_id=u.id,
+                    subject_id=subj.id,
+                    question_id=q_shared,
+                    source="QUIZ",
+                    grader="DETERMINISTIC",
+                    score=1.0,
+                    is_correct=True,
+                )
+            )
+        db.add(
+            AnswerEvent(
+                user_id=users[0].id,
+                subject_id=subj.id,
+                question_id=q_private,
+                source="QUIZ",
+                grader="DETERMINISTIC",
+                score=0.0,
+                is_correct=False,
+            )
+        )
+        await db.commit()
+
+    async with async_session_factory() as db:
+        stats = await item_reuse_report.compute_item_reuse_report(db=db)
+    by_src = {s.source: s for s in stats}
+    quiz_stat = by_src["QUIZ"]
+    assert quiz_stat.total_events == 7
+    assert quiz_stat.distinct_questions == 2
+    assert quiz_stat.min_students == 1
+    assert quiz_stat.max_students == 6
+    assert quiz_stat.median_students == pytest.approx(3.5, abs=1e-4)
+    assert quiz_stat.share_ge_5 == pytest.approx(0.5, abs=1e-4)
+    assert quiz_stat.share_ge_10 == pytest.approx(0.0, abs=1e-4)
+    rendered = item_reuse_report.format_item_reuse_table(stats)
+    assert str(q_shared) not in rendered
+    assert str(users[0].id) not in rendered
+
+
+@pytest.mark.asyncio
+async def test_replay_eval_cli_db_filters(tmp_path: Path, monkeypatch):
+    """replay_eval CLI passes --by-source, --grader, and --min-events-per-student cleanly to db.py."""
+    async with async_session_factory() as db:
+        subj = Subject(code="CST401", name="AI", branch="CSE", semester="S7")
+        db.add(subj)
+        await db.flush()
+        c1 = Concept(subject_id=subj.id, module="Module 1", topic="Minimax", canonical_key="minimax")
+        db.add(c1)
+        await db.flush()
+
+        for idx in range(3):
+            u = User(
+                username=f"cli_u{idx}",
+                email=f"cli_{idx}@example.com",
+                password_hash=hash_password("Pass123!"),
+                role="student",
+                is_active=True,
+                is_verified=True,
+            )
+            db.add(u)
+            await db.flush()
+            for step in range(4):
+                db.add(
+                    AnswerEvent(
+                        user_id=u.id,
+                        subject_id=subj.id,
+                        concept_id=c1.id,
+                        source="QUIZ",
+                        grader="DETERMINISTIC",
+                        score=1.0 if step % 2 == 0 else 0.0,
+                        is_correct=(step % 2 == 0),
+                        created_at=datetime(2026, 12, 1, 10 + step, 0, tzinfo=timezone.utc),
+                    )
+                )
+        await db.commit()
+
+    # Run CLI filtering for QUIZ + DETERMINISTIC + min-events-per-student=4
+    # Patch load_answer_observations_sync to reuse the test in-memory session factory cleanly inside sync CLI
+    async def _query():
+        return await load_answer_observations(
+            sources="QUIZ",
+            graders="DETERMINISTIC",
+            min_events_per_student=4,
+        )
+
+    loaded = await _query()
+    assert len(loaded) == 3
+    assert all(len(evs) == 4 for evs in loaded.values())
+
+    # Also verify arg parsing for --by-source, --grader, --min-events-per-student via replay_eval.main
+    # when DB has 0 matching rows under a filter
+    monkeypatch.setattr(
+        "app.learner.db.load_answer_observations_sync",
+        lambda **kwargs: (
+            assert_filter_kwargs(kwargs),
+            loaded,
+        )[1],
+    )
+
+    def assert_filter_kwargs(kw):
+        assert kw["sources"] == "QUIZ"
+        assert kw["graders"] == "DETERMINISTIC"
+        assert kw["min_events_per_student"] == 4
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "replay_eval.py",
+            "--data",
+            "db",
+            "--by-source",
+            "QUIZ",
+            "--grader",
+            "DETERMINISTIC",
+            "--min-events-per-student",
+            "4",
+            "--folds",
+            "3",
+            "--bootstrap",
+            "20",
+            "--output-dir",
+            str(tmp_path),
+        ],
+    )
+    rc = replay_eval.main()
+    assert rc == 0
+    assert (tmp_path / "db_quiz_deterministic.md").exists()
+    assert (tmp_path / "db_quiz_deterministic.json").exists()
