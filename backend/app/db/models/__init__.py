@@ -20,6 +20,7 @@ from app.db.models.answer_event import AnswerEvent
 from app.db.models.experiment_assignment import ExperimentAssignment
 from app.db.models.pyq_item import PyqItem
 from app.db.models.question_bank_item import QuestionBankItem
+from app.db.models.recommendation_log import RecommendationLog
 
 __all__ = [
     "Base",
@@ -50,5 +51,6 @@ __all__ = [
     "ExperimentAssignment",
     "PyqItem",
     "QuestionBankItem",
+    "RecommendationLog",
 ]
 

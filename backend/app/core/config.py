@@ -267,6 +267,34 @@ class Settings(BaseSettings):
         default=False,
         description="Capture newly generated quiz questions as DRAFT question_bank_items (defaults OFF)",
     )
+    ENABLE_ADAPTIVE_PLAN: bool = Field(
+        default=False,
+        description="Enable exam-aware adaptive study plan endpoint GET /api/v1/adaptive/plan (defaults OFF)",
+    )
+    ADAPTIVE_PLAN_MIN_EVENTS: int = Field(
+        default=20,
+        description="Minimum answer events in the subject before the scheduler plan is considered reliable",
+    )
+    ADAPTIVE_PLAN_DEFAULT_MINUTES: int = Field(
+        default=45,
+        description="Default daily study minutes budget for adaptive plan",
+    )
+    ADAPTIVE_PLAN_MAX_ITEMS: int = Field(
+        default=8,
+        description="Maximum number of study items returned in an adaptive plan",
+    )
+    ADAPTIVE_PLAN_SHRINKAGE_MODE: str = Field(
+        default="empirical_bayes",
+        description="Scheduler weight shrinkage rule: 'empirical_bayes' (P5e rule) or 'fixed'",
+    )
+    ADAPTIVE_PLAN_SHRINKAGE_MAX_K: float = Field(
+        default=64.0,
+        description="Upper bound (or fixed pseudo-count when mode='fixed') for scheduler weight shrinkage",
+    )
+    ADAPTIVE_PLAN_LOW_CONFIDENCE_MIN_K: float = Field(
+        default=16.0,
+        description="Minimum shrinkage pseudo-count applied when PYQ weight confidence is low",
+    )
     EXAM_CHOICE_DISCOUNT: bool = Field(
         default=True,
         description="Divide choice-group question marks by the number of alternatives in the group",
