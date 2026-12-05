@@ -129,3 +129,29 @@ This amendment defines a **new, post-hoc** evaluation of a smoothed variant `P5s
   - `P5` (raw): moderate-misspecification pooled advantage `+1.0916` (`95% CI [+0.9498, +1.2244]`), significantly worse in `52/108` (`48.1%`) cells (`48` flat, `4` peaked) — **FAIL**.
   - `P5s` (`k = 8`): moderate-misspecification pooled advantage `+1.9681` (`95% CI [+1.8301, +2.1063]`), significantly worse in `45/108` (`41.7%`) cells (`44` flat, `1` peaked) — **FAIL** (exceeds `25%` losing-cell threshold).
 - **Budget = 90 diagnostic (`36` cells)**: Mean fraction of concepts practised at least once (`P3 = 99.9%`, `P5 = 67.1%`, `P5s = 96.4%`; in peaked cells `P5 = 47.4%` -> `P5s = 97.0%`); mean per-concept day-cap (`max 2/day`) blocked items (`P3 = 32.69`, `P5 = 179.10`, `P5s = 186.35`). Smoothing fixes `P5` zero-weight coverage gaps (`4` -> `1` peaked losses), while remaining losses (`44/54` flat cells) persist because noisy 3-paper counts still mis-rank truly equal-weight concepts across high-budget horizons.
+
+---
+
+## 9. Amendment 2 (post-hoc, written after the Amendment 1 results)
+
+**Date:** 2026-12-05 *(written prior to implementing or running `P5u`, `P5e`, or extended-$k$ calibration)*
+
+### 9.1 Status of Earlier Criteria
+These additions are post-hoc diagnostics plus at most one further variant (`P5e`), **never a re-scoring of earlier criteria**. The original pre-registered criterion (`eval_seed = 42`) and Amendment 1 (`eval_seed = 9003`, `P5s` with $k=8$) remain **FAIL**.
+
+### 9.2 Diagnostic Plan (`P5u`) & Decision Rule
+Amendment 1's `P5s` ($k=8$) still lost `44/54` flat cells, and $k=8$ sat on the upper boundary of `{0, 1, 2, 4, 8}`. To test whether the remaining flat-cell losses are caused by residual weight noise or by the gain formula / greedy planner itself:
+
+1. **Diagnostic variant `P5u`**: `plan_day` with M1 online updates and **fully uniform weights** ($w_c = 100 / n$ for every concept, equivalent to $k \to \infty$). Evaluate `P5u` on the same seed `9003` `108`-cell grid (`300` paired students/cell, `1000` bootstraps) alongside `P3_spaced_only`, `P5_exam_aware`, and `P5s_exam_aware` ($k = 8$). Report `flat` (`54` cells) and `peaked` (`54` cells) cells separately: mean paired advantage over `P3` and significant wins/losses (`95% CI`).
+2. **Pre-committed interpretation rule**:
+   - If `P5u` **still loses significantly to `P3` in most flat cells**, the cause is the **gain formula or planner** and NOT the weights. In that case, do **not** fix the planner in this task: report diagnostic evidence (per-cell comparisons of concepts practised, recall at the exam by concept, cap hits, and greedy order) and stop Part A there.
+   - If `P5u` **matches or beats `P3` on flat cells**, the cause is **weight noise**. In that case, proceed to Step 3 (`P5e` + extended-$k$ calibration).
+
+### 9.3 Empirical-Bayes Variant (`P5e`) & Extended Calibration (Conditional on Weight-Noise Diagnosis)
+If `P5u` diagnoses weight noise:
+- **Definition of `P5e`**: Empirical-Bayes Dirichlet-multinomial shrinkage strength $\hat{k}$ estimated directly from the observed past-paper item counts $\{c_1, \dots, c_n\}$ with total $T = \sum_{j=1}^n c_j$ (no evaluation-seed tuning). Compare the observed Pearson dispersion $\chi^2 = \sum_{j=1}^n \frac{(c_j - T/n)^2}{T/n}$ against the expected dispersion under uniform multinomial sampling ($n - 1$):
+  $$d = \frac{\chi^2}{n - 1}, \qquad \hat{k} = \begin{cases} 64 & \text{if } n \le 1,\; T \le 0,\; \text{or } d \le 1, \\ \operatorname{clip}\!\left(\frac{T - d}{d - 1},\; 0,\; 64\right) & \text{otherwise.} \end{cases}$$
+  Under symmetric $\text{Dirichlet}(k/n, \dots, k/n)$-Multinomial($T$) sampling, $\mathbb{E}[d] = (T + k) / (1 + k)$, so $\hat{k} = (T - d)/(d - 1)$ is the method-of-moments concentration estimate: counts consistent with pure uniform sampling noise ($d \approx 1$) yield strong shrinkage ($\hat{k} \to 64$), while peaked counts ($d \gg 1$) yield weak shrinkage ($\hat{k} \to 0$). Shrunk weights are then $w_c = 100 \cdot \frac{c_c + \hat{k}/n}{T + \hat{k}}$.
+- **Fresh evaluation**: Evaluate `P5e` on a **new, previously unused evaluation seed (`9005`)** across the full `108`-cell grid (`300` students/cell, `1000` bootstraps), with zero calibration on seed `9005`.
+- **Extended fixed-$k$ calibration check**: Extend the `P5s` calibration grid on `calibration_seed = 9001` (`36` moderate-misspecification cells) to $k \in \{0, 1, 2, 4, 8, 16, 32, 64\}$ to test whether $k=8$ was boundary-constrained.
+- **Criterion & evidentiary strength**: Judge `P5e` on seed `9005` against the same `25%` losing-cell threshold and positive moderate-misspecification pooled CI. Because this is a **third post-hoc look at the same simulator**, any pass is exploratory/diagnostic evidence rather than confirmatory pre-registered proof.
