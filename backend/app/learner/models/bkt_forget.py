@@ -426,3 +426,148 @@ class BktForgetPredictor(Predictor):
 
         self.params = BktForgetParams(**{name: vec[i] for i, name in enumerate(PARAM_NAMES)})
         return self
+
+
+def _sigmoid(z: float) -> float:
+    if z >= 0.0:
+        ez = math.exp(-z)
+        return 1.0 / (1.0 + ez)
+    ez = math.exp(z)
+    return ez / (1.0 + ez)
+
+
+def _logit(p: float, eps: float = 1e-6) -> float:
+    pc = clamp_prob(p, eps=eps)
+    return math.log(pc / (1.0 - pc))
+
+
+class BktForgetStudentOffsetPredictor(Predictor):
+    """M2: M1 plus an online per-student logit ability offset ``u_student``.
+
+    Prediction:
+      ``p = sigmoid(logit(p_M1) + u_student)``
+
+    State per student:
+      ``(m1_state, u_student, n_student)`` starting at ``(m1.new_state(), 0.0, 0)``.
+
+    Update after observing ``obs`` (with ``p`` evaluated strictly BEFORE seeing ``y``):
+      ``K_u = K0 / (1 + n_student / n0)``
+      ``u_student <- clip(u_student + K_u * (y - p), -3.0, 3.0)``
+      ``n_student <- n_student + 1``
+
+    M1 parameters are fitted once per training split via ``BktForgetPredictor.fit`` and
+    held fixed while ``(K0, n0)`` are selected on bounded training grids.
+    """
+
+    name: str = "M2_bkt_forget_student"
+    K0_GRID: Tuple[float, ...] = (0.0, 0.05, 0.10, 0.20, 0.35, 0.50, 0.75, 1.0)
+    N0_GRID: Tuple[float, ...] = (2.0, 5.0, 10.0, 20.0, 50.0)
+
+    def __init__(
+        self,
+        k0: float = 0.20,
+        n0: float = 10.0,
+        m1_kwargs: Optional[Dict[str, object]] = None,
+        seed: int = 42,
+    ) -> None:
+        self.k0: float = float(k0)
+        self.n0: float = float(n0)
+        self.seed: int = int(seed)
+        kwargs = dict(m1_kwargs or {})
+        kwargs.setdefault("seed", self.seed)
+        self.m1: BktForgetPredictor = BktForgetPredictor(**kwargs)  # type: ignore[arg-type]
+
+    def get_params(self) -> Dict[str, float]:
+        out = self.m1.get_params()
+        out["K0"] = float(self.k0)
+        out["n0"] = float(self.n0)
+        return out
+
+    def fit(
+        self,
+        train_students: Dict[str, List[AnswerObs]],
+    ) -> "BktForgetStudentOffsetPredictor":
+        """Fit M1 parameters on training students, hold them fixed, and fit (K0, n0)."""
+        self.m1.fit(train_students)
+
+        # Precompute M1 logits per training student (M1 state trajectory is independent of u_student)
+        student_trajs: List[List[Tuple[float, float]]] = []
+        total_events = 0
+        for sid in sorted(train_students.keys()):
+            events = train_students[sid]
+            if not events:
+                continue
+            ordered = [
+                obs
+                for _, obs in sorted(
+                    enumerate(events), key=lambda pair: (pair[1].t, pair[0])
+                )
+            ]
+            st = self.m1.new_state()
+            traj: List[Tuple[float, float]] = []
+            for obs in ordered:
+                p_m1 = self.m1.predict(st, obs.concept, obs.t)
+                y = 1.0 if obs.score >= CORRECT_SCORE_THRESHOLD else 0.0
+                traj.append((_logit(p_m1), y))
+                st = self.m1.update(st, obs)
+                total_events += 1
+            student_trajs.append(traj)
+
+        if total_events == 0:
+            return self
+
+        best_k0 = self.k0
+        best_n0 = self.n0
+        best_loss = float("inf")
+
+        for cand_k0 in self.K0_GRID:
+            n0_candidates = (self.N0_GRID[0],) if cand_k0 == 0.0 else self.N0_GRID
+            for cand_n0 in n0_candidates:
+                total_loss = 0.0
+                for traj in student_trajs:
+                    u = 0.0
+                    for n_stu, (logit_m1, y) in enumerate(traj):
+                        p = clamp_prob(_sigmoid(logit_m1 + u))
+                        total_loss -= math.log(p) if y >= 0.5 else math.log(1.0 - p)
+                        k_u = cand_k0 / (1.0 + float(n_stu) / cand_n0)
+                        u_next = u + k_u * (y - p)
+                        u = -3.0 if u_next < -3.0 else (3.0 if u_next > 3.0 else u_next)
+                mean_loss = total_loss / float(total_events)
+                if mean_loss < best_loss - 1e-12:
+                    best_loss = mean_loss
+                    best_k0 = cand_k0
+                    best_n0 = cand_n0
+
+        self.k0 = float(best_k0)
+        self.n0 = float(best_n0)
+        return self
+
+    def new_state(self) -> Tuple[Dict[str, Tuple[float, float, float]], float, int]:
+        return (self.m1.new_state(), 0.0, 0)
+
+    def predict(
+        self,
+        state: Tuple[Dict[str, Tuple[float, float, float]], float, int],
+        concept: str,
+        t: float,
+    ) -> float:
+        m1_state, u_student, _ = state
+        p_m1 = self.m1.predict(m1_state, concept, t)
+        return clamp_prob(_sigmoid(_logit(p_m1) + u_student))
+
+    def update(
+        self,
+        state: Tuple[Dict[str, Tuple[float, float, float]], float, int],
+        obs: AnswerObs,
+    ) -> Tuple[Dict[str, Tuple[float, float, float]], float, int]:
+        m1_state, u_student, n_student = state
+        p = self.predict(state, obs.concept, obs.t)
+        y = 1.0 if obs.score >= CORRECT_SCORE_THRESHOLD else 0.0
+        k_u = self.k0 / (1.0 + float(n_student) / self.n0)
+        u_next = u_student + k_u * (y - p)
+        if u_next < -3.0:
+            u_next = -3.0
+        elif u_next > 3.0:
+            u_next = 3.0
+        next_m1_state = self.m1.update(m1_state, obs)
+        return (next_m1_state, u_next, n_student + 1)

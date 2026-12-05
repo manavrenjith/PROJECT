@@ -143,3 +143,44 @@ def compute_metrics(
         "accuracy": accuracy(y_true, y_pred, threshold=0.5),
         "n_events": float(len(y_true)),
     }
+
+
+def reliability_table(
+    y_true: Sequence[int | bool],
+    y_pred: Sequence[float],
+    n_bins: int = 10,
+) -> List[Dict[str, float | int | str | None]]:
+    """Compute equal-width calibration reliability table over [0, 1]."""
+    if n_bins <= 0:
+        raise ValueError(f"n_bins must be positive, got {n_bins}")
+    ys, ps = _validate_inputs(y_true, y_pred)
+
+    counts = [0] * n_bins
+    sum_y = [0.0] * n_bins
+    sum_p = [0.0] * n_bins
+    for y, p in zip(ys, ps):
+        pc = 0.0 if p < 0.0 else (1.0 if p > 1.0 else p)
+        idx = min(n_bins - 1, int(pc * n_bins))
+        counts[idx] += 1
+        sum_y[idx] += float(y)
+        sum_p[idx] += pc
+
+    rows: List[Dict[str, float | int | str | None]] = []
+    width = 1.0 / float(n_bins)
+    for idx in range(n_bins):
+        lo = idx * width
+        hi = (idx + 1) * width
+        bracket = "]" if idx == n_bins - 1 else ")"
+        c = counts[idx]
+        rows.append(
+            {
+                "bin_index": idx,
+                "bin": f"[{lo:.1f}, {hi:.1f}{bracket}",
+                "lower": round(lo, 4),
+                "upper": round(hi, 4),
+                "count": c,
+                "mean_pred": round(sum_p[idx] / float(c), 6) if c > 0 else None,
+                "observed_rate": round(sum_y[idx] / float(c), 6) if c > 0 else None,
+            }
+        )
+    return rows

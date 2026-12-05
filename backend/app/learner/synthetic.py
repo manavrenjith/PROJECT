@@ -9,8 +9,14 @@ import math
 import random
 from typing import Dict, List, Optional, Tuple
 
-from app.learner.events import AnswerObs, clamp_prob
-from app.learner.models.bkt_forget import BktForgetParams, BktForgetPredictor
+from app.learner.events import CORRECT_SCORE_THRESHOLD, AnswerObs, clamp_prob
+from app.learner.models.bkt_forget import (
+    FORGETTING_F,
+    MAX_STABILITY_DAYS,
+    BktForgetParams,
+    BktForgetPredictor,
+    forgetting_retention,
+)
 
 TRUE_MATCHING_PARAMS = BktForgetParams(
     p_init=0.25,
@@ -81,6 +87,115 @@ def generate_matching_students(
             )
             obs_list.append(obs)
             state = model.update(state, obs)
+
+        students[sid] = obs_list
+
+    return students
+
+
+def _sigmoid(z: float) -> float:
+    if z >= 0.0:
+        ez = math.exp(-z)
+        return 1.0 / (1.0 + ez)
+    ez = math.exp(z)
+    return ez / (1.0 + ez)
+
+
+def _logit(p: float) -> float:
+    pc = clamp_prob(p, eps=1e-6)
+    return math.log(pc / (1.0 - pc))
+
+
+def generate_heterogeneous_students(
+    n_students: int = 100,
+    n_concepts: int = 6,
+    events_per_student: int = 40,
+    params: Optional[BktForgetParams] = None,
+    ability_sd: float = 1.0,
+    hint_prob: float = 0.20,
+    seed: int = 42,
+) -> Dict[str, List[AnswerObs]]:
+    """Generate synthetic students with per-student logit ability offsets on p_init and p_learn.
+
+    For each student, an ability offset ``z_u ~ Normal(0, ability_sd^2)`` is drawn and
+    applied on the logit scale to ``p_init`` and ``p_learn``:
+      ``p_init_u = sigmoid(logit(p_init) + z_u)``
+      ``p_learn_u = sigmoid(logit(p_learn) + z_u)``
+    All other dynamics (power-law forgetting, slip, guess, hint tempering, stability growth
+    and decay, and irregular practice gaps) match ``generate_matching_students``.
+    """
+    rng = random.Random(seed)
+    base = params or TRUE_MATCHING_PARAMS
+    base_init_logit = _logit(base.p_init)
+    base_learn_logit = _logit(base.p_learn)
+    concepts = [f"concept_{c:02d}" for c in range(n_concepts)]
+    s_min = 0.25
+
+    students: Dict[str, List[AnswerObs]] = {}
+    for s_idx in range(n_students):
+        sid = f"synth_hetero_{s_idx:03d}"
+        z_u = rng.gauss(0.0, float(ability_sd))
+        p_init_u = clamp_prob(_sigmoid(base_init_logit + z_u), eps=1e-4)
+        p_learn_u = clamp_prob(_sigmoid(base_learn_logit + z_u), eps=1e-4)
+
+        state: Dict[str, Tuple[float, float, float]] = {}
+        t = BASE_UNIX_TS + rng.uniform(0.0, 7.0 * SECONDS_PER_DAY)
+        obs_list: List[AnswerObs] = []
+
+        for step in range(events_per_student):
+            if step > 0:
+                t += _sample_irregular_gap_seconds(rng)
+            concept = rng.choice(concepts)
+
+            entry = state.get(concept)
+            if entry is None:
+                m_prior = p_init_u
+                s_curr = max(s_min, base.S0)
+                r = 1.0
+            else:
+                m_prior, s_prev, t_last = entry
+                s_curr = max(s_min, s_prev)
+                dt_days = max(0.0, (t - t_last) / SECONDS_PER_DAY)
+                r = forgetting_retention(dt_days, s_curr, s_min)
+
+            p = clamp_prob(base.g + (1.0 - base.s - base.g) * m_prior * r)
+            correct = rng.random() < p
+            score = 1.0 if correct else 0.0
+            hints_used = 1 if rng.random() < hint_prob else 0
+
+            obs = AnswerObs(
+                student=sid,
+                concept=concept,
+                t=t,
+                score=score,
+                correct=correct,
+                hints_used=hints_used,
+                source="QUIZ",
+                grader="DETERMINISTIC",
+            )
+            obs_list.append(obs)
+
+            # Exact M1 update using student-specific p_learn_u
+            m_eff = m_prior * r
+            y = obs.score >= CORRECT_SCORE_THRESHOLD
+            l1 = (1.0 - base.s) if y else base.s
+            l0 = base.g if y else (1.0 - base.g)
+            if hints_used > 0:
+                l1 = l1 ** base.w_h
+                l0 = l0 ** base.w_h
+            num = m_eff * l1
+            den = num + (1.0 - m_eff) * l0
+            posterior = num / den if den > 0.0 else m_eff
+            m_next = posterior + (1.0 - posterior) * p_learn_u
+
+            if y:
+                s_next = min(
+                    MAX_STABILITY_DAYS,
+                    s_curr * (1.0 + base.a * (1.0 - r) * posterior),
+                )
+            else:
+                s_next = max(s_min, s_curr * base.f)
+            state[concept] = (m_next, s_next, t)
 
         students[sid] = obs_list
 
@@ -165,6 +280,115 @@ def generate_violating_students(
                     grader="DETERMINISTIC",
                 )
             )
+
+        students[sid] = obs_list
+
+    return students
+
+
+def _sigmoid(z: float) -> float:
+    if z >= 0.0:
+        ez = math.exp(-z)
+        return 1.0 / (1.0 + ez)
+    ez = math.exp(z)
+    return ez / (1.0 + ez)
+
+
+def _logit(p: float) -> float:
+    pc = clamp_prob(p, eps=1e-6)
+    return math.log(pc / (1.0 - pc))
+
+
+def generate_heterogeneous_students(
+    n_students: int = 100,
+    n_concepts: int = 6,
+    events_per_student: int = 40,
+    params: Optional[BktForgetParams] = None,
+    ability_sd: float = 1.0,
+    hint_prob: float = 0.20,
+    seed: int = 42,
+) -> Dict[str, List[AnswerObs]]:
+    """Generate synthetic students with per-student logit ability offsets on p_init and p_learn.
+
+    For each student, an ability offset ``z_u ~ Normal(0, ability_sd^2)`` is drawn and
+    applied on the logit scale to ``p_init`` and ``p_learn``:
+      ``p_init_u = sigmoid(logit(p_init) + z_u)``
+      ``p_learn_u = sigmoid(logit(p_learn) + z_u)``
+    All other dynamics (power-law forgetting, slip, guess, hint tempering, stability growth
+    and decay, and irregular practice gaps) match ``generate_matching_students``.
+    """
+    rng = random.Random(seed)
+    base = params or TRUE_MATCHING_PARAMS
+    base_init_logit = _logit(base.p_init)
+    base_learn_logit = _logit(base.p_learn)
+    concepts = [f"concept_{c:02d}" for c in range(n_concepts)]
+    s_min = 0.25
+
+    students: Dict[str, List[AnswerObs]] = {}
+    for s_idx in range(n_students):
+        sid = f"synth_hetero_{s_idx:03d}"
+        z_u = rng.gauss(0.0, float(ability_sd))
+        p_init_u = clamp_prob(_sigmoid(base_init_logit + z_u), eps=1e-4)
+        p_learn_u = clamp_prob(_sigmoid(base_learn_logit + z_u), eps=1e-4)
+
+        state: Dict[str, Tuple[float, float, float]] = {}
+        t = BASE_UNIX_TS + rng.uniform(0.0, 7.0 * SECONDS_PER_DAY)
+        obs_list: List[AnswerObs] = []
+
+        for step in range(events_per_student):
+            if step > 0:
+                t += _sample_irregular_gap_seconds(rng)
+            concept = rng.choice(concepts)
+
+            entry = state.get(concept)
+            if entry is None:
+                m_prior = p_init_u
+                s_curr = max(s_min, base.S0)
+                r = 1.0
+            else:
+                m_prior, s_prev, t_last = entry
+                s_curr = max(s_min, s_prev)
+                dt_days = max(0.0, (t - t_last) / SECONDS_PER_DAY)
+                r = forgetting_retention(dt_days, s_curr, s_min)
+
+            p = clamp_prob(base.g + (1.0 - base.s - base.g) * m_prior * r)
+            correct = rng.random() < p
+            score = 1.0 if correct else 0.0
+            hints_used = 1 if rng.random() < hint_prob else 0
+
+            obs = AnswerObs(
+                student=sid,
+                concept=concept,
+                t=t,
+                score=score,
+                correct=correct,
+                hints_used=hints_used,
+                source="QUIZ",
+                grader="DETERMINISTIC",
+            )
+            obs_list.append(obs)
+
+            # Exact M1 update using student-specific p_learn_u
+            m_eff = m_prior * r
+            y = obs.score >= CORRECT_SCORE_THRESHOLD
+            l1 = (1.0 - base.s) if y else base.s
+            l0 = base.g if y else (1.0 - base.g)
+            if hints_used > 0:
+                l1 = l1 ** base.w_h
+                l0 = l0 ** base.w_h
+            num = m_eff * l1
+            den = num + (1.0 - m_eff) * l0
+            posterior = num / den if den > 0.0 else m_eff
+            m_next = posterior + (1.0 - posterior) * p_learn_u
+
+            if y:
+                s_next = min(
+                    MAX_STABILITY_DAYS,
+                    s_curr * (1.0 + base.a * (1.0 - r) * posterior),
+                )
+            else:
+                s_next = max(s_min, s_curr * base.f)
+            state[concept] = (m_next, s_next, t)
 
         students[sid] = obs_list
 
