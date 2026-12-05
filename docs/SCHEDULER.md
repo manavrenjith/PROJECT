@@ -1,0 +1,99 @@
+# Exam-Aware Study Scheduler (`app.learner.scheduler` & `simulate`)
+
+`backend/app/learner/scheduler.py` implements a pure-Python, exam-aware greedy study planner that selects `(concept, activity)` pairs to maximize expected exam marks gained per minute of study time.
+
+---
+
+## 1. Objective & Inputs
+
+Given:
+- A set of concepts `ConceptInfo(concept_id, module, weight)` where `weight` is expected marks per exam paper (from `app.services.exam_weights`).
+- An activity catalogue `ActivityType(name, minutes, n_questions)` with configurable defaults:
+  - `QUICK_REVIEW_2`: `2` questions, `4.0` minutes
+  - `QUIZ_3`: `3` questions, `6.0` minutes
+  - `QUIZ_4`: `4` questions, `8.0` minutes
+- Current per-concept M1 learner state `(m, S, t_last)` and M1 parameters `(p_init, p_learn, s, g, w_h, S0, a, f, s_min)`.
+- Current time `t_now`, exam time `t_exam`, and daily study budget `minutes_budget`.
+
+The scheduler maximizes expected exam marks gained per minute:
+
+$$\text{value\_density}(c, a) = \frac{\text{gain}(c, a)}{a.\text{minutes}} = \frac{w_c \cdot \big(\mathbb{E}[p_{\text{exam}} \mid \text{do}(c, a)] - p_{\text{exam}}(c)\big)}{a.\text{minutes}}$$
+
+---
+
+## 2. Exact Mathematical Formulas (Reusing M1)
+
+All prediction and state-update steps directly call the shared M1 core functions in `app.learner.models.bkt_forget` (`m1_predict_raw`, `m1_step`) without duplicating equations:
+
+1. **Pre-practice exam recall probability `p_exam(state, t_now, t_exam)`**:
+   - Evaluates M1's prediction formula at `t_exam` with zero further practice:
+     - If prior history exists `(m, S, t_last)`: $\Delta t = \max(0, (t_{\text{exam}} - t_{\text{last}}) / 86400)$, $p_{\text{exam}} = g + (1 - s - g)\cdot m \cdot R(\Delta t, S)$.
+     - If no history exists: $p_{\text{exam}} = g + (1 - s - g)\cdot p_{\text{init}}$.
+
+2. **Expected post-activity exam probability `expected_after(state, activity, t_now, t_exam)`**:
+   - For an activity of $k = a.\text{n\_questions} \le 4$ questions, question $j \in \{0, \dots, k-1\}$ occurs at timestamp $t_j = t_{\text{now}} + (j + 1)\cdot \frac{a.\text{minutes} \cdot 60}{k}$ (spacing $\Delta t_q = \frac{a.\text{minutes}}{1440 \cdot k}$ days).
+   - **Hint evidence assumption**: Planned practice assumes unassisted attempts (`hints_used = 0` on every simulated question, so $w = 1$ rather than $w_h$).
+   - All $2^k \le 16$ binary outcome sequences $(y_1, \dots, y_k) \in \{0, 1\}^k$ are enumerated exactly. Each branch multiplies its probability by M1's pre-question prediction $p_j$ (for $y_j = 1$) or $1 - p_j$ (for $y_j = 0$) and applies M1's exact state update `m1_step` before proceeding to $j+1$.
+   - At leaf $\ell$ with branch probability $\pi_\ell$ and state $(m_\ell, S_\ell, t_{\text{end}})$:
+     $$\text{expected\_after} = \sum_{\ell=1}^{2^k} \pi_\ell \cdot p_{\text{exam}}\big((m_\ell, S_\ell, t_{\text{end}}),\; t_{\text{exam}}\big)$$
+
+3. **Gain & Value Density**:
+   $$\text{gain}(c, a) = w_c \cdot (\text{expected\_after} - p_{\text{exam}}), \qquad \text{value\_density}(c, a) = \frac{\text{gain}(c, a)}{a.\text{minutes}}$$
+
+---
+
+## 3. Myopic-Greedy Planner & State-Collapse Approximation
+
+- **`plan_day`**: Repeatedly selects the feasible `(concept, activity)` pair with the highest `value_density` (deterministic tie-breaking by `concept_id`, then shortest minutes, then activity name), subject to:
+  - `minutes <= remaining_minutes`
+  - per-concept daily cap (`max_items_per_concept = 2`)
+  - stopping when `remaining_minutes` is smaller than the shortest activity or `best_value_density <= eps` (`1e-6`).
+- **State-collapse approximation**: After choosing `(c, a)`, the $2^k$-branch posterior mixture for concept $c$ is collapsed to its probability-weighted mean state:
+  $$\bar{m} = \sum_{\ell=1}^{2^k} \pi_\ell m_\ell, \qquad \bar{S} = \sum_{\ell=1}^{2^k} \pi_\ell S_\ell, \qquad t_{\text{last}}^{\text{new}} = t_{\text{now}} + a.\text{minutes} \cdot 60$$
+  Because $p_{\text{exam}}$ is linear in $m$ and smooth in $S$, collapsing avoids exponential $2^{k \cdot r}$ tree growth across repeated picks on the same concept while capturing diminishing returns.
+- **`plan_horizon`**: Rolls `plan_day` forward across $N$ days ($t_{\text{day}} = t_{\text{now}} + d \cdot 86400$) using the collapsed expected states from day $d$ as inputs to day $d+1$.
+- **Edge cases handled**:
+  - Concept with no prior history (`m = p_init`, `S = S0`, `R = 1.0`, `days_since_last_practice = None`).
+  - All concept weights zero: falls back to equal weights (`1.0 / len(concepts)`) and sets `used_fallback_weights = True`.
+  - Missing exam date (`t_exam = None`): defaults to a 21-day horizon (`t_now + 21 * 86400`) and sets `assumed_exam_date = True`.
+  - Exam already past (`t_exam <= t_now`): returns empty plan with explicit `reason`.
+  - Zero or insufficient budget: returns empty plan with explicit `reason`.
+
+---
+
+## 4. What Is Not Modelled
+
+The scheduler deliberately omits several real-world educational complexities:
+1. **Exam choice groups**: KTU Part B papers offer "either/or" choice groups where a student answers only one of two alternatives; `weight` treats each concept's expected marks additively.
+2. **Prerequisites & curriculum graph**: Concepts are treated independently; mastering concept A does not accelerate learning concept B.
+3. **Cognitive fatigue**: Marginal learning and slip rates within a 90-minute day are assumed stationary rather than degrading with fatigue.
+4. **Cross-subject interference**: Studying or neglecting other concurrent KTU subjects does not alter forgetting or interference on the target subject.
+
+---
+
+## 5. Simulator Design (`simulate.py` & `scripts/scheduler_sim.py`)
+
+- **True student process**: Each concept follows M1's generative dynamics with true parameters perturbed from the scheduler's assumed parameters by a misspecification factor (`none`: $\times 1$; `moderate`: randomly $\times 1.5$ or $\div 1.5$ per parameter; `severe`: $\times 3$ or $\div 3$), plus student-level lognormal multipliers on learning and forgetting rates, random per-concept initial knowledge, and random daily budgets (including zero-minute skip days).
+- **Information isolation**: All non-oracle policies (`P0`–`P5`) observe **only** sampled binary outcomes (`AnswerObs`), timestamps, and noisy concept weights estimated from **3 simulated past papers** (multinomial item draws), never true states or true parameters.
+- **Policies compared**:
+  - `P0_random`: random feasible `(concept, activity)`.
+  - `P1_round_robin`: fixed cyclic concept order.
+  - `P2_lowest_mastery`: lowest `mean(score) * min(1, n/2)` first (approximates current PADAM weak-topics rule).
+  - `P3_spaced_only`: lowest predicted recall *now*, ignoring exam weights.
+  - `P4_weight_only`: highest estimated exam weight first, ignoring learner state.
+  - `P5_exam_aware`: `scheduler.plan_day` with M1 online-updated state and 3-paper estimated weights.
+  - `P6_oracle_exam_aware`: upper bound using true parameters, true state, and true weights (not a baseline).
+- **Grid & Calibration**: `days_left` $\in \{7, 14, 30\}$, `budget` $\in \{20, 45, 90\}$, `n_concepts` $\in \{20, 40\}$, `weight_shape` $\in \{\text{flat}, \text{peaked (Dirichlet } \alpha = 0.3)\}$, `misspecification` $\in \{\text{none}, \text{moderate}, \text{severe}\}$ (`108` cells, $\ge 300$ students/cell). The strongest baseline among `P0`–`P4` is chosen on a **separate calibration seed set** so evaluation results are never peeked at.
+
+---
+
+## 6. Pre-Registered Evaluation Criterion
+
+> **Pre-registered criterion (recorded prior to running the simulation grid):**
+> The exam-aware policy is claimed useful only if, in the moderate-misspecification setting averaged over the grid, its paired advantage over the strongest baseline has a 95% interval entirely above zero, and it is significantly worse than the strongest baseline in no more than 25% of cells.
+
+---
+
+## 7. Limitations
+
+All simulation results come from synthetic students governed by M1-family forgetting and learning equations. Even under moderate or severe parameter misspecification and noisy 3-paper weights, these simulations demonstrate only that the scheduling optimization logic is internally sound and robust to parameter mismatch—they do **not** prove that real students will achieve higher exam scores without a prospective classroom/platform experiment.
