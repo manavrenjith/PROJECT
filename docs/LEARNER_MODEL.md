@@ -187,3 +187,17 @@ Every baseline uses the **training first-attempt correctness rate** $\bar{y}_{\t
 - **Matching (`generate_matching_students`)**: Irregular practice gaps (hours to weeks) following M1's shared-parameter dynamics.
 - **Violating (`generate_violating_students`)**: Concept-specific slip/guess/learn rates, student ability offsets, and fixed-rate exponential decay.
 - **Heterogeneous (`generate_heterogeneous_students`)**: Per-student ability offsets drawn from $\mathcal{N}(0, \sigma^2)$ (default $\sigma = 1.0$) applied on the logit scale to `p_init` and `p_learn`, keeping M1's forgetting/hint/stability dynamics otherwise identical.
+
+---
+
+## 8. Supplementary Multi-Seed Robustness Check (Not Part of Pre-Registered Criterion)
+
+*(Supplementary only; does not alter the pre-registered criterion in Section 5 or the recorded seed-42 outcome.)*
+
+Across seeds `1..10` (`100` students, `6` concepts, `40` events/student, 5-fold student CV, `200` student bootstraps per seed):
+
+| Process | Strongest Baselines | M1 vs Strongest ΔLL Mean [Min, Max] | M2 vs M1 ΔLL Mean [Min, Max] | M1 vs Strongest ΔAUC Mean [Min, Max] |
+|---|---|---:|---:|---:|
+| `matching` | `B2_ema` (10/10) | -0.0177 [-0.0238, -0.0130] | +0.0002 [0.0000, +0.0004] | +0.0232 [+0.0182, +0.0285] |
+| `violating` | `B1c`, `B2_ema` | -0.0106 [-0.0160, -0.0032] | 0.0000 [0.0000, 0.0000] | +0.0184 [-0.0037, +0.0306] |
+| `heterogeneous` | `B2_ema` (10/10) | -0.0159 [-0.0201, -0.0098] | -0.0034 [-0.0069, -0.0012] | +0.0156 [+0.0082, +0.0260] |
