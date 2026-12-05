@@ -287,6 +287,18 @@ class Settings(BaseSettings):
         default=0.80,
         description="Minimum 1-Brier calibration score over window required for CALIBRATED badge",
     )
+    ENABLE_HINT_TUTOR: bool = Field(
+        default=False,
+        description="Enable grounded hint-ladder tutor endpoint POST /api/v1/tutor/hint (defaults OFF)",
+    )
+    HINT_TUTOR_MAX_REQUESTS_PER_QUESTION: int = Field(
+        default=8,
+        description="Maximum hint requests per (user, question) within the rate-limit window",
+    )
+    HINT_TUTOR_RATE_WINDOW_SECONDS: int = Field(
+        default=300,
+        description="Sliding rate-limit window in seconds per (user, question) for hint tutor",
+    )
     ADAPTIVE_PLAN_MIN_EVENTS: int = Field(
         default=20,
         description="Minimum answer events in the subject before the scheduler plan is considered reliable",
