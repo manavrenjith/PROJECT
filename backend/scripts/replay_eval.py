@@ -2,28 +2,39 @@
 
 Usage:
   cd backend
-  python -m scripts.replay_eval --data synthetic [--synthetic-mode both|matching|violating]
-  python -m scripts.replay_eval --data db [--source QUIZ] [--grader DETERMINISTIC] [--strict]
+  python -m scripts.replay_eval --data synthetic [--synthetic-mode all|matching|violating|heterogeneous]
+  python -m scripts.replay_eval --data db [--by-source [SOURCE]] [--grader GRADER] [--min-events-per-student N] [--strict]
 """
 import argparse
 from datetime import datetime
-import sys
 from pathlib import Path
-from typing import Optional
+import sys
+from typing import List, Optional, Tuple
 
 _BACKEND_DIR = Path(__file__).resolve().parent.parent
 _REPO_ROOT = _BACKEND_DIR.parent
 if str(_BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(_BACKEND_DIR))
 
+from app.learner.events import AnswerObs  # noqa: E402
 from app.learner.replay import (  # noqa: E402
     format_markdown_report,
     run_replay,
     write_replay_outputs,
 )
 from app.learner.synthetic import (  # noqa: E402
+    generate_heterogeneous_students,
     generate_matching_students,
     generate_violating_students,
+)
+
+DB_SOURCES: Tuple[str, ...] = (
+    "QUIZ",
+    "EXAM_PRACTICE",
+    "PYQ_PRACTICE",
+    "DAILY_TASK",
+    "TUTOR",
+    "LEGACY",
 )
 
 
@@ -45,13 +56,14 @@ def main() -> int:
     )
     parser.add_argument(
         "--synthetic-mode",
-        choices=["matching", "violating", "both"],
-        default="both",
-        help="Which synthetic process to evaluate when --data synthetic.",
+        choices=["matching", "violating", "heterogeneous", "all", "both"],
+        default="all",
+        help="Which synthetic process(es) to evaluate when --data synthetic.",
     )
     parser.add_argument("--n-students", type=int, default=100)
     parser.add_argument("--n-concepts", type=int, default=6)
     parser.add_argument("--events-per-student", type=int, default=40)
+    parser.add_argument("--ability-sd", type=float, default=1.0, help="Logit ability SD for heterogeneous synthetic.")
     parser.add_argument("--folds", type=int, default=5, help="Student-level CV folds.")
     parser.add_argument(
         "--temporal",
@@ -77,17 +89,32 @@ def main() -> int:
 
     # Database filter options (used only with --data db)
     parser.add_argument("--source", default=None, help="Comma-separated source filter.")
-    parser.add_argument("--grader", default=None, help="Comma-separated grader filter.")
+    parser.add_argument(
+        "--by-source",
+        nargs="?",
+        const="__ALL__",
+        default=None,
+        help="Evaluate separately per source (or pass a specific source filter).",
+    )
+    parser.add_argument("--grader", default=None, help="Comma-separated grader filter (e.g., DETERMINISTIC).")
     parser.add_argument("--subject", default=None, help="Subject code filter (e.g., CST401).")
     parser.add_argument("--start-date", default=None, help="ISO-8601 start datetime.")
     parser.add_argument("--end-date", default=None, help="ISO-8601 end datetime.")
-    parser.add_argument("--min-events", type=int, default=1, help="Minimum events per student.")
+    parser.add_argument(
+        "--min-events-per-student",
+        "--min-events",
+        dest="min_events_per_student",
+        type=int,
+        default=1,
+        help="Minimum events required per student.",
+    )
 
     args = parser.parse_args()
 
-    datasets = []
+    datasets: List[Tuple[str, dict[str, List[AnswerObs]]]] = []
     if args.data == "synthetic":
-        if args.synthetic_mode in ("matching", "both"):
+        mode = args.synthetic_mode
+        if mode in ("matching", "both", "all"):
             datasets.append(
                 (
                     "synthetic_matching",
@@ -99,7 +126,7 @@ def main() -> int:
                     ),
                 )
             )
-        if args.synthetic_mode in ("violating", "both"):
+        if mode in ("violating", "both", "all"):
             datasets.append(
                 (
                     "synthetic_violating",
@@ -107,34 +134,67 @@ def main() -> int:
                         n_students=args.n_students,
                         n_concepts=args.n_concepts,
                         events_per_student=args.events_per_student,
-                        seed=args.seed + 59,
+                        seed=args.seed,
+                    ),
+                )
+            )
+        if mode in ("heterogeneous", "all"):
+            datasets.append(
+                (
+                    "synthetic_heterogeneous",
+                    generate_heterogeneous_students(
+                        n_students=args.n_students,
+                        n_concepts=args.n_concepts,
+                        events_per_student=args.events_per_student,
+                        ability_sd=args.ability_sd,
+                        seed=args.seed,
                     ),
                 )
             )
     else:
         from app.learner.db import load_answer_observations_sync
 
-        try:
-            db_students = load_answer_observations_sync(
-                sources=args.source,
+        start_dt = _parse_iso_dt(args.start_date)
+        end_dt = _parse_iso_dt(args.end_date)
+
+        def _load_db(src_filter: Optional[str]) -> dict[str, List[AnswerObs]]:
+            return load_answer_observations_sync(
+                sources=src_filter,
                 graders=args.grader,
                 subject_code=args.subject,
-                start_date=_parse_iso_dt(args.start_date),
-                end_date=_parse_iso_dt(args.end_date),
-                min_events_per_student=args.min_events,
+                start_date=start_dt,
+                end_date=end_dt,
+                min_events_per_student=args.min_events_per_student,
             )
+
+        try:
+            if args.by_source == "__ALL__":
+                for src in DB_SOURCES:
+                    stu_map = _load_db(src)
+                    if stu_map:
+                        datasets.append((f"db_source_{src.lower()}", stu_map))
+            else:
+                effective_source = args.by_source if args.by_source is not None else args.source
+                db_students = _load_db(effective_source)
+                if db_students:
+                    stem = (
+                        f"db_{effective_source.lower().replace(',', '_')}"
+                        if effective_source
+                        else "db_answer_events"
+                    )
+                    if args.grader:
+                        stem = f"{stem}_{args.grader.lower().replace(',', '_')}"
+                    datasets.append((stem, db_students))
         except Exception as exc:
             print(f"ERROR: Could not load answer_events from database: {exc}", file=sys.stderr)
             return 1
 
-        if not db_students:
+        if not datasets:
             print(
                 "WARNING: INSUFFICIENT DATA — 0 students and 0 events loaded from answer_events.",
                 file=sys.stderr,
             )
             return 2 if args.strict else 0
-
-        datasets.append(("db_answer_events", db_students))
 
     exit_code = 0
     for name, stu_map in datasets:
