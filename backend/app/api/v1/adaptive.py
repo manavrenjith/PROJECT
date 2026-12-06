@@ -11,6 +11,7 @@ from app.core.config import get_settings
 from app.db.models.user import User
 from app.db.session import get_db
 from app.schemas.adaptive import (
+    AdaptiveConceptsResponse,
     AdaptiveNextResponse,
     AdaptivePlanResponse,
     AdaptiveRecommendationsResponse,
@@ -24,6 +25,7 @@ from app.services.adaptive_learning import (
 from app.services.adaptive_plan import (
     ADAPTIVE_PLAN_EXPERIMENT_NAME,
     SubjectNotFoundError,
+    build_concepts_view,
     build_plan,
 )
 from app.services.experiments import get_effective_arm
@@ -128,6 +130,44 @@ async def get_adaptive_plan(
             arm=arm,
             settings=settings,
             write_log=True,
+        )
+    except SubjectNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+
+
+@router.get(
+    "/concepts",
+    response_model=AdaptiveConceptsResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Get per-concept mastery state and forgetting curves",
+    description="Returns per-concept recall, exam probability, weight, review-due days, and forgetting curve (gated by ENABLE_ADAPTIVE_PLAN).",
+)
+async def get_adaptive_concepts(
+    subject_id: uuid.UUID = Query(..., description="Target subject UUID"),
+    exam_date: Optional[date] = Query(
+        default=None, description="Optional target exam date (YYYY-MM-DD)"
+    ),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> AdaptiveConceptsResponse:
+    """Return read-only per-concept state and forgetting curves (or 404 when ENABLE_ADAPTIVE_PLAN is False)."""
+    settings = get_settings()
+    if not settings.ENABLE_ADAPTIVE_PLAN:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Adaptive study plan is not enabled",
+        )
+
+    try:
+        return await build_concepts_view(
+            session=db,
+            user_id=current_user.id,
+            subject_id=subject_id,
+            exam_date=exam_date,
+            settings=settings,
         )
     except SubjectNotFoundError as exc:
         raise HTTPException(

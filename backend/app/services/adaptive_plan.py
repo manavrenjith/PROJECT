@@ -20,20 +20,30 @@ from app.learner.events import AnswerObs
 from app.learner.models.bkt_forget import (
     DEFAULT_PARAMS,
     DEFAULT_S_MIN,
+    SECONDS_PER_DAY,
     BktForgetParams,
     BktForgetPredictor,
+    m1_predict_entry,
 )
 from app.learner.replay import sort_student_events
+from app.learner.rewards import DEFAULT_THRESHOLDS
 from app.learner.scheduler import (
     DEFAULT_ACTIVITY_CATALOGUE,
     DEFAULT_EB_K_MAX,
     DEFAULT_HORIZON_DAYS,
     ConceptInfo,
     estimate_empirical_bayes_k,
+    p_exam,
     plan_day,
     shrink_weights,
 )
-from app.schemas.adaptive import AdaptivePlanItemResponse, AdaptivePlanResponse
+from app.schemas.adaptive import (
+    AdaptiveConceptsResponse,
+    AdaptivePlanItemResponse,
+    AdaptivePlanResponse,
+    ConceptViewItemResponse,
+    ForgettingCurvePoint,
+)
 from app.services.adaptive_learning import adaptive_learning_service
 from app.services.concepts import normalize_canonical_key
 from app.services.exam_weights import ConceptWeightItem, ExamWeightsResult, compute_concept_weights
@@ -645,3 +655,215 @@ async def build_plan(
     if write_log:
         await log_recommendation(session, user_id=user_id, subject_id=subject_id, plan=plan)
     return plan
+
+
+def _compute_review_due_in_days(
+    state: Optional[Tuple[float, float, float]],
+    t_now: float,
+    horizon_days: int,
+    threshold: float,
+) -> Optional[float]:
+    """Days until M1 predicted recall drops below ``threshold``, 0 if already below, or None if beyond horizon."""
+    recall_now = m1_predict_entry(state, t_now, DEFAULT_PARAMS, DEFAULT_S_MIN)
+    if recall_now < threshold:
+        return 0.0
+    if horizon_days <= 0:
+        return None
+    t_horizon = t_now + float(horizon_days) * SECONDS_PER_DAY
+    if m1_predict_entry(state, t_horizon, DEFAULT_PARAMS, DEFAULT_S_MIN) >= threshold:
+        return None
+
+    lo = 0.0
+    hi = float(horizon_days)
+    for _ in range(40):
+        mid = 0.5 * (lo + hi)
+        if m1_predict_entry(state, t_now + mid * SECONDS_PER_DAY, DEFAULT_PARAMS, DEFAULT_S_MIN) < threshold:
+            hi = mid
+        else:
+            lo = mid
+    return round(hi, 2)
+
+
+async def build_concepts_view(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    subject_id: uuid.UUID,
+    exam_date: Optional[date] = None,
+    *,
+    now: Optional[datetime] = None,
+    settings: Optional[Settings] = None,
+) -> AdaptiveConceptsResponse:
+    """Build read-only per-concept state, exam weights, and forgetting curves (zero DB writes)."""
+    cfg = settings or get_settings()
+
+    subj = (
+        await session.execute(select(Subject).where(Subject.id == subject_id))
+    ).scalar_one_or_none()
+    if subj is None:
+        raise SubjectNotFoundError(f"Subject {subject_id} not found")
+
+    now_dt = now or datetime.now(timezone.utc)
+    if now_dt.tzinfo is None:
+        now_dt = now_dt.replace(tzinfo=timezone.utc)
+    t_now = float(now_dt.timestamp())
+
+    if exam_date is None:
+        assumed_exam = True
+        eff_exam_date = (now_dt + timedelta(days=int(DEFAULT_HORIZON_DAYS))).date()
+        t_exam = t_now + float(DEFAULT_HORIZON_DAYS) * SECONDS_PER_DAY
+        curve_horizon_days = int(DEFAULT_HORIZON_DAYS)
+    else:
+        assumed_exam = False
+        eff_exam_date = exam_date
+        exam_dt = datetime.combine(exam_date, time(23, 59, 59, tzinfo=timezone.utc))
+        t_exam = float(exam_dt.timestamp())
+        days_until_exam = max(0, (exam_date - now_dt.date()).days)
+        curve_horizon_days = min(int(DEFAULT_HORIZON_DAYS), days_until_exam)
+
+    states, student_events_count = await load_student_subject_state(
+        session, user_id, subject_id
+    )
+    subj_concepts = list(
+        (
+            await session.execute(
+                select(Concept)
+                .where(Concept.subject_id == subject_id)
+                .order_by(Concept.canonical_key.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    weights_res: ExamWeightsResult = await compute_concept_weights(
+        session,
+        subject_id,
+        only_reviewed=True,
+        settings=cfg,
+    )
+    weight_by_cid: Dict[uuid.UUID, ConceptWeightItem] = {
+        w.concept_id: w for w in weights_res.concepts
+    }
+    tagged_items_count = sum(w.n_items for w in weights_res.concepts)
+    has_usable_weights = (
+        weights_res.total_papers > 0
+        and len(weights_res.concepts) > 0
+        and sum(w.expected_marks for w in weights_res.concepts) > 0.0
+    )
+
+    merged_keys: List[str] = []
+    merged_meta: Dict[str, Tuple[Optional[uuid.UUID], str, Optional[str], float, int]] = {}
+    for c in subj_concepts:
+        ckey = format_concept_key(subject_id, c.canonical_key)
+        w_item = weight_by_cid.get(c.id)
+        merged_keys.append(ckey)
+        merged_meta[ckey] = (
+            c.id,
+            c.topic,
+            (w_item.module if w_item else c.module),
+            float(w_item.expected_marks) if w_item else 0.0,
+            int(w_item.n_items) if w_item else 0,
+        )
+    for w_item in weights_res.concepts:
+        ckey = format_concept_key(subject_id, w_item.canonical_key)
+        if ckey not in merged_meta:
+            merged_keys.append(ckey)
+            merged_meta[ckey] = (
+                w_item.concept_id,
+                w_item.topic,
+                w_item.module,
+                float(w_item.expected_marks),
+                int(w_item.n_items),
+            )
+
+    if has_usable_weights and merged_keys:
+        raw_base = [merged_meta[k][3] for k in merged_keys]
+        raw_counts = [merged_meta[k][4] for k in merged_keys]
+        shrunk_vals, weights_confidence, _ = apply_adaptive_plan_shrinkage(
+            raw_base,
+            raw_counts,
+            total_papers=weights_res.total_papers,
+            tagged_items=tagged_items_count,
+            mode=cfg.ADAPTIVE_PLAN_SHRINKAGE_MODE,
+            max_k=cfg.ADAPTIVE_PLAN_SHRINKAGE_MAX_K,
+            low_conf_min_k=cfg.ADAPTIVE_PLAN_LOW_CONFIDENCE_MIN_K,
+        )
+        shrunk_by_key = dict(zip(merged_keys, shrunk_vals))
+    else:
+        weights_confidence = "none"
+        shrunk_by_key = {}
+
+    min_events = max(0, int(cfg.ADAPTIVE_PLAN_MIN_EVENTS))
+    if not has_usable_weights:
+        reliability = "no_weights"
+    elif student_events_count < min_events:
+        reliability = "insufficient_evidence"
+    else:
+        reliability = "ok"
+
+    review_threshold = DEFAULT_THRESHOLDS.review_recall_threshold
+    concept_items: List[ConceptViewItemResponse] = []
+    for ckey in merged_keys:
+        c_uuid, display_name, mod_label, _, _ = merged_meta[ckey]
+        st_rec = states.get(ckey)
+        st_tuple = st_rec.state_tuple if st_rec is not None else None
+        has_history = st_rec is not None and st_rec.n_events > 0
+        evidence_count = st_rec.n_events if st_rec is not None else 0
+        last_practiced_at = (
+            datetime.fromtimestamp(st_rec.t_last, tz=timezone.utc)
+            if st_rec is not None
+            else None
+        )
+
+        rec_now = m1_predict_entry(st_tuple, t_now, DEFAULT_PARAMS, DEFAULT_S_MIN)
+        p_ex = p_exam(st_tuple, t_now, t_exam, params=DEFAULT_PARAMS, s_min=DEFAULT_S_MIN)
+        curve = [
+            ForgettingCurvePoint(
+                day_offset=d,
+                recall=round(
+                    m1_predict_entry(
+                        st_tuple,
+                        t_now + float(d) * SECONDS_PER_DAY,
+                        DEFAULT_PARAMS,
+                        DEFAULT_S_MIN,
+                    ),
+                    6,
+                ),
+            )
+            for d in range(0, curve_horizon_days + 1)
+        ]
+        due_days = _compute_review_due_in_days(
+            st_tuple, t_now, curve_horizon_days, review_threshold
+        )
+
+        concept_items.append(
+            ConceptViewItemResponse(
+                concept_id=c_uuid,
+                concept_key=ckey,
+                display_name=display_name,
+                module=mod_label,
+                weight=round(shrunk_by_key.get(ckey, 0.0), 6),
+                evidence_count=evidence_count,
+                last_practiced_at=last_practiced_at,
+                predicted_recall_now=round(rec_now, 6),
+                p_exam=round(p_ex, 6),
+                has_history=has_history,
+                forgetting_curve=curve,
+                review_due_in_days=due_days,
+            )
+        )
+
+    return AdaptiveConceptsResponse(
+        subject_id=subj.id,
+        subject_code=subj.code,
+        subject_name=subj.name,
+        exam_date=eff_exam_date,
+        assumed_exam_date=assumed_exam,
+        horizon_days=curve_horizon_days,
+        review_threshold=review_threshold,
+        reliability=reliability,
+        weights_confidence=weights_confidence,
+        weights_papers_count=weights_res.total_papers,
+        weights_tagged_items_count=tagged_items_count,
+        student_events_count=student_events_count,
+        concepts=concept_items,
+    )

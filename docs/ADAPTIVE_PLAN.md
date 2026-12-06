@@ -117,7 +117,54 @@ Table `recommendation_log` records one row per generated plan with **only**:
 
 ---
 
-## 6. Explicitly Not Done Yet
+## 6. Per-Concept View Endpoint (`GET /api/v1/adaptive/concepts`)
+
+Gated by the same `ENABLE_ADAPTIVE_PLAN` flag (`404` when off; read-only, writes zero rows to `recommendation_log` or any table).
+
+### Request
+`GET /api/v1/adaptive/concepts?subject_id=<uuid>&exam_date=YYYY-MM-DD` (`exam_date` optional; defaults to `today + 21 days`).
+
+### Example Response
+
+```json
+{
+  "subject_id": "11111111-1111-1111-1111-111111111111",
+  "subject_code": "CST401",
+  "subject_name": "Artificial Intelligence",
+  "exam_date": "2026-12-27",
+  "assumed_exam_date": true,
+  "horizon_days": 21,
+  "review_threshold": 0.8,
+  "reliability": "ok",
+  "weights_confidence": "high",
+  "weights_papers_count": 3,
+  "weights_tagged_items_count": 16,
+  "student_events_count": 24,
+  "concepts": [
+    {
+      "concept_id": "22222222-2222-2222-2222-222222222222",
+      "concept_key": "11111111-1111-1111-1111-111111111111:a star search",
+      "display_name": "A Star Search",
+      "module": "Module 2",
+      "weight": 10.0,
+      "evidence_count": 5,
+      "last_practiced_at": "2026-12-03T10:00:00Z",
+      "predicted_recall_now": 0.8421,
+      "p_exam": 0.7104,
+      "has_history": true,
+      "forgetting_curve": [
+        {"day_offset": 0, "recall": 0.8421},
+        {"day_offset": 1, "recall": 0.8295}
+      ],
+      "review_due_in_days": 3.45
+    }
+  ]
+}
+```
+
+---
+
+## 7. Explicitly Not Done Yet
 
 - **No fitted per-student or pooled M1 parameters**: Uses `DEFAULT_PARAMS` from `app.learner.models.bkt_forget`.
 - **No question-bank item serving**: Items name activity templates (`QUICK_REVIEW_2`, `QUIZ_3`, `QUIZ_4`), not concrete `question_bank_items`.

@@ -203,3 +203,45 @@ class MasterySummaryResponse(BaseModel):
     calibration: Optional[MasteryCalibrationResponse] = None
     rated_answers_count: int = 0
     calibration_min_rated: int = 20
+
+
+class ForgettingCurvePoint(BaseModel):
+    """Single day-offset recall point assuming no further practice."""
+
+    day_offset: int
+    recall: float
+
+
+class ConceptViewItemResponse(BaseModel):
+    """Per-concept learner state, exam weight, forgetting curve, and review due days."""
+
+    concept_id: Optional[uuid.UUID] = None
+    concept_key: str
+    display_name: str
+    module: Optional[str] = None
+    weight: float = 0.0
+    evidence_count: int = 0
+    last_practiced_at: Optional[datetime] = None
+    predicted_recall_now: float
+    p_exam: float
+    has_history: bool
+    forgetting_curve: List[ForgettingCurvePoint] = Field(default_factory=list)
+    review_due_in_days: Optional[float] = None
+
+
+class AdaptiveConceptsResponse(BaseModel):
+    """Per-concept mastery and forgetting-curve view (behind ENABLE_ADAPTIVE_PLAN)."""
+
+    subject_id: uuid.UUID
+    subject_code: Optional[str] = None
+    subject_name: Optional[str] = None
+    exam_date: date
+    assumed_exam_date: bool
+    horizon_days: int
+    review_threshold: float = 0.8
+    reliability: str
+    weights_confidence: str
+    weights_papers_count: int = 0
+    weights_tagged_items_count: int = 0
+    student_events_count: int = 0
+    concepts: List[ConceptViewItemResponse] = Field(default_factory=list)
