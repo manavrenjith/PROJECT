@@ -185,4 +185,8 @@ If `P5u` diagnoses weight noise:
 > **`P5e` is claimed useful only if, in the moderate-misspecification setting averaged over the grid, the paired advantage over the strongest baseline has a 95% interval entirely above zero, and it is significantly worse in no more than 25% of cells (`<= 27/108`).**
 
 ### 10.3 Recorded Confirmation 1 Results (`eval_seed = 9007`)
-_Pending execution of `run_p5e_evaluation(eval_seed=9007)`._
+- **Strongest baseline (`calibration_seed = 9001`)**: `P3_spaced_only` (`59.9617`; `P2_lowest_mastery=57.9208`, `P1_round_robin=57.1207`, `P0_random=55.0275`, `P4_weight_only=48.9779`).
+- **Mean empirical-Bayes estimated $\hat{k}$**: `flat = 63.9309`, `peaked = 11.2906`.
+- **`P5` (raw)**: moderate-misspecification pooled advantage `+1.1493` (`95% CI [+1.0097, +1.2953]`), significantly worse in `55/108` (`50.9%`: `48` flat, `7` peaked; `flat` mean `-2.5687` with `2` wins/`48` losses, `peaked` mean `+4.5436` with `41` wins/`7` losses) — **FAIL**.
+- **`P5e` (empirical-Bayes, frozen `5a1303a`)**: moderate-misspecification pooled advantage `+2.6898` (`95% CI [+2.5596, +2.8316]`), significantly worse in `20/108` (`18.5%`: `20` flat, `0` peaked; `flat` mean `-0.3054` with `11` wins/`20` losses, `peaked` mean `+5.2799` with `45` wins/`0` losses) — **PASS** against the pre-committed `25%` losing-cell ceiling (`18.5% <= 25%`) and positive moderate-misspecification pooled CI (`[+2.5596, +2.8316] > 0`).
+- **Frozen policy check**: `P5e` (`app/learner/scheduler.py` and `app/learner/simulate.py`) was not modified before or after this confirmation run; earlier pre-registered (`42`) and Amendment 1 (`9003`) records remain **FAIL**.
