@@ -426,6 +426,61 @@ class ExamPracticeService:
                         detail="We don't have enough assessment evidence to identify weak topics yet.",
                     )
 
+        # 5b. Reviewed Question Bank Serving (behind ENABLE_BANK_SERVING)
+        requested_concept = targeted_concept
+        bank_items_used: List[Any] = []
+        session_question_source: Optional[str] = None
+        llm_question_count = question_count
+        if (
+            active_settings.ENABLE_BANK_SERVING
+            and targeted_concept is not None
+            and mode != "PYQ_PRACTICE"
+        ):
+            from app.services.question_bank import select_items
+
+            bank_items_used = await select_items(
+                db,
+                subject_id=subject.id,
+                concept_id=targeted_concept.id,
+                n=question_count,
+                user_id=user.id,
+                exclude_held_out=True,
+                only_reviewed=True,
+                recently_seen_days=14,
+                seed=uuid.uuid4().int & 0x7FFFFFFF,
+            )
+            llm_question_count = max(0, question_count - len(bank_items_used))
+            if llm_question_count == 0:
+                concept_targeting = "targeted"
+                target_topic = targeted_concept.topic
+                session_question_source = "bank"
+                return await self._finalize_exam_practice_session(
+                    db=db,
+                    user=user,
+                    subject=subject,
+                    mode=mode,
+                    source_type=source_type,
+                    exam_year=exam_year,
+                    target_topic=target_topic,
+                    target_module=target_module,
+                    pyq_doc_used=pyq_doc_used,
+                    concept_targeting=concept_targeting,
+                    targeted_concept=requested_concept,
+                    requested_concept=requested_concept,
+                    bank_items_used=bank_items_used,
+                    questions_list=[],
+                    parsed_data={},
+                    chunk_lookup={},
+                    session_question_source=session_question_source,
+                    persist=persist,
+                )
+            elif bank_items_used:
+                session_question_source = "mixed"
+            else:
+                session_question_source = "generated"
+        elif active_settings.ENABLE_BANK_SERVING:
+            session_question_source = "generated"
+
         # 6. Hybrid Retrieval & Strict Grounding (try concept-focused retrieval first when enabled)
         branch = subject.branch
         semester = subject.semester
@@ -627,8 +682,8 @@ class ExamPracticeService:
 
         # 8. Formulate LLM Prompt with N+4 candidate buffer
         requested_candidate_count = (
-            question_count + 4
-        ) if mode != "PYQ_PRACTICE" else question_count
+            llm_question_count + 4
+        ) if mode != "PYQ_PRACTICE" else llm_question_count
         gen_tokens = min(6000, max(3500, requested_candidate_count * 280 + 800))
 
         sys_prompt = EXAM_PRACTICE_SYSTEM_PROMPT.format(question_count=requested_candidate_count)
@@ -644,7 +699,7 @@ class ExamPracticeService:
                 f"You are extracting questions from a verified KTU Previous Year Question Paper.\n"
                 f"SUBJECT CODE: {subject.code}\n"
                 f"EXAM YEAR: {exam_year or 'KTU Exam'}\n"
-                f"Extract exactly {question_count} questions based strictly on the excerpts.\n"
+                f"Extract exactly {llm_question_count} questions based strictly on the excerpts.\n"
                 f"{concept_focus_line}\n"
                 f"<academic_context>\n{retrieved_text}\n</academic_context>"
             )
@@ -809,12 +864,16 @@ class ExamPracticeService:
                     current_valid.append(q)
             return current_valid, rejections
 
-        seen_keys: Set[str] = set()
+        seen_keys: Set[str] = {
+            _normalize_q_key(str(getattr(b, "stem", "") or ""))
+            for b in bank_items_used
+            if getattr(b, "stem", None)
+        }
         valid_q_dicts: List[Dict[str, Any]] = []
         valid_q_dicts, rejected_q = _collect_unique_valid(questions_list, valid_q_dicts, seen_keys)
 
         # 10b. Enforce Quality Gate and Active Replenishment Loop to guarantee exact count
-        if mode != "PYQ_PRACTICE" and len(valid_q_dicts) < question_count:
+        if mode != "PYQ_PRACTICE" and len(valid_q_dicts) < llm_question_count:
             if rejected_q:
                 logger.warning(
                     f"Question quality gate rejected {len(rejected_q)} questions for {subject.code}: "
@@ -822,9 +881,9 @@ class ExamPracticeService:
                 )
             retry_count = 0
             max_retries = 2
-            while len(valid_q_dicts) < question_count and retry_count < max_retries:
+            while len(valid_q_dicts) < llm_question_count and retry_count < max_retries:
                 retry_count += 1
-                needed = question_count - len(valid_q_dicts)
+                needed = llm_question_count - len(valid_q_dicts)
                 fetch_count = max(needed + 3, 4)
                 logger.info(
                     f"Regenerating {fetch_count} candidate replacement questions for {subject.code} "
@@ -863,7 +922,7 @@ class ExamPracticeService:
                     logger.warning(f"Question regeneration attempt {retry_count} failed: {regen_err}")
                     break
 
-        if len(valid_q_dicts) < question_count:
+        if len(valid_q_dicts) < llm_question_count:
             if not valid_q_dicts:
                 raise HTTPException(
                     status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -875,9 +934,77 @@ class ExamPracticeService:
             )
 
         # Guarantee exact requested question count
-        questions_list = valid_q_dicts[:question_count]
+        questions_list = valid_q_dicts[:llm_question_count]
 
+        return await self._finalize_exam_practice_session(
+            db=db,
+            user=user,
+            subject=subject,
+            mode=mode,
+            source_type=source_type,
+            exam_year=exam_year,
+            target_topic=target_topic,
+            target_module=target_module,
+            pyq_doc_used=pyq_doc_used,
+            concept_targeting=concept_targeting,
+            targeted_concept=targeted_concept,
+            requested_concept=requested_concept,
+            bank_items_used=bank_items_used,
+            questions_list=questions_list,
+            parsed_data=parsed_data,
+            chunk_lookup=chunk_lookup,
+            session_question_source=session_question_source,
+            persist=persist,
+        )
+
+    @staticmethod
+    def _resolve_bank_item_correct_answer(item: Any) -> str:
+        """Resolve an authoritative answer string for deterministic QuizService grading."""
+        raw_ans = str(getattr(item, "correct_answer", None) or "").strip()
+        options = getattr(item, "options", None)
+        if (
+            getattr(item, "question_type", "").upper() == "MCQ"
+            and isinstance(options, list)
+            and options
+            and raw_ans
+            and raw_ans not in options
+        ):
+            letter = raw_ans.strip().rstrip(").").upper()
+            if len(letter) == 1 and "A" <= letter <= "Z":
+                idx = ord(letter) - ord("A")
+                if 0 <= idx < len(options):
+                    return str(options[idx])
+        if raw_ans:
+            return raw_ans
+        kps = getattr(item, "key_points", None)
+        if isinstance(kps, list) and kps:
+            return "; ".join(str(k).strip() for k in kps if str(k).strip())
+        return "See key points."
+
+    async def _finalize_exam_practice_session(
+        self,
+        *,
+        db: AsyncSession,
+        user: User,
+        subject: Subject,
+        mode: str,
+        source_type: str,
+        exam_year: Optional[int],
+        target_topic: Optional[str],
+        target_module: Optional[str],
+        pyq_doc_used: Optional[AcademicDocument],
+        concept_targeting: str,
+        targeted_concept: Optional[Concept],
+        requested_concept: Optional[Concept],
+        bank_items_used: List[Any],
+        questions_list: List[Dict[str, Any]],
+        parsed_data: Dict[str, Any],
+        chunk_lookup: Dict[int, Dict[str, Any]],
+        session_question_source: Optional[str],
+        persist: bool,
+    ) -> ExamPracticeResponse:
         # 11. Create and Persist Quiz record (reusing Quiz table)
+        total_q_count = len(bank_items_used) + len(questions_list)
         session_title = parsed_data.get("title") or f"Exam Practice: {subject.code} - {mode.replace('_', ' ').title()}"
         session_desc = parsed_data.get("description") or f"KTU Exam practice session for {subject.code}."
         practice_quiz_type = "PYQ_PRACTICE" if mode == "PYQ_PRACTICE" else "EXAM_PRACTICE"
@@ -894,6 +1021,8 @@ class ExamPracticeService:
             quiz_meta["concept_targeting"] = concept_targeting
         if concept_targeting == "targeted" and targeted_concept is not None:
             quiz_meta["targeted_concept_id"] = str(targeted_concept.id)
+        if session_question_source is not None:
+            quiz_meta["question_source"] = session_question_source
 
         quiz = Quiz(
             id=uuid.uuid4(),
@@ -906,17 +1035,95 @@ class ExamPracticeService:
             topic=target_topic or (f"{exam_year} PYQ" if mode == "PYQ_PRACTICE" else "Exam Practice"),
             quiz_type=practice_quiz_type,
             status="PENDING",
-            question_count=len(questions_list),
-            estimated_minutes=max(5, len(questions_list) * 2),
+            question_count=total_q_count,
+            estimated_minutes=max(5, total_q_count * 2),
             metadata_json=quiz_meta,
         )
         if persist:
             db.add(quiz)
 
-        # 12. Create QuizQuestions with precise source chunk and concept attribution
-        pts_dist = self._calculate_question_points_distribution(len(questions_list), practice_quiz_type)
+        # 12. Create QuizQuestions (reviewed bank items first, then LLM-generated items)
+        pts_dist = self._calculate_question_points_distribution(total_q_count, practice_quiz_type)
         valid_questions: List[QuizQuestion] = []
-        for idx, q_dict in enumerate(questions_list, start=1):
+        order_idx = 0
+
+        for bank_item in bank_items_used:
+            order_idx += 1
+            raw_type = str(getattr(bank_item, "question_type", "MCQ")).strip().upper()
+            if raw_type == "MCQ":
+                q_type = "MCQ"
+                opts = list(bank_item.options) if getattr(bank_item, "options", None) else None
+            elif raw_type == "TRUE_FALSE":
+                q_type = "TRUE_FALSE"
+                opts = ["True", "False"]
+            else:
+                q_type = "SHORT_ANSWER"
+                opts = None
+
+            c_ans = self._resolve_bank_item_correct_answer(bank_item)
+            kps = list(bank_item.key_points) if getattr(bank_item, "key_points", None) else []
+            expl = ("Key points: " + "; ".join(kps)) if kps else ""
+
+            bank_concept = requested_concept or targeted_concept
+            concept_name = (
+                bank_concept.topic
+                if bank_concept is not None
+                else str(target_topic or "Academic Concept").strip()
+            )
+            item_marks = getattr(bank_item, "marks", None)
+            possible_pts = (
+                max(1, int(round(float(item_marks))))
+                if item_marks is not None
+                else (pts_dist[order_idx - 1] if order_idx - 1 < len(pts_dist) else 2)
+            )
+            citation = getattr(bank_item, "citation", None)
+            citation = citation if isinstance(citation, dict) else {}
+            item_source_type = "PYQ" if getattr(bank_item, "source", "") == "PYQ" else source_type
+            item_exam_year = citation.get("exam_year") if citation.get("exam_year") is not None else exam_year
+
+            q_meta: Dict[str, Any] = {
+                "source_type": item_source_type,
+                "exam_year": item_exam_year,
+                "source_document_id": citation.get("document_id"),
+                "source_chunk_id": (citation.get("chunk_ids") or [None])[0]
+                if isinstance(citation.get("chunk_ids"), list)
+                else None,
+                "source_reference": citation.get("source_reference") or "Reviewed Question Bank",
+                "concept": concept_name,
+                "subject_code": subject.code,
+                "module": getattr(bank_item, "module", None) or target_module,
+                "possible_points": possible_pts,
+                "question_source": "bank",
+                "bank_item_id": str(bank_item.id),
+            }
+            if kps:
+                q_meta["key_points"] = kps
+            if bank_concept is not None:
+                q_meta["targeted_concept_id"] = str(getattr(bank_item, "concept_id", None) or bank_concept.id)
+                q_meta["targeted_concept_key"] = bank_concept.canonical_key
+            elif getattr(bank_item, "concept_id", None) is not None:
+                q_meta["targeted_concept_id"] = str(bank_item.concept_id)
+
+            q_obj = QuizQuestion(
+                id=uuid.uuid4(),
+                quiz_id=quiz.id,
+                question_order=order_idx,
+                question_type=q_type,
+                question_text=str(bank_item.stem).strip(),
+                options_json=opts,
+                correct_answer=c_ans,
+                explanation=expl,
+                source_chunk_ids=citation.get("chunk_ids") if isinstance(citation.get("chunk_ids"), list) else [],
+                module=getattr(bank_item, "module", None) or target_module,
+                topic=concept_name,
+                metadata_json=q_meta,
+            )
+            valid_questions.append(q_obj)
+            if persist:
+                db.add(q_obj)
+
+        for q_dict in questions_list:
+            order_idx += 1
             q_type = str(q_dict.get("question_type", "MCQ")).strip().upper()
             if q_type not in ("MCQ", "TRUE_FALSE", "SHORT_ANSWER"):
                 q_type = "MCQ"
@@ -935,7 +1142,7 @@ class ExamPracticeService:
                 if concept_targeting == "targeted" and targeted_concept is not None
                 else str(q_dict.get("concept") or target_topic or "Academic Concept").strip()
             )
-            possible_pts = pts_dist[idx - 1] if idx - 1 < len(pts_dist) else 1
+            possible_pts = pts_dist[order_idx - 1] if order_idx - 1 < len(pts_dist) else 1
 
             # Resolve source excerpt metadata
             src_idx = q_dict.get("source_excerpt_index")
@@ -947,7 +1154,7 @@ class ExamPracticeService:
             chosen_chunk_id = matched_chunk.get("chunk_id") if matched_chunk else None
             chosen_ref = (matched_chunk.get("document_title") or matched_chunk.get("file_name")) if matched_chunk else None
 
-            q_meta: Dict[str, Any] = {
+            q_meta = {
                 "source_type": source_type,
                 "exam_year": exam_year,
                 "source_document_id": chosen_doc_id,
@@ -959,6 +1166,8 @@ class ExamPracticeService:
                 "module": target_module,
                 "possible_points": possible_pts,
             }
+            if session_question_source is not None:
+                q_meta["question_source"] = "generated"
             if concept_targeting == "targeted" and targeted_concept is not None:
                 q_meta["targeted_concept_id"] = str(targeted_concept.id)
                 q_meta["targeted_concept_key"] = targeted_concept.canonical_key
@@ -966,7 +1175,7 @@ class ExamPracticeService:
             q_obj = QuizQuestion(
                 id=uuid.uuid4(),
                 quiz_id=quiz.id,
-                question_order=idx,
+                question_order=order_idx,
                 question_type=q_type,
                 question_text=q_text,
                 options_json=opts,
@@ -989,6 +1198,8 @@ class ExamPracticeService:
 
                     for q_obj in valid_questions:
                         q_meta = q_obj.metadata_json or {}
+                        if q_meta.get("question_source") == "bank":
+                            continue
                         resolved_concept_id = None
                         if q_meta.get("targeted_concept_id"):
                             try:
@@ -1059,10 +1270,11 @@ class ExamPracticeService:
                         module=target_module,
                         topic=q.topic,
                         concept=meta.get("concept"),
-                        source_type=source_type,
+                        source_type=meta.get("source_type", source_type),
                         source_document_id=doc_uuid,
                         source_reference=meta.get("source_reference"),
-                        exam_year=exam_year,
+                        exam_year=meta.get("exam_year", exam_year),
+                        question_source=meta.get("question_source"),
                         estimated_minutes=2,
                         possible_points=meta.get("possible_points", 2),
                     )
@@ -1082,6 +1294,7 @@ class ExamPracticeService:
                 estimated_minutes=max(5, len(q_responses) * 2),
                 created_at=datetime.now(timezone.utc),
                 concept_targeting=concept_targeting,  # type: ignore[arg-type]
+                question_source=session_question_source,  # type: ignore[arg-type]
                 questions=q_responses,
             )
 
@@ -1308,6 +1521,7 @@ class ExamPracticeService:
                     source_document_id=doc_uuid,
                     source_reference=meta.get("source_reference"),
                     exam_year=meta.get("exam_year"),
+                    question_source=meta.get("question_source"),
                     estimated_minutes=2,
                     possible_points=meta.get("possible_points", 2),
                 )
@@ -1316,6 +1530,8 @@ class ExamPracticeService:
         quiz_meta = quiz.metadata_json or {}
         raw_targeting = quiz_meta.get("concept_targeting", "off")
         ct_val = raw_targeting if raw_targeting in ("targeted", "fallback_module", "off") else "off"
+        raw_q_source = quiz_meta.get("question_source")
+        q_source_val = raw_q_source if raw_q_source in ("bank", "mixed", "generated") else None
         return ExamPracticeResponse(
             id=quiz.id,
             title=quiz.title,
@@ -1331,6 +1547,7 @@ class ExamPracticeService:
             estimated_minutes=quiz.estimated_minutes,
             created_at=quiz.created_at,
             concept_targeting=ct_val,  # type: ignore[arg-type]
+            question_source=q_source_val,  # type: ignore[arg-type]
             questions=questions_resp,
         )
 

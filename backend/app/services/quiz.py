@@ -864,6 +864,52 @@ class QuizService:
         exp_stems = {QuestionQualityGate._stem_token(t) for t in exp_tokens} | exp_tokens
         expl_stems = {QuestionQualityGate._stem_token(t) for t in expl_tokens} | expl_tokens
 
+        # Optional bank-item rubric key_points (deterministic per-point matching)
+        q_meta = getattr(question, "metadata_json", None) or {}
+        raw_kps = q_meta.get("key_points") if isinstance(q_meta, dict) else None
+        if isinstance(raw_kps, list) and raw_kps:
+            kp_hits = 0
+            kp_total = 0
+            missed_kps: List[str] = []
+            for kp in raw_kps:
+                kp_text = str(kp or "").strip()
+                if not kp_text:
+                    continue
+                kp_total += 1
+                kp_tokens = QuestionQualityGate._extract_substantive_tokens(kp_text.lower())
+                if not kp_tokens:
+                    if kp_text.lower() in st_clean:
+                        kp_hits += 1
+                    else:
+                        missed_kps.append(kp_text)
+                    continue
+                kp_stems = {QuestionQualityGate._stem_token(t) for t in kp_tokens} | kp_tokens
+                overlap = st_stems & kp_stems
+                needed = min(2, len(kp_tokens))
+                if len(overlap) >= needed or (len(overlap) / len(kp_tokens)) >= 0.5:
+                    kp_hits += 1
+                else:
+                    missed_kps.append(kp_text)
+            if kp_total > 0:
+                kp_ratio = kp_hits / kp_total
+                if kp_ratio >= 0.75:
+                    return {
+                        "is_correct": True,
+                        "score": 1.0,
+                        "feedback": f"Correct. Covered {kp_hits}/{kp_total} key points. {question.explanation or ''}".strip(),
+                        "missing_points": [],
+                        "evaluated_by": "DETERMINISTIC",
+                    }
+                elif kp_ratio >= 0.4:
+                    return {
+                        "is_correct": True,
+                        "score": 0.7,
+                        "feedback": f"Partially correct. Covered {kp_hits}/{kp_total} key points. {question.explanation or ''}".strip(),
+                        "missing_points": [f"Key point: {m}" for m in missed_kps[:3]],
+                        "evaluated_by": "DETERMINISTIC",
+                    }
+                # Otherwise fall through to full-answer overlap check before marking incorrect
+
         # Check overlap with expected answer tokens
         primary_overlap = st_stems & exp_stems
         primary_ratio = len(primary_overlap) / max(1, len(exp_tokens))

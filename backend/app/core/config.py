@@ -295,6 +295,10 @@ class Settings(BaseSettings):
         default=False,
         description="Enable optional concept_id targeting in exam-practice generation (defaults OFF)",
     )
+    ENABLE_BANK_SERVING: bool = Field(
+        default=False,
+        description="Serve reviewed question_bank_items first when concept_id is targeted in exam practice (defaults OFF)",
+    )
     HINT_TUTOR_MAX_REQUESTS_PER_QUESTION: int = Field(
         default=8,
         description="Maximum hint requests per (user, question) within the rate-limit window",

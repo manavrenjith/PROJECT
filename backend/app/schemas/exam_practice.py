@@ -45,6 +45,10 @@ class ExamPracticeQuestionResponse(BaseModel):
     exam_year: Optional[int] = None
     estimated_minutes: Optional[int] = None
     possible_points: int = Field(default=2, description="Possible XP points for this question")
+    question_source: Optional[Literal["bank", "generated"]] = Field(
+        default=None,
+        description="Question origin when bank serving is enabled ('bank' or 'generated'), else None",
+    )
 
 
 class ExamPracticeResponse(BaseModel):
@@ -68,6 +72,10 @@ class ExamPracticeResponse(BaseModel):
     concept_targeting: Literal["targeted", "fallback_module", "off"] = Field(
         default="off",
         description="Concept targeting status applied for this session: 'targeted', 'fallback_module', or 'off'",
+    )
+    question_source: Optional[Literal["bank", "generated", "mixed"]] = Field(
+        default=None,
+        description="Origin mix when ENABLE_BANK_SERVING is active: 'bank', 'generated', 'mixed', or None when off",
     )
     questions: List[ExamPracticeQuestionResponse] = Field(default_factory=list)
 
