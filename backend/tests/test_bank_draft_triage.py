@@ -39,7 +39,7 @@ from scripts.bank_bulk_approve_auto import BulkApproveGateError, bulk_approve_au
 from scripts.bank_export_drafts import export_drafts_to_csv
 from scripts.bank_freeze_heldout import run_freeze_heldout
 from scripts.bank_generate_drafts import generate_drafts_for_subject
-from scripts.bank_spot_check_report import compute_spot_check_report_from_csv
+from scripts.bank_spot_check_report import compute_spot_check_report_from_csv, main as spot_check_report_main
 
 
 class FakeConceptRetrieval:
@@ -486,38 +486,64 @@ async def test_bulk_approve_gate_and_hard_heldout_refusal(tmp_path: Path):
         with pytest.raises(BulkApproveGateError, match="minimum required is 30"):
             await bulk_approve_auto_pass(subject=subj.code, spot_check_csv=small_csv, sidecar_path=sidecar, db=session)
 
-        # Case 2: Low approval rate (25/30 = 83.3% < 90%) -> refused
-        low_rate_csv = tmp_path / "low_rate.csv"
+        # Case 2: 27/30 (90.0% raw rate, 3 edits count as NOT approved) -> Wilson 95% lower bound (~0.744) < 0.80 -> refused
+        csv_27_30 = tmp_path / "spot_27_30.csv"
         with sc_csv.open("r", encoding="utf-8") as fh:
             sc_rows = list(csv.DictReader(fh))
         for idx, r in enumerate(sc_rows):
-            r["decision"] = "approve" if idx < 25 else "edit"
+            r["decision"] = "approve" if idx < 27 else "edit"
             r["reviewer_name"] = "human_rev"
-        with low_rate_csv.open("w", encoding="utf-8", newline="") as fh:
+        with csv_27_30.open("w", encoding="utf-8", newline="") as fh:
             w = csv.DictWriter(fh, fieldnames=list(sc_rows[0].keys()))
             w.writeheader()
             w.writerows(sc_rows)
-        rep_low = compute_spot_check_report_from_csv(low_rate_csv)
-        assert rep_low.approval_rate < 0.90
-        assert rep_low.edits == 5
-        with pytest.raises(BulkApproveGateError, match="below minimum threshold"):
-            await bulk_approve_auto_pass(subject=subj.code, spot_check_csv=low_rate_csv, sidecar_path=sidecar, db=session)
+        rep_27_30 = compute_spot_check_report_from_csv(csv_27_30)
+        assert rep_27_30.n_reviewed == 30
+        assert rep_27_30.approvals == 27
+        assert rep_27_30.edits == 3
+        assert rep_27_30.approval_rate == pytest.approx(0.90)
+        assert rep_27_30.wilson_low < 0.80
+        with pytest.raises(BulkApproveGateError, match="Wilson 95% lower bound"):
+            await bulk_approve_auto_pass(subject=subj.code, spot_check_csv=csv_27_30, sidecar_path=sidecar, db=session)
 
-        # Case 3: Passing rate (28/30 = 93.3% >= 90%) -> bulk approves remaining DRAFT AUTO_PASS items
-        for idx, r in enumerate(sc_rows):
-            r["decision"] = "approve" if idx < 28 else "reject"
-        with sc_csv.open("w", encoding="utf-8") as fh:
-            w = csv.DictWriter(fh, fieldnames=list(sc_rows[0].keys()))
+        # Case 3: 58/60 (2 edits count as NOT approved; Wilson 95% lower bound ~0.886 >= 0.80) -> accepted
+        csv_58_60 = tmp_path / "spot_58_60.csv"
+        with csv_58_60.open("w", encoding="utf-8", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=["item_id", "decision"])
             w.writeheader()
-            w.writerows(sc_rows)
+            for idx in range(60):
+                w.writerow(
+                    {
+                        "item_id": str(created_ids[idx % len(created_ids)]),
+                        "decision": "approve" if idx < 58 else "edit",
+                    }
+                )
+        rep_58_60 = compute_spot_check_report_from_csv(csv_58_60)
+        assert rep_58_60.n_reviewed == 60
+        assert rep_58_60.approvals == 58
+        assert rep_58_60.edits == 2
+        assert rep_58_60.approval_rate == pytest.approx(58.0 / 60.0)
+        assert rep_58_60.wilson_low >= 0.80
+
+        # Configurable threshold check: higher custom min_wilson_low=0.90 refuses 58/60 (~0.886)
+        with pytest.raises(BulkApproveGateError, match="Wilson 95% lower bound"):
+            await bulk_approve_auto_pass(
+                subject=subj.code,
+                spot_check_csv=csv_58_60,
+                sidecar_path=sidecar,
+                min_wilson_low=0.90,
+                db=session,
+            )
+
         bulk_res = await bulk_approve_auto_pass(
             subject=subj.code,
-            spot_check_csv=sc_csv,
+            spot_check_csv=csv_58_60,
             sidecar_path=sidecar,
             db=session,
         )
         await session.commit()
         assert bulk_res["approved_count"] == 35
+        assert bulk_res["spot_check_wilson_low"] == pytest.approx(rep_58_60.wilson_low)
         assert bulk_res["reviewer_hash"] == get_auto_triage_reviewer_hash()
 
         # HARD RULE 1: freeze_item refuses auto-approved item
@@ -545,3 +571,31 @@ async def test_bulk_approve_gate_and_hard_heldout_refusal(tmp_path: Path):
         _, f_sum = await freeze_heldout_set(session, subj.id, per_concept_min=2)
         assert f_sum["newly_frozen"] == 1
         assert f_sum["excluded_auto_reviewed"] == 35
+
+
+@pytest.mark.asyncio
+async def test_spot_check_report_prints_wilson_lower_bound_and_edits_count_as_unapproved(tmp_path: Path, capsys, monkeypatch):
+    # 27 approvals + 3 edits = 27/30 -> edits do NOT count as approved
+    csv_27_30 = tmp_path / "sc_27_30.csv"
+    with csv_27_30.open("w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=["item_id", "decision"])
+        w.writeheader()
+        for idx in range(30):
+            w.writerow({"item_id": f"id-{idx}", "decision": "approve" if idx < 27 else "edit"})
+
+    monkeypatch.setattr("sys.argv", ["bank_spot_check_report", "--input", str(csv_27_30)])
+    assert spot_check_report_main() == 0
+    out = capsys.readouterr().out
+    assert "approvals=27, edits=3, rejects=0" in out
+    assert "approval_rate=0.9000" in out
+    assert "wilson_95_lower_bound=" in out
+
+    # 30 edits + 0 approvals -> 0.0000 rate & lower bound -> refused
+    csv_all_edit = tmp_path / "sc_all_edit.csv"
+    with csv_all_edit.open("w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=["item_id", "decision"])
+        w.writeheader()
+        for idx in range(30):
+            w.writerow({"item_id": f"id-{idx}", "decision": "edit"})
+    with pytest.raises(BulkApproveGateError, match="Wilson 95% lower bound 0.0000"):
+        await bulk_approve_auto_pass(subject="CST401", spot_check_csv=csv_all_edit)

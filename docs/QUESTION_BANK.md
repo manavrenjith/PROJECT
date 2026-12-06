@@ -140,7 +140,7 @@ To scale question bank curation without letting unchecked LLM output enter evalu
    - Writes results to a git-ignored JSONL sidecar under `evaluation/bank_triage/<SUBJECT>_triage.jsonl` (`AUTO_PASS`, `NEEDS_REVIEW`, `AUTO_REJECT`) without overloading DB columns.
 3. **Human review queues & bulk approval gate**:
    - Export triage queues with `--queue needs_review` (all `NEEDS_REVIEW` items) or `--queue spot_check` (seeded random `20%` sample of `AUTO_PASS`, minimum `30` when available) via `scripts/bank_export_drafts.py`.
-   - Measure spot-check quality (`n`, approvals, edits, rejects, 95% Wilson CI) via `scripts/bank_spot_check_report.py`.
-   - `scripts/bank_bulk_approve_auto.py` promotes remaining `AUTO_PASS` drafts to `REVIEWED` (stamped with salted hash of `"auto-triage-v1"`) **only if** spot-check has `n >= 30` and unchanged approval rate `>= 0.90` (`90%`).
+   - Measure spot-check quality (`n`, approvals, edits, rejects, `wilson_95_lower_bound`, and 95% Wilson CI) via `scripts/bank_spot_check_report.py`.
+   - `scripts/bank_bulk_approve_auto.py` promotes remaining `AUTO_PASS` drafts to `REVIEWED` (stamped with salted hash of `"auto-triage-v1"`) **only if** spot-check has `n >= 30` (`--min-samples`) **and** the 95% Wilson lower bound of the unchanged approval rate is `>= 0.80` (`--min-wilson-low`; `edit` and `reject` both count as not approved, so e.g. `27/30` = `90%` point rate has Wilson lower bound `0.744 < 0.80` and is refused, whereas `58/60` has lower bound `0.886 >= 0.80` and passes).
    - **Hard Rule (Enforced in Code)**: Auto-approved items may ONLY be used for practice. `freeze_item`, `freeze_heldout_set`, and `scripts/bank_freeze_heldout.py` strictly refuse/exclude items whose `reviewed_by` matches `"auto-triage-v1"` — held-out delayed-test items must be human reviewed.
 

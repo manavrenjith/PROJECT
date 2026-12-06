@@ -1,9 +1,10 @@
 """Bulk-approve remaining AUTO_PASS drafts ONLY when spot-check meets quality gate (B3).
 
 Refuses unless the reviewed spot-check CSV has at least `--min-samples` (default 30)
-decisions and an unchanged approval rate >= `--min-approval-rate` (default 0.90).
-Approved items are stamped with `reviewed_by = salted hash of "auto-triage-v1"` and
-may ONLY be used for practice (held-out freezing strictly refuses them).
+decisions AND a Wilson 95% lower bound on the unchanged approval rate >= `--min-wilson-low`
+(default 0.80; edits count as not approved). Approved items are stamped with
+`reviewed_by = salted hash of "auto-triage-v1"` and may ONLY be used for practice
+(held-out freezing strictly refuses them).
 
 Usage:
     cd backend
@@ -28,7 +29,7 @@ if str(_BACKEND_DIR) not in sys.path:
 from app.db.models.question_bank_item import QuestionBankItem  # noqa: E402
 from app.db.models.subject import Subject  # noqa: E402
 from app.db.session import async_session_factory  # noqa: E402
-from app.learner.triage import BULK_APPROVE_MIN_RATE, BULK_APPROVE_MIN_SAMPLES  # noqa: E402
+from app.learner.triage import BULK_APPROVE_MIN_SAMPLES, BULK_APPROVE_MIN_WILSON_LOW  # noqa: E402
 from app.services.bank_triage import default_sidecar_path, load_triage_records  # noqa: E402
 from app.services.question_bank import get_auto_triage_reviewer_hash  # noqa: E402
 from scripts.bank_spot_check_report import compute_spot_check_report_from_csv  # noqa: E402
@@ -44,7 +45,7 @@ async def bulk_approve_auto_pass(
     spot_check_csv: Path,
     sidecar_path: Optional[Path] = None,
     min_samples: int = BULK_APPROVE_MIN_SAMPLES,
-    min_approval_rate: float = BULK_APPROVE_MIN_RATE,
+    min_wilson_low: float = BULK_APPROVE_MIN_WILSON_LOW,
     dry_run: bool = False,
     salt: Optional[str] = None,
     db: Optional[AsyncSession] = None,
@@ -56,11 +57,11 @@ async def bulk_approve_auto_pass(
             f"Refusing bulk auto-approval: spot-check has {report.n_reviewed} reviewed sample(s), "
             f"minimum required is {int(min_samples)}."
         )
-    if report.approval_rate < float(min_approval_rate):
+    if report.wilson_low < float(min_wilson_low):
         raise BulkApproveGateError(
-            f"Refusing bulk auto-approval: spot-check approval rate {report.approval_rate:.4f} "
-            f"is below minimum threshold {float(min_approval_rate):.4f} "
-            f"({report.approvals}/{report.n_reviewed})."
+            f"Refusing bulk auto-approval: spot-check Wilson 95% lower bound {report.wilson_low:.4f} "
+            f"is below minimum threshold {float(min_wilson_low):.4f} "
+            f"(approvals={report.approvals}/{report.n_reviewed}, approval_rate={report.approval_rate:.4f})."
         )
 
     async def _run(session: AsyncSession) -> Dict[str, Any]:
@@ -112,6 +113,8 @@ async def bulk_approve_auto_pass(
             "subject_id": str(subj.id),
             "spot_check_n": report.n_reviewed,
             "spot_check_approval_rate": report.approval_rate,
+            "spot_check_wilson_low": report.wilson_low,
+            "spot_check_wilson_high": report.wilson_high,
             "eligible_auto_pass_drafts": len(eligible),
             "approved_count": len(eligible) if not dry_run else 0,
             "reviewer_hash": reviewer_hash,
@@ -133,7 +136,12 @@ def main() -> int:
     parser.add_argument("--spot-check-csv", required=True, help="Reviewed spot-check CSV.")
     parser.add_argument("--sidecar-path", default=None, help="Optional triage JSONL sidecar path.")
     parser.add_argument("--min-samples", type=int, default=BULK_APPROVE_MIN_SAMPLES, help="Minimum spot-check samples (default 30).")
-    parser.add_argument("--min-approval-rate", type=float, default=BULK_APPROVE_MIN_RATE, help="Minimum spot-check approval rate (default 0.90).")
+    parser.add_argument(
+        "--min-wilson-low",
+        type=float,
+        default=BULK_APPROVE_MIN_WILSON_LOW,
+        help="Minimum Wilson 95% lower bound on unchanged approval rate (default 0.80).",
+    )
     parser.add_argument("--dry-run", action="store_true", help="Validate without modifying DB rows.")
     args = parser.parse_args()
 
@@ -144,7 +152,7 @@ def main() -> int:
                 spot_check_csv=Path(args.spot_check_csv),
                 sidecar_path=Path(args.sidecar_path) if args.sidecar_path else None,
                 min_samples=args.min_samples,
-                min_approval_rate=args.min_approval_rate,
+                min_wilson_low=args.min_wilson_low,
                 dry_run=args.dry_run,
             )
         )
@@ -154,7 +162,8 @@ def main() -> int:
 
     print(
         f"Bulk auto-approval {'(DRY RUN) ' if res['dry_run'] else ''}succeeded for {res['subject_code']}: "
-        f"spot_check={res['spot_check_approval_rate']:.4f} (n={res['spot_check_n']}), "
+        f"spot_check={res['spot_check_approval_rate']:.4f} "
+        f"(wilson_95_low={res['spot_check_wilson_low']:.4f}, n={res['spot_check_n']}), "
         f"eligible={res['eligible_auto_pass_drafts']}, approved={res['approved_count']}"
     )
     return 0
