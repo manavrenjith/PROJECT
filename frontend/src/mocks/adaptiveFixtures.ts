@@ -633,6 +633,7 @@ export function getMockExamPractice(req?: ExamPracticeGenerateRequest): ExamPrac
     estimated_minutes: 6,
     created_at: '2026-12-06T10:00:00Z',
     concept_targeting: conceptTargeting,
+    question_source: targetedConceptId ? 'mixed' : undefined,
     questions: [
       {
         id: 'demo-q-1',
@@ -649,6 +650,7 @@ export function getMockExamPractice(req?: ExamPracticeGenerateRequest): ExamPrac
         module: 'Module 1',
         topic: 'A Star Search',
         source_type: 'AI_GENERATED',
+        question_source: targetedConceptId ? 'bank' : undefined,
         possible_points: 4,
       },
       {
@@ -667,6 +669,7 @@ export function getMockExamPractice(req?: ExamPracticeGenerateRequest): ExamPrac
         topic: 'Heuristic Admissibility',
         source_type: 'PYQ',
         exam_year: 2024,
+        question_source: targetedConceptId ? 'generated' : undefined,
         possible_points: 4,
       },
     ],

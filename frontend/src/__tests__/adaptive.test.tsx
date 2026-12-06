@@ -9,6 +9,7 @@ import {
 import { readStoredExamDate, writeStoredExamDate } from '../utils/examDateStorage';
 import { buildPracticeSearchParams } from '../utils/practiceLink';
 import ExamPracticeTargetingNotice from '../components/adaptive/ExamPracticeTargetingNotice';
+import QuestionSourceBadge from '../components/adaptive/QuestionSourceBadge';
 import MasteryDashboardPanel from '../components/adaptive/MasteryDashboardPanel';
 import TodaysPlanPanel from '../components/adaptive/TodaysPlanPanel';
 import QuestionTutorControls, {
@@ -367,4 +368,27 @@ test('QuestionTutorControls enforces per-source hint level caps', () => {
 
   assert.match(htmlActive, /Hint \(Level 2 of 4\)/);
   assert.match(htmlActive, /Hints used: Level 1/);
+});
+
+test('QuestionSourceBadge renders neutral Reviewed question marker only for bank-served items', () => {
+  const bankHtml = renderToStaticMarkup(
+    <QuestionSourceBadge questionSource="bank" sessionSource="mixed" />
+  );
+  assert.match(bankHtml, /data-testid="reviewed-question-badge"/);
+  assert.match(bankHtml, /Reviewed question/);
+
+  const sessionBankFallbackHtml = renderToStaticMarkup(
+    <QuestionSourceBadge questionSource={undefined} sessionSource="bank" />
+  );
+  assert.match(sessionBankFallbackHtml, /Reviewed question/);
+
+  const generatedHtml = renderToStaticMarkup(
+    <QuestionSourceBadge questionSource="generated" sessionSource="mixed" />
+  );
+  assert.equal(generatedHtml, '');
+
+  const flagOffHtml = renderToStaticMarkup(
+    <QuestionSourceBadge questionSource={undefined} sessionSource={undefined} />
+  );
+  assert.equal(flagOffHtml, '');
 });

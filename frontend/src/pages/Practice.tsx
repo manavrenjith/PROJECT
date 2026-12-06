@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useApp } from '../store/AppContext';
 import { Icon } from '../components/Icons';
 import ExamPracticeTargetingNotice from '../components/adaptive/ExamPracticeTargetingNotice';
+import QuestionSourceBadge from '../components/adaptive/QuestionSourceBadge';
 import QuestionTutorControls from '../components/adaptive/QuestionTutorControls';
 import { useAdaptiveFeatures } from '../hooks/useAdaptiveFeatures';
 import { api, apiCache } from '../services/api';
@@ -550,11 +551,15 @@ export default function Practice() {
                     </div>
 
                     <div className="quiz-badge-wrap">
+                      <QuestionSourceBadge
+                        questionSource={currentExamQuestion.question_source}
+                        sessionSource={examPractice.question_source}
+                      />
                       {currentExamQuestion.source_type === 'PYQ' ? (
                         <span className="quiz-source-badge pyq">
                           ✓ KTU PYQ {currentExamQuestion.exam_year ? currentExamQuestion.exam_year : ''}
                         </span>
-                      ) : (
+                      ) : currentExamQuestion.question_source === 'bank' ? null : (
                         <span className="quiz-source-badge ai">
                           <Icon name="spark" size={12} /> AI Generated
                         </span>

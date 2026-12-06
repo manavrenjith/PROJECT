@@ -2058,6 +2058,12 @@ a {
   border: 1px solid rgba(43, 212, 119, 0.3);
 }
 
+.quiz-source-badge.reviewed-bank {
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--text-secondary, #cbd5e1);
+  border: 1px solid rgba(148, 163, 184, 0.32);
+}
+
 .quiz-meta {
   display: flex;
   align-items: center;

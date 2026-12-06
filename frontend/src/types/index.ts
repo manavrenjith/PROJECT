@@ -520,6 +520,7 @@ export type ExamPracticeQuestion = {
   topic?: string | null;
   source_type: 'PYQ' | 'AI_GENERATED' | string;
   exam_year?: number | null;
+  question_source?: 'bank' | 'generated' | null;
   estimated_minutes?: number | null;
   possible_points?: number;
 };
@@ -539,6 +540,7 @@ export type ExamPractice = {
   estimated_minutes: number;
   created_at: string;
   concept_targeting?: 'targeted' | 'fallback_module' | 'off';
+  question_source?: 'bank' | 'mixed' | 'generated' | null;
   questions: ExamPracticeQuestion[];
 };
 
