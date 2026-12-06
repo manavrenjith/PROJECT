@@ -56,6 +56,7 @@ _FORBIDDEN_DB_SUBSTRINGS = (
     "prod",
 )
 _ALLOWED_LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "postgres", "db"}
+DEMO_USER_PASSWORD = "DemoOnlyPass123!"  # Dev-only password for synthetic demo accounts
 
 DEFAULT_DEMO_CONCEPTS: Tuple[Tuple[str, str], ...] = (
     ("Module 1", "A Star Search"),
@@ -176,7 +177,7 @@ async def seed_demo_students(
             user = User(
                 username=username,
                 email=email,
-                password_hash=hash_password("DemoOnlyPass123!"),
+                password_hash=hash_password(DEMO_USER_PASSWORD),
                 role="student",
                 is_active=True,
                 is_verified=True,
@@ -279,6 +280,7 @@ async def seed_demo_students(
         "subject_code": subj.code,
         "subject_id": str(subj.id),
         "demo_users": created_emails,
+        "demo_password": DEMO_USER_PASSWORD,
         "events_inserted": events_inserted,
     }
 
@@ -320,9 +322,10 @@ def main() -> int:
     summary = asyncio.run(_async_main(args.count, args.subject_code, args.seed))
     print(
         "SYNTHETIC DEMO DATA SEEDED (NEVER REPORT AS REAL EVALUATION RESULTS):\n"
-        f"  Subject: {summary['subject_code']} ({summary['subject_id']})\n"
-        f"  Users:   {summary['demo_users']}\n"
-        f"  Events:  {summary['events_inserted']}"
+        f"  Subject:  {summary['subject_code']} ({summary['subject_id']})\n"
+        f"  Users:    {summary['demo_users']}\n"
+        f"  Password: {summary['demo_password']} (DEV-ONLY synthetic demo credential)\n"
+        f"  Events:   {summary['events_inserted']}"
     )
     return 0
 

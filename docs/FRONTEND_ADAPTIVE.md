@@ -121,3 +121,51 @@ Captured in synthetic mock mode (`VITE_MOCK_API=1`) across desktop (`1280x800`) 
 2. **Concept Targeting Fallback**: Only `POST /api/v1/exam-practice/generate` accepts optional `concept_id` (`KNOWLEDGE_CHECK` `/quizzes/generate` and `daily_task` verification remain unchanged). If concept-scoped retrieval finds insufficient syllabus notes, generation falls back to `MODULE_PRACTICE` (`concept_targeting = "fallback_module"`).
 3. **Evaluation Scope**: UI rendering and interactions were verified using Node SSR unit tests (`npm test`) and headless Chromium screenshots in `VITE_MOCK_API=1` synthetic mode rather than live LLM/user-study evaluation.
 4. **No Leaderboard**: By design, adaptive mastery metrics stay private to the individual student; existing XP leaderboard pages remain separate and unchanged.
+
+---
+
+## 7. How to Run the Full Smoke (`B3`)
+
+### 7.1 Local SQLite Smoke (No LLM Key Required)
+
+```powershell
+cd backend
+$env:APP_ENV = "development"
+$env:DATABASE_URL = "sqlite+aiosqlite:///./smoke_dev.db"
+$env:ENABLE_ADAPTIVE_PLAN = "true"
+$env:ENABLE_MASTERY_GAMIFICATION = "true"
+$env:ENABLE_HINT_TUTOR = "true"
+$env:ENABLE_CONCEPT_TARGETED_PRACTICE = "true"
+$env:ENABLE_ANSWER_EVENT_LOGGING = "true"
+
+.venv\Scripts\alembic.exe upgrade head
+.venv\Scripts\python.exe -m scripts.seed_demo_student --i-know-this-is-dev --count 1
+# Starts server (in a separate terminal or background):
+.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+# Run smoke (without --with-llm -> LLM steps print SKIPPED):
+.venv\Scripts\python.exe -m scripts.e2e_smoke --base-url http://127.0.0.1:8000
+```
+
+### 7.2 Full Smoke With LLM Generation + Submission Verification
+
+Set `GEMINI_API_KEY` (or `GROQ_API_KEY` according to `LLM_PROVIDER`) and ensure reviewed study notes exist for the subject, then run:
+
+```powershell
+cd backend
+.venv\Scripts\python.exe -m scripts.e2e_smoke --base-url http://127.0.0.1:8000 --with-llm
+```
+
+### 7.3 Postgres 16 Migration Verification
+
+Requires Docker / local Postgres:
+
+```powershell
+# PowerShell (Windows)
+powershell -ExecutionPolicy Bypass -File backend/scripts/verify_migrations_postgres.ps1
+```
+
+```bash
+# POSIX / Bash
+bash backend/scripts/verify_migrations_postgres.sh
+```
+

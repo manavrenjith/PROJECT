@@ -1,0 +1,431 @@
+"""End-to-end adaptive API smoke test against a running backend + DEV DB.
+
+Requires a DEV database already seeded with ``scripts.seed_demo_student``.
+All steps print ``PASS``, ``FAIL``, or ``SKIPPED`` with a clear reason.
+
+Usage:
+    cd backend
+    python -m scripts.e2e_smoke --base-url http://127.0.0.1:8000 [--with-llm]
+"""
+
+import argparse
+import asyncio
+from dataclasses import dataclass
+from pathlib import Path
+import sys
+from typing import Any, Dict, List, Optional
+import uuid
+
+import httpx
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
+
+_BACKEND_DIR = Path(__file__).resolve().parent.parent
+if str(_BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(_BACKEND_DIR))
+
+from app.core.config import Settings, get_settings  # noqa: E402
+from app.db.models.answer_event import AnswerEvent  # noqa: E402
+from app.db.models.point_transaction import PointTransaction  # noqa: E402
+from app.db.models.quiz import QuizQuestion  # noqa: E402
+from app.db.models.recommendation_log import RecommendationLog  # noqa: E402
+from app.db.models.user import User  # noqa: E402
+from app.services import mastery_gamification  # noqa: E402
+from scripts.seed_demo_student import DEMO_USER_PASSWORD, assert_dev_database  # noqa: E402
+
+
+@dataclass
+class StepOutcome:
+    name: str
+    status: str  # "PASS" | "FAIL" | "SKIPPED"
+    reason: str
+
+
+def _has_llm_credentials(settings: Settings) -> bool:
+    provider = (settings.LLM_PROVIDER or "").strip().lower()
+    if provider == "gemini":
+        return bool((settings.GEMINI_API_KEY or "").strip())
+    if provider == "groq":
+        return bool((settings.GROQ_API_KEY or "").strip())
+    return bool((settings.GEMINI_API_KEY or "").strip() or (settings.GROQ_API_KEY or "").strip())
+
+
+def _print_outcome(out: StepOutcome) -> None:
+    print(f"[{out.status}] {out.name}: {out.reason}")
+
+
+async def run_smoke(
+    *,
+    base_url: str,
+    email: str,
+    password: str,
+    subject_code: str,
+    with_llm: bool,
+    database_url: Optional[str] = None,
+) -> List[StepOutcome]:
+    settings = get_settings()
+    db_url = database_url or settings.DATABASE_URL
+    assert_dev_database(db_url, i_know_this_is_dev=True, app_env=settings.APP_ENV)
+
+    engine = create_async_engine(db_url, future=True)
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    outcomes: List[StepOutcome] = []
+
+    def record(name: str, status: str, reason: str) -> StepOutcome:
+        out = StepOutcome(name=name, status=status, reason=reason)
+        outcomes.append(out)
+        _print_outcome(out)
+        return out
+
+    base = base_url.rstrip("/")
+
+    async with httpx.AsyncClient(base_url=base, timeout=30.0) as client:
+        # 1. Login
+        token: Optional[str] = None
+        user_id: Optional[uuid.UUID] = None
+        try:
+            r = await client.post(
+                "/api/v1/auth/login",
+                json={"username_or_email": email, "password": password},
+            )
+            if r.status_code != 200:
+                record("login", "FAIL", f"HTTP {r.status_code}: {r.text}")
+                await engine.dispose()
+                return outcomes
+            body = r.json()
+            token = body.get("access_token")
+            user_id = uuid.UUID(str(body["user"]["id"]))
+            if not token:
+                record("login", "FAIL", "Missing access_token in response")
+                await engine.dispose()
+                return outcomes
+            record("login", "PASS", f"Authenticated as {email} (user_id={user_id})")
+        except Exception as exc:
+            record("login", "FAIL", f"Exception: {exc}")
+            await engine.dispose()
+            return outcomes
+
+        headers = {"Authorization": f"Bearer {token}"}
+
+        # 2. Features endpoint
+        features: Dict[str, Any] = {}
+        r_feat = await client.get("/api/v1/adaptive/features", headers=headers)
+        expected_keys = {
+            "adaptive_plan",
+            "mastery_gamification",
+            "hint_tutor",
+            "concept_targeted_practice",
+        }
+        if r_feat.status_code != 200 or not expected_keys.issubset(r_feat.json().keys()):
+            record("features", "FAIL", f"HTTP {r_feat.status_code}: {r_feat.text}")
+            await engine.dispose()
+            return outcomes
+        features = r_feat.json()
+        record("features", "PASS", f"Capabilities={features}")
+
+        # Resolve target subject
+        r_subj = await client.get("/api/v1/subjects", headers=headers)
+        if r_subj.status_code != 200:
+            record("subject_lookup", "FAIL", f"HTTP {r_subj.status_code}: {r_subj.text}")
+            await engine.dispose()
+            return outcomes
+        subj_items = r_subj.json().get("items", [])
+        target_subj = next(
+            (s for s in subj_items if str(s.get("code", "")).upper() == subject_code.upper()),
+            subj_items[0] if subj_items else None,
+        )
+        if not target_subj:
+            record("subject_lookup", "FAIL", f"Subject {subject_code} not found")
+            await engine.dispose()
+            return outcomes
+        subject_id = target_subj["id"]
+
+        async def _count_rec_logs() -> int:
+            async with session_factory() as s:
+                return int(
+                    (
+                        await s.execute(
+                            select(func.count(RecommendationLog.id)).where(
+                                RecommendationLog.user_id == user_id
+                            )
+                        )
+                    ).scalar_one()
+                )
+
+        rec_before = await _count_rec_logs()
+
+        # 3. Plan endpoint
+        r_plan = await client.get(
+            "/api/v1/adaptive/plan",
+            params={"subject_id": subject_id, "minutes": 45},
+            headers=headers,
+        )
+        if r_plan.status_code != 200:
+            record("plan", "FAIL", f"HTTP {r_plan.status_code}: {r_plan.text}")
+        else:
+            plan_data = r_plan.json()
+            valid_policy = plan_data.get("policy_name") in ("scheduler", "fallback")
+            valid_shape = (
+                valid_policy
+                and "items" in plan_data
+                and "reliability" in plan_data
+                and "fallback_used" in plan_data
+            )
+            rec_after = await _count_rec_logs()
+            if not valid_shape:
+                record("plan", "FAIL", f"Unexpected plan payload shape: {plan_data}")
+            elif rec_after < rec_before + 1:
+                record("plan", "FAIL", "Expected recommendation_log row for /plan call")
+            else:
+                record(
+                    "plan",
+                    "PASS",
+                    f"policy={plan_data['policy_name']} reliability={plan_data['reliability']} items={len(plan_data['items'])} rec_log_delta={rec_after - rec_before}",
+                )
+
+        # 4. Mastery endpoint
+        mastery_before: Optional[Dict[str, Any]] = None
+        r_mast = await client.get(
+            "/api/v1/adaptive/mastery",
+            params={"subject_id": subject_id},
+            headers=headers,
+        )
+        if r_mast.status_code != 200:
+            record("mastery", "FAIL", f"HTTP {r_mast.status_code}: {r_mast.text}")
+        else:
+            mastery_before = r_mast.json()
+            if "reliability" not in mastery_before or "streak" not in mastery_before:
+                record("mastery", "FAIL", f"Missing required mastery keys: {mastery_before}")
+            else:
+                record(
+                    "mastery",
+                    "PASS",
+                    f"reliability={mastery_before['reliability']} projected={mastery_before.get('projected_score')} xp_today={mastery_before.get('mastery_xp_today')}",
+                )
+
+        # 5. Concepts endpoint
+        weakest_concept: Optional[Dict[str, Any]] = None
+        r_conc = await client.get(
+            "/api/v1/adaptive/concepts",
+            params={"subject_id": subject_id},
+            headers=headers,
+        )
+        if r_conc.status_code != 200:
+            record("concepts", "FAIL", f"HTTP {r_conc.status_code}: {r_conc.text}")
+        else:
+            conc_data = r_conc.json()
+            conc_list = conc_data.get("concepts", [])
+            with_ids = [c for c in conc_list if c.get("concept_id")]
+            if not conc_list:
+                record("concepts", "FAIL", "Concepts list is empty")
+            else:
+                weakest_concept = min(
+                    with_ids or conc_list, key=lambda c: float(c.get("predicted_recall_now", 1.0))
+                )
+                record(
+                    "concepts",
+                    "PASS",
+                    f"count={len(conc_list)} weakest='{weakest_concept.get('display_name')}' recall={weakest_concept.get('predicted_recall_now'):.3f}",
+                )
+
+        # 6. LLM-dependent steps (only executed when --with-llm AND keys configured)
+        if not with_llm:
+            record("llm_targeted_practice_generate", "SKIPPED", "--with-llm flag not passed")
+            record("llm_submit_and_mastery_verify", "SKIPPED", "--with-llm flag not passed")
+        elif not _has_llm_credentials(settings):
+            record("llm_targeted_practice_generate", "SKIPPED", "LLM provider API key not configured")
+            record("llm_submit_and_mastery_verify", "SKIPPED", "LLM provider API key not configured")
+        elif not weakest_concept or not weakest_concept.get("concept_id"):
+            record("llm_targeted_practice_generate", "FAIL", "No weakest concept with concept_id found")
+            record("llm_submit_and_mastery_verify", "SKIPPED", "Skipped due to prior failure")
+        else:
+            target_cid = uuid.UUID(str(weakest_concept["concept_id"]))
+            r_gen = await client.post(
+                "/api/v1/exam-practice/generate",
+                json={
+                    "subject_id": subject_id,
+                    "mode": "MODULE_PRACTICE",
+                    "module": weakest_concept.get("module"),
+                    "concept_id": str(target_cid),
+                    "question_count": 5,
+                },
+                headers=headers,
+            )
+            if r_gen.status_code != 200:
+                record("llm_targeted_practice_generate", "FAIL", f"HTTP {r_gen.status_code}: {r_gen.text}")
+                record("llm_submit_and_mastery_verify", "SKIPPED", "Generation failed")
+            else:
+                practice = r_gen.json()
+                ct_mode = practice.get("concept_targeting")
+                questions = practice.get("questions", [])
+                if not questions or ct_mode not in ("targeted", "fallback_module"):
+                    record("llm_targeted_practice_generate", "FAIL", f"Invalid targeting/questions: {practice}")
+                else:
+                    record(
+                        "llm_targeted_practice_generate",
+                        "PASS",
+                        f"practice_id={practice['id']} targeting={ct_mode} questions={len(questions)}",
+                    )
+
+                    async with session_factory() as s:
+                        events_before = int(
+                            (
+                                await s.execute(
+                                    select(func.count(AnswerEvent.id)).where(
+                                        AnswerEvent.user_id == user_id,
+                                        AnswerEvent.concept_id == target_cid,
+                                    )
+                                )
+                            ).scalar_one()
+                        )
+                        rec_before_llm = await _count_rec_logs()
+                        q_ids = [uuid.UUID(str(q["id"])) for q in questions]
+                        q_rows = list(
+                            (await s.execute(select(QuizQuestion).where(QuizQuestion.id.in_(q_ids))))
+                            .scalars()
+                            .all()
+                        )
+                        ans_map = {q.id: q.correct_answer for q in q_rows}
+
+                    answers_payload = [
+                        {
+                            "question_id": str(q["id"]),
+                            "answer": ans_map.get(uuid.UUID(str(q["id"])), "True"),
+                            "confidence": 4,
+                            "hints_used": 1,
+                            "response_ms": 4200,
+                        }
+                        for q in questions
+                    ]
+                    r_sub = await client.post(
+                        f"/api/v1/exam-practice/{practice['id']}/submit",
+                        json={"answers": answers_payload},
+                        headers=headers,
+                    )
+                    if r_sub.status_code != 200:
+                        record("llm_submit_and_mastery_verify", "FAIL", f"Submit HTTP {r_sub.status_code}: {r_sub.text}")
+                    else:
+                        # Retry submit-side mastery hook on newly logged event to verify idempotency
+                        async with session_factory() as s:
+                            new_evts = list(
+                                (
+                                    await s.execute(
+                                        select(AnswerEvent)
+                                        .where(
+                                            AnswerEvent.user_id == user_id,
+                                            AnswerEvent.question_id.in_(q_ids),
+                                        )
+                                        .order_by(AnswerEvent.created_at.desc())
+                                    )
+                                )
+                                .scalars()
+                                .all()
+                            )
+                            concept_evts_after = int(
+                                (
+                                    await s.execute(
+                                        select(func.count(AnswerEvent.id)).where(
+                                            AnswerEvent.user_id == user_id,
+                                            AnswerEvent.concept_id == target_cid,
+                                        )
+                                    )
+                                ).scalar_one()
+                            )
+                            xp_awarded_first = 0
+                            xp_awarded_retry = 0
+                            if new_evts:
+                                for ev in new_evts:
+                                    tx_cnt = int(
+                                        (
+                                            await s.execute(
+                                                select(func.count(PointTransaction.id)).where(
+                                                    PointTransaction.user_id == user_id,
+                                                    PointTransaction.category == "MASTERY",
+                                                    PointTransaction.reference_id == ev.id,
+                                                )
+                                            )
+                                        ).scalar_one()
+                                    )
+                                    assert tx_cnt <= 1, f"Duplicate MASTERY TX for event {ev.id}"
+                                    xp_awarded_first += tx_cnt
+                                # Retry hook to confirm idempotency
+                                await mastery_gamification.on_answer_logged(
+                                    s, user_id, new_evts[0], settings=settings
+                                )
+                                await s.commit()
+                                tx_retry = int(
+                                    (
+                                        await s.execute(
+                                            select(func.count(PointTransaction.id)).where(
+                                                PointTransaction.user_id == user_id,
+                                                PointTransaction.category == "MASTERY",
+                                                PointTransaction.reference_id == new_evts[0].id,
+                                            )
+                                        )
+                                    ).scalar_one()
+                                )
+                                xp_awarded_retry = tx_retry
+
+                        r_mast2 = await client.get(
+                            "/api/v1/adaptive/mastery",
+                            params={"subject_id": subject_id},
+                            headers=headers,
+                        )
+                        r_plan2 = await client.get(
+                            "/api/v1/adaptive/plan",
+                            params={"subject_id": subject_id, "minutes": 45},
+                            headers=headers,
+                        )
+                        rec_after_llm = await _count_rec_logs()
+                        proj_before = mastery_before.get("projected_score") if mastery_before else None
+                        proj_after = r_mast2.json().get("projected_score") if r_mast2.status_code == 200 else None
+
+                        checks_ok = (
+                            r_mast2.status_code == 200
+                            and r_plan2.status_code == 200
+                            and concept_evts_after > events_before
+                            and rec_after_llm >= rec_before_llm + 1
+                            and xp_awarded_retry <= 1
+                        )
+                        status_str = "PASS" if checks_ok else "FAIL"
+                        record(
+                            "llm_submit_and_mastery_verify",
+                            status_str,
+                            f"concept_events {events_before}->{concept_evts_after}, mastery_tx_rows={xp_awarded_first} (retry={xp_awarded_retry}), rec_log {rec_before_llm}->{rec_after_llm}, projected {proj_before}->{proj_after}",
+                        )
+
+    await engine.dispose()
+    return outcomes
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="E2E smoke check against running PADAM backend + DEV DB.")
+    parser.add_argument("--base-url", default="http://127.0.0.1:8000", help="Running backend base URL.")
+    parser.add_argument("--email", default="demo_student_1@demo.padam.invalid", help="Demo account email.")
+    parser.add_argument("--password", default=DEMO_USER_PASSWORD, help="Demo account password.")
+    parser.add_argument("--subject-code", default="CST401", help="Target subject code.")
+    parser.add_argument("--with-llm", action="store_true", help="Run LLM generation + submit checks (when keys set).")
+    parser.add_argument("--database-url", default=None, help="Optional override DB URL for assertions.")
+    args = parser.parse_args()
+
+    try:
+        outcomes = asyncio.run(
+            run_smoke(
+                base_url=args.base_url,
+                email=args.email,
+                password=args.password,
+                subject_code=args.subject_code,
+                with_llm=args.with_llm,
+                database_url=args.database_url,
+            )
+        )
+    except RuntimeError as exc:
+        print(f"SAFETY REFUSAL: {exc}", file=sys.stderr)
+        return 1
+
+    failures = [o for o in outcomes if o.status == "FAIL"]
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
