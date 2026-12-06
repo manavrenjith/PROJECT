@@ -4,6 +4,8 @@ import { Icon } from '../components/Icons';
 import AuthModal from '../components/AuthModal';
 import PointHistoryModal from '../components/PointHistoryModal';
 import NotificationPopover from '../components/NotificationPopover';
+import { useAdaptiveFeatures } from '../hooks/useAdaptiveFeatures';
+import { IS_MOCK_API } from '../services/api';
 import type { ReactNode } from 'react';
 
 const nav = [
@@ -30,6 +32,8 @@ function preloadRoute(to: string) {
 
 export default function AppShell({ children }: { children: ReactNode }) {
   const { theme, toggleTheme, sidebarOpen, setSidebarOpen, semester, user, isAuthenticated, authLoading, setAuthModalOpen, points, setPointHistoryOpen } = useApp();
+  const adaptiveFlags = useAdaptiveFeatures({ probeRead: true });
+  const showAdaptiveNav = adaptiveFlags.mastery || adaptiveFlags.plan || adaptiveFlags.concepts;
   const navigate = useNavigate();
   const location = useLocation();
   const isAssistant = location.pathname === '/assistant';
@@ -52,6 +56,15 @@ export default function AppShell({ children }: { children: ReactNode }) {
             <span>{label}</span>
           </NavLink>
         ))}
+        {showAdaptiveNav && (
+          <NavLink
+            to="/adaptive"
+            className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+          >
+            <Icon name="brain" />
+            <span>Adaptive Mastery</span>
+          </NavLink>
+        )}
       </nav>
       {sidebarOpen && <div className="sidebar-card"><strong>Your AI study<br/>companion for KTU</strong><p>Get syllabus-based answers, practice questions, PYQs and personalized study plans.</p><div className="wave"/></div>}
       <div className="sidebar-bottom">
@@ -92,6 +105,11 @@ export default function AppShell({ children }: { children: ReactNode }) {
       <header className="topbar">
         <button className="mobile-menu" onClick={() => setSidebarOpen(!sidebarOpen)}><Icon name="menu"/></button>
         <div className="top-actions">
+          {IS_MOCK_API && (
+            <span className="adaptive-pill warning" title="Running with synthetic offline fixtures">
+              MOCK MODE
+            </span>
+          )}
           {user?.role === 'admin' && (
             <button
               className="outline-btn"

@@ -20,6 +20,7 @@ const PYQs = lazy(() => import('./pages/PYQs'));
 const SubjectPYQs = lazy(() => import('./pages/SubjectPYQs'));
 const Settings = lazy(() => import('./pages/Settings'));
 const Unit = lazy(() => import('./pages/Unit'));
+const AdaptiveStudy = lazy(() => import('./pages/AdaptiveStudy'));
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
 const AdminSubjects = lazy(() => import('./pages/admin/AdminSubjects'));
 const AdminDocuments = lazy(() => import('./pages/admin/AdminDocuments'));
@@ -50,6 +51,7 @@ function App() {
               <Route path="/pyqs/:subjectId" element={<SubjectPYQs />} />
               <Route path="/practice" element={<Practice />} />
               <Route path="/progress" element={<Progress />} />
+              <Route path="/adaptive" element={<AdaptiveStudy />} />
               <Route path="/achievements" element={<Achievements />} />
               <Route path="/leaderboard" element={<Leaderboard />} />
               <Route path="/settings" element={<Settings />} />
