@@ -299,6 +299,24 @@ class Settings(BaseSettings):
         default=300,
         description="Sliding rate-limit window in seconds per (user, question) for hint tutor",
     )
+    HINT_TUTOR_MAX_LEVEL_QUIZ: int = Field(
+        default=4,
+        ge=1,
+        le=4,
+        description="Maximum hint level allowed for quiz questions",
+    )
+    HINT_TUTOR_MAX_LEVEL_EXAM_PRACTICE: int = Field(
+        default=4,
+        ge=1,
+        le=4,
+        description="Maximum hint level allowed for exam_practice questions",
+    )
+    HINT_TUTOR_MAX_LEVEL_DAILY_TASK: int = Field(
+        default=3,
+        ge=1,
+        le=4,
+        description="Maximum hint level allowed for daily_task verification questions",
+    )
     ADAPTIVE_PLAN_MIN_EVENTS: int = Field(
         default=20,
         description="Minimum answer events in the subject before the scheduler plan is considered reliable",

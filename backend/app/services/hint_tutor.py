@@ -17,6 +17,7 @@ from sqlalchemy.orm import joinedload
 
 from app.core.config import Settings, get_settings
 from app.core.rate_limit import InMemoryRateLimiter
+from app.db.models.quiz import Quiz, QuizAnswer, QuizAttempt, QuizQuestion
 from app.db.models.subject import Subject
 from app.db.models.user import User
 from app.schemas.tutor import HintCitation, HintRequest, HintResponse
@@ -289,12 +290,100 @@ class HintTutorService:
 
     @staticmethod
     def _question_key(user_id: uuid.UUID, req: HintRequest) -> Tuple[str, str]:
-        if req.question_id is not None:
+        if req.question_ref is not None:
+            q_part = f"{req.question_ref.source}:{req.question_ref.id}"
+        elif req.question_id is not None:
             q_part = str(req.question_id)
         else:
-            raw = f"{req.subject_id}:{_normalize_text(req.question_stem)}"
+            raw = f"{req.subject_id}:{_normalize_text(req.question_stem or '')}"
             q_part = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
         return (str(user_id), q_part)
+
+    @staticmethod
+    def _source_max_level(source: str, cfg: Settings) -> int:
+        if source == "quiz":
+            return max(1, min(4, int(cfg.HINT_TUTOR_MAX_LEVEL_QUIZ)))
+        if source == "exam_practice":
+            return max(1, min(4, int(cfg.HINT_TUTOR_MAX_LEVEL_EXAM_PRACTICE)))
+        if source == "daily_task":
+            return max(1, min(4, int(cfg.HINT_TUTOR_MAX_LEVEL_DAILY_TASK)))
+        return 4
+
+    @staticmethod
+    def _source_matches_quiz_type(source: str, quiz_type: Optional[str]) -> bool:
+        qt = (quiz_type or "").strip().upper()
+        if source == "quiz":
+            return qt in ("KNOWLEDGE_CHECK", "QUIZ")
+        if source == "exam_practice":
+            return qt in ("EXAM_PRACTICE", "PYQ_PRACTICE")
+        if source == "daily_task":
+            return qt in ("DAILY_TASK_VERIFICATION", "DAILY_TASK")
+        return False
+
+    async def _resolve_question_ref(
+        self,
+        *,
+        req: HintRequest,
+        user: User,
+        db: AsyncSession,
+        cfg: Settings,
+    ) -> Tuple[Optional[uuid.UUID], str, Optional[List[str]], Optional[str], Optional[str], int]:
+        """Resolve stored question server-side, verify ownership/status, and enforce source cap."""
+        ref = req.question_ref
+        assert ref is not None
+
+        stmt = (
+            select(QuizQuestion, Quiz)
+            .join(Quiz, QuizQuestion.quiz_id == Quiz.id)
+            .where(QuizQuestion.id == ref.id)
+        )
+        row = (await db.execute(stmt)).one_or_none()
+        if row is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Question not found.",
+            )
+
+        question, quiz = row
+        if quiz.user_id != user.id or not self._source_matches_quiz_type(ref.source, quiz.quiz_type):
+            # Do not reveal whether a question belongs to another user or flow
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Question not found.",
+            )
+
+        max_allowed = self._source_max_level(ref.source, cfg)
+        if req.level > max_allowed:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Requested hint level {req.level} exceeds maximum allowed level {max_allowed} for {ref.source}.",
+            )
+
+        # Refuse hints if already answered & graded in the same attempt/quiz
+        graded_ans = (
+            await db.execute(
+                select(QuizAnswer.id)
+                .join(QuizAttempt, QuizAnswer.attempt_id == QuizAttempt.id)
+                .where(
+                    QuizAttempt.quiz_id == quiz.id,
+                    QuizAttempt.user_id == user.id,
+                    QuizAnswer.question_id == question.id,
+                )
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if quiz.status == "COMPLETED" or graded_ans is not None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Hints are unavailable because this question has already been answered and graded.",
+            )
+
+        eff_subject_id = quiz.subject_id or req.subject_id
+        eff_stem = question.question_text
+        eff_options = list(question.options_json) if question.options_json else None
+        eff_concept = question.topic or quiz.topic
+        eff_correct_answer = question.correct_answer
+        return eff_subject_id, eff_stem, eff_options, eff_concept, eff_correct_answer, max_allowed
 
     async def get_hint(
         self,
@@ -307,15 +396,34 @@ class HintTutorService:
         """Retrieve supporting notes, validate grounding, and generate a leak-checked hint."""
         cfg = settings or self.settings
 
-        # 1. Verify subject exists
-        subj = (
-            await db.execute(select(Subject).where(Subject.id == req.subject_id))
-        ).scalar_one_or_none()
-        if subj is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Subject {req.subject_id} not found.",
-            )
+        # 1. Resolve question context (server-side when question_ref is set; else free-text)
+        if req.question_ref is not None:
+            (
+                eff_subject_id,
+                eff_stem,
+                eff_options,
+                eff_concept,
+                eff_correct_answer,
+                max_level_allowed,
+            ) = await self._resolve_question_ref(req=req, user=user, db=db, cfg=cfg)
+        else:
+            eff_subject_id = req.subject_id
+            eff_stem = (req.question_stem or "").strip()
+            eff_options = req.options
+            eff_concept = req.concept
+            eff_correct_answer = req.correct_answer
+            max_level_allowed = 4
+
+        subj: Optional[Subject] = None
+        if eff_subject_id is not None:
+            subj = (
+                await db.execute(select(Subject).where(Subject.id == eff_subject_id))
+            ).scalar_one_or_none()
+            if subj is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Subject {eff_subject_id} not found.",
+                )
 
         # 2. Enforce per-(user, question) rate limit
         qkey = self._question_key(user.id, req)
@@ -335,9 +443,9 @@ class HintTutorService:
         prev_max_level = self._max_level_by_user_question.get(qkey, 0)
 
         # 3. Retrieve & validate supporting chunks via existing services (never modified)
-        search_query = req.question_stem.strip()
-        if req.concept and req.concept.strip():
-            search_query = f"{req.concept.strip()} {search_query}"
+        search_query = eff_stem.strip()
+        if eff_concept and eff_concept.strip():
+            search_query = f"{eff_concept.strip()} {search_query}"
 
         user_profile = getattr(user, "profile", None)
         branch = getattr(user_profile, "branch", None) if user_profile else None
@@ -347,8 +455,8 @@ class HintTutorService:
             query=search_query,
             semester=semester,
             branch=branch,
-            subject_code=subj.code,
-            subject=subj.name,
+            subject_code=subj.code if subj else None,
+            subject=subj.name if subj else None,
             db_session=db,
         )
         val_res = self.validator.validate(
@@ -356,6 +464,10 @@ class HintTutorService:
             query=search_query,
             student_branch=branch,
             student_semester=semester,
+        )
+
+        will_check_leakage = bool(
+            req.level in (1, 2, 3) and eff_correct_answer and eff_correct_answer.strip()
         )
 
         if not val_res.is_valid or not val_res.accepted_chunks:
@@ -366,6 +478,8 @@ class HintTutorService:
                 grounded=False,
                 reason=val_res.rejection_reason or "no_supporting_chunks",
                 max_level_reached=prev_max_level,
+                max_level_allowed=max_level_allowed,
+                leakage_checked=False,
                 fallback_used=False,
             )
 
@@ -373,18 +487,19 @@ class HintTutorService:
         citations = _extract_citations(accepted)
         context_block = format_retrieved_context(accepted)
 
-        # 4. Build chunk-only prompt (NEVER pass req.correct_answer to the LLM)
+        # 4. Build chunk-only prompt (NEVER pass eff_correct_answer to the LLM)
         options_block = ""
-        if req.options:
-            formatted_opts = "\n".join(f"- {opt}" for opt in req.options)
+        if eff_options:
+            formatted_opts = "\n".join(f"- {opt}" for opt in eff_options)
             options_block = f"\nOptions:\n{formatted_opts}"
-        concept_line = f"\nConcept: {req.concept.strip()}" if req.concept and req.concept.strip() else ""
+        concept_line = f"\nConcept: {eff_concept.strip()}" if eff_concept and eff_concept.strip() else ""
+        subj_label = f"{subj.code} {subj.name}" if subj else "General KTU Subject"
 
         user_prompt = (
             f"{context_block}\n\n"
-            f"Subject: {subj.code} {subj.name}"
+            f"Subject: {subj_label}"
             f"{concept_line}\n"
-            f"Question: {req.question_stem.strip()}"
+            f"Question: {eff_stem.strip()}"
             f"{options_block}\n\n"
             f"Instruction: {LEVEL_DIRECTIVES[req.level]}"
         )
@@ -398,55 +513,64 @@ class HintTutorService:
         hint_text = clean_academic_response(raw_hint)
 
         fallback_used = False
+        leakage_checked = False
         if req.level in (1, 2, 3):
-            leaked, leak_reason = check_hint_leakage(
-                hint_text, req.correct_answer, req.options
-            )
-            if leaked:
-                logger.info(
-                    "Hint level %s failed leakage check (%s); regenerating once.",
-                    req.level,
-                    leak_reason,
+            if will_check_leakage:
+                leakage_checked = True
+                leaked, leak_reason = check_hint_leakage(
+                    hint_text, eff_correct_answer, eff_options
                 )
-                stricter_prompt = (
-                    f"{user_prompt}\n\n"
-                    "CRITICAL CONSTRAINT: Your previous draft revealed the answer or correct choice. "
-                    "Rewrite strictly obeying the hint level WITHOUT stating, quoting, or hinting "
-                    "the answer value, correct option text, or option letter."
-                )
-                retry_raw, _ = await self.llm.generate(
-                    messages=[{"role": "user", "content": stricter_prompt}],
-                    system_prompt=HINT_TUTOR_SYSTEM_PROMPT,
-                    temperature=0.1,
-                    max_tokens=400,
-                )
-                hint_text = clean_academic_response(retry_raw)
-                leaked_again, _ = check_hint_leakage(
-                    hint_text, req.correct_answer, req.options
-                )
-                if leaked_again or not hint_text:
-                    hint_text = _build_templated_fallback_hint(
-                        level=req.level,
-                        chunks=accepted,
-                        citations=citations,
-                        concept=req.concept,
-                        correct_answer=req.correct_answer,
-                        options=req.options,
+                if leaked:
+                    logger.info(
+                        "Hint level %s failed leakage check (%s); regenerating once.",
+                        req.level,
+                        leak_reason,
                     )
-                    fallback_used = True
+                    stricter_prompt = (
+                        f"{user_prompt}\n\n"
+                        "CRITICAL CONSTRAINT: Your previous draft revealed the answer or correct choice. "
+                        "Rewrite strictly obeying the hint level WITHOUT stating, quoting, or hinting "
+                        "the answer value, correct option text, or option letter."
+                    )
+                    retry_raw, _ = await self.llm.generate(
+                        messages=[{"role": "user", "content": stricter_prompt}],
+                        system_prompt=HINT_TUTOR_SYSTEM_PROMPT,
+                        temperature=0.1,
+                        max_tokens=400,
+                    )
+                    hint_text = clean_academic_response(retry_raw)
+                    leaked_again, _ = check_hint_leakage(
+                        hint_text, eff_correct_answer, eff_options
+                    )
+                    if leaked_again or not hint_text:
+                        hint_text = _build_templated_fallback_hint(
+                            level=req.level,
+                            chunks=accepted,
+                            citations=citations,
+                            concept=eff_concept,
+                            correct_answer=eff_correct_answer,
+                            options=eff_options,
+                        )
+                        fallback_used = True
         else:
-            # Level 4: clearly mark as full solution; answer allowed
+            # Level 4: clearly mark as full solution; include stored answer without ever sending it to LLM
             if not re.match(r"^(?:\[?\s*full\s+solution\s*\]?)", hint_text, flags=re.IGNORECASE):
                 hint_text = f"Full Solution: {hint_text}".strip()
+            if (
+                req.question_ref is not None
+                and eff_correct_answer
+                and eff_correct_answer.strip().lower() not in hint_text.lower()
+            ):
+                hint_text = f"{hint_text}\n\nAnswer: {eff_correct_answer.strip()}"
 
         if not hint_text:
             hint_text = _build_templated_fallback_hint(
                 level=req.level,
                 chunks=accepted,
                 citations=citations,
-                concept=req.concept,
-                correct_answer=req.correct_answer,
-                options=req.options,
+                concept=eff_concept,
+                correct_answer=eff_correct_answer,
+                options=eff_options,
             )
             fallback_used = True
 
@@ -460,6 +584,8 @@ class HintTutorService:
             grounded=True,
             reason=None,
             max_level_reached=new_max_level,
+            max_level_allowed=max_level_allowed,
+            leakage_checked=leakage_checked,
             fallback_used=fallback_used,
         )
 

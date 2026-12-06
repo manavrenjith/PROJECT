@@ -18,7 +18,22 @@ Endpoint: `POST /api/v1/tutor/hint` (returns `404 Not Found` when `ENABLE_HINT_T
 
 ---
 
-## 2. Grounding & Abstention Rules
+## 2. Server-Side Question Resolution & Per-Source Caps
+
+`POST /api/v1/tutor/hint` supports two modes:
+
+1. **Server-side reference mode (recommended for quiz, exam practice, and daily tasks)**:
+   Pass `question_ref: {"source": "quiz" | "exam_practice" | "daily_task", "id": "<question_uuid>"}`.
+   - The backend looks up the stored `QuizQuestion` and verifies ownership against the calling user's `Quiz` (returning `404` for missing or unauthorized questions without revealing existence).
+   - Client-supplied `question_stem`, `options`, and `correct_answer` are **ignored**; the stored ground truth is used for levels `1–3` leakage checking (`leakage_checked: true`) and level `4` answer display, and is **never** sent to `LLMService`.
+   - Refuses hints (`400`) if the quiz/question has already been answered and graded (`Quiz.status == "COMPLETED"` or an existing `QuizAnswer` on the user's attempt).
+   - Enforces configurable per-source maximum levels (`HINT_TUTOR_MAX_LEVEL_QUIZ=4`, `HINT_TUTOR_MAX_LEVEL_EXAM_PRACTICE=4`, `HINT_TUTOR_MAX_LEVEL_DAILY_TASK=3`). Requests above the cap fail with `400` stating the cap.
+2. **Free-text mode (legacy / ad-hoc)**:
+   Pass `subject_id`, `question_stem`, and optional `options` without `question_ref`. When no `correct_answer` is supplied, the leakage check is skipped and the response returns `leakage_checked: false`.
+
+---
+
+## 3. Grounding & Abstention Rules
 
 1. Queries `HybridRetrievalService.search(...)` scoped to the subject code/name (and student branch/semester if available).
 2. Validates candidate chunks with `RetrievalValidationService.validate(...)`.
@@ -41,7 +56,7 @@ For Levels `1–3`, `check_hint_leakage(hint_text, correct_answer, options)` per
 
 ### Known Limits
 - **Paraphrased or semantic leaks**: The deterministic matcher cannot detect paraphrased leaks (e.g., if the correct answer is `"4"` and the hint says `"two squared"`, or if the hint eliminates every distractor by description without naming the correct option text).
-- **Caller-supplied `correct_answer`**: When `correct_answer` is omitted (e.g., open-ended ad-hoc questions), the leakage check cannot run and relies solely on the LLM prompt directive.
+- **Free-text mode without `question_ref` or `correct_answer`**: When `question_ref` and `correct_answer` are omitted, leakage checking is skipped (`leakage_checked: false`) and hints rely on the LLM prompt directive.
 
 ---
 
@@ -95,6 +110,8 @@ For Levels `1–3`, `check_hint_leakage(hint_text, correct_answer, options)` per
   "grounded": true,
   "reason": null,
   "max_level_reached": 2,
+  "max_level_allowed": 4,
+  "leakage_checked": true,
   "fallback_used": false
 }
 ```

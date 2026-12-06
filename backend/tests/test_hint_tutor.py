@@ -8,6 +8,7 @@ import pytest
 
 from app.core.config import Settings, get_settings
 from app.core.security import create_access_token, hash_password
+from app.db.models.quiz import Quiz, QuizAnswer, QuizAttempt, QuizQuestion
 from app.db.models.student_profile import StudentProfile
 from app.db.models.subject import Subject
 from app.db.models.user import User
@@ -508,4 +509,263 @@ async def test_hint_tutor_rate_limit_per_user_and_question(
         app.dependency_overrides.clear()
         monkeypatch.delenv("ENABLE_HINT_TUTOR", raising=False)
         monkeypatch.delenv("HINT_TUTOR_MAX_REQUESTS_PER_QUESTION", raising=False)
+        get_settings.cache_clear()
+
+
+@pytest.mark.asyncio
+async def test_hint_tutor_free_text_mode_without_answer_sets_leakage_checked_false(
+    async_client: AsyncClient, monkeypatch
+):
+    _, token, subj = await _create_student_and_subject("ht_ft", "ht_ft@example.com")
+    fake_llm = FakeLLMService(["Focus on how A* combines path cost and heuristic estimates."])
+    cfg = Settings(ENABLE_HINT_TUTOR=True)
+    tutor = HintTutorService(
+        retrieval_service=FakeRetrievalService(_sample_chunks()),
+        validator_service=RetrievalValidationService(settings=cfg),
+        llm_service=fake_llm,
+        settings=cfg,
+    )
+    monkeypatch.setenv("ENABLE_HINT_TUTOR", "true")
+    get_settings.cache_clear()
+    app.dependency_overrides[get_hint_tutor_service] = lambda: tutor
+    try:
+        resp = await async_client.post(
+            "/api/v1/tutor/hint",
+            headers={"Authorization": f"Bearer {token}"},
+            json={
+                "subject_id": str(subj.id),
+                "question_stem": "Which evaluation function does A* search minimize?",
+                "options": ["A) g(n) only", "B) f(n) = g(n) + h(n)"],
+                "level": 2,
+            },
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["grounded"] is True
+        assert data["leakage_checked"] is False
+        assert data["max_level_allowed"] == 4
+    finally:
+        app.dependency_overrides.clear()
+        monkeypatch.delenv("ENABLE_HINT_TUTOR", raising=False)
+        get_settings.cache_clear()
+
+
+@pytest.mark.asyncio
+async def test_hint_tutor_question_ref_resolution_ownership_caps_and_graded_refusal(
+    async_client: AsyncClient, monkeypatch
+):
+    user1, token1, subj = await _create_student_and_subject("ht_ref1", "ht_ref1@example.com")
+    async with async_session_factory() as session:
+        user2 = User(
+            username="ht_ref2",
+            email="ht_ref2@example.com",
+            password_hash=hash_password("SecurePassword123!"),
+            role="student",
+            is_active=True,
+            is_verified=True,
+        )
+        session.add(user2)
+        await session.flush()
+        session.add(StudentProfile(user_id=user2.id, branch="CSE", active_semester="S7"))
+
+        # 1. Active quiz question belonging to user1
+        quiz = Quiz(
+            title="AI Quiz",
+            description="A* quiz",
+            subject_id=subj.id,
+            module="Module 1",
+            topic="A Star Search",
+            quiz_type="KNOWLEDGE_CHECK",
+            user_id=user1.id,
+            status="IN_PROGRESS",
+            question_count=1,
+            estimated_minutes=5,
+        )
+        q_quiz = QuizQuestion(
+            question_order=1,
+            question_type="MCQ",
+            question_text="Which evaluation function does A* search minimize?",
+            options_json=["A) g(n) only", "B) f(n) = g(n) + h(n)", "C) h(n) only"],
+            correct_answer="B) f(n) = g(n) + h(n)",
+            explanation="A* sums g(n) and h(n).",
+            module="Module 1",
+            topic="A Star Search",
+        )
+        quiz.questions.append(q_quiz)
+
+        # 2. Active daily task verification question belonging to user1
+        dt_quiz = Quiz(
+            title="Daily Task Verification",
+            description="Verify A*",
+            subject_id=subj.id,
+            module="Module 1",
+            topic="A Star Search",
+            quiz_type="DAILY_TASK_VERIFICATION",
+            user_id=user1.id,
+            status="PENDING",
+            question_count=1,
+            estimated_minutes=10,
+        )
+        q_dt = QuizQuestion(
+            question_order=1,
+            question_type="MCQ",
+            question_text="When is A* search optimal?",
+            options_json=["A) Always", "B) When the heuristic is admissible"],
+            correct_answer="B) When the heuristic is admissible",
+            module="Module 1",
+            topic="A Star Search",
+        )
+        dt_quiz.questions.append(q_dt)
+
+        # 3. Graded / answered quiz question belonging to user1
+        graded_quiz = Quiz(
+            title="Completed Exam Practice",
+            description="Exam practice",
+            subject_id=subj.id,
+            module="Module 1",
+            topic="A Star Search",
+            quiz_type="EXAM_PRACTICE",
+            user_id=user1.id,
+            status="IN_PROGRESS",
+            question_count=1,
+            estimated_minutes=5,
+        )
+        q_graded = QuizQuestion(
+            question_order=1,
+            question_type="MCQ",
+            question_text="What does h(n) estimate in A* search?",
+            options_json=["A) Past cost", "B) Remaining cost to goal"],
+            correct_answer="B) Remaining cost to goal",
+            module="Module 1",
+            topic="A Star Search",
+        )
+        graded_quiz.questions.append(q_graded)
+        session.add_all([quiz, dt_quiz, graded_quiz])
+        await session.flush()
+
+        att = QuizAttempt(
+            quiz_id=graded_quiz.id,
+            user_id=user1.id,
+            score=1.0,
+            total_questions=1,
+            correct_answers=1,
+            percentage=100.0,
+        )
+        session.add(att)
+        await session.flush()
+        session.add(
+            QuizAnswer(
+                attempt_id=att.id,
+                question_id=q_graded.id,
+                answer_text="B) Remaining cost to goal",
+                is_correct=True,
+                score=1.0,
+            )
+        )
+        await session.commit()
+        token2 = create_access_token(
+            {"sub": str(user2.id), "username": user2.username, "role": user2.role}
+        )
+        q_quiz_id, q_dt_id, q_graded_id = q_quiz.id, q_dt.id, q_graded.id
+
+    fake_llm = FakeLLMService(
+        [
+            # First call leaks stored correct_answer despite client passing bogus correct_answer; retry is clean
+            "The answer is (b) f(n) = g(n) + h(n).",
+            "Consider combining path cost from start with the heuristic estimate.",
+            # Level 4 explanation (stored answer appended without sending it to LLM)
+            "A* balances exact cost from the start and heuristic estimate to the goal.",
+            # Daily task level 3
+            "Check the property required of the heuristic function for optimality.",
+        ]
+    )
+    cfg = Settings(
+        ENABLE_HINT_TUTOR=True,
+        HINT_TUTOR_MAX_LEVEL_QUIZ=4,
+        HINT_TUTOR_MAX_LEVEL_EXAM_PRACTICE=4,
+        HINT_TUTOR_MAX_LEVEL_DAILY_TASK=3,
+    )
+    tutor = HintTutorService(
+        retrieval_service=FakeRetrievalService(_sample_chunks()),
+        validator_service=RetrievalValidationService(settings=cfg),
+        llm_service=fake_llm,
+        settings=cfg,
+    )
+
+    monkeypatch.setenv("ENABLE_HINT_TUTOR", "true")
+    get_settings.cache_clear()
+    app.dependency_overrides[get_hint_tutor_service] = lambda: tutor
+    try:
+        # A. Client passes spoofed stem, options, and bogus correct_answer; server ignores all three
+        r_ref = await async_client.post(
+            "/api/v1/tutor/hint",
+            headers={"Authorization": f"Bearer {token1}"},
+            json={
+                "question_ref": {"source": "quiz", "id": str(q_quiz_id)},
+                "question_stem": "COMPLETELY UNRELATED SPOOFED STEM",
+                "options": ["X) Spoofed"],
+                "correct_answer": "X) Spoofed",
+                "level": 2,
+            },
+        )
+        assert r_ref.status_code == 200
+        d_ref = r_ref.json()
+        assert d_ref["grounded"] is True
+        assert d_ref["leakage_checked"] is True
+        assert d_ref["max_level_allowed"] == 4
+        assert len(fake_llm.calls) == 2  # regenerated because stored answer leaked in draft 1
+        prompt_sent = fake_llm.calls[0]["messages"][0]["content"]
+        assert "Which evaluation function does A* search minimize?" in prompt_sent
+        assert "SPOOFED" not in prompt_sent
+        assert "A* sums g(n) and h(n)" not in prompt_sent
+
+        # B. Level 4 in question_ref mode reveals stored answer without sending it to LLM
+        r_l4 = await async_client.post(
+            "/api/v1/tutor/hint",
+            headers={"Authorization": f"Bearer {token1}"},
+            json={"question_ref": {"source": "quiz", "id": str(q_quiz_id)}, "level": 4},
+        )
+        assert r_l4.status_code == 200
+        d_l4 = r_l4.json()
+        assert d_l4["leakage_checked"] is False
+        assert "B) f(n) = g(n) + h(n)" in d_l4["hint"]
+        assert d_l4["hint"].startswith("Full Solution:")
+
+        # C. Another user is refused with 404 (no existence leak)
+        r_other = await async_client.post(
+            "/api/v1/tutor/hint",
+            headers={"Authorization": f"Bearer {token2}"},
+            json={"question_ref": {"source": "quiz", "id": str(q_quiz_id)}, "level": 1},
+        )
+        assert r_other.status_code == 404
+
+        # D. Daily task level cap is 3: level 4 is rejected with 4xx mentioning cap 3; level 3 succeeds
+        r_dt_cap = await async_client.post(
+            "/api/v1/tutor/hint",
+            headers={"Authorization": f"Bearer {token1}"},
+            json={"question_ref": {"source": "daily_task", "id": str(q_dt_id)}, "level": 4},
+        )
+        assert r_dt_cap.status_code == 400
+        assert "3" in r_dt_cap.text
+
+        r_dt_ok = await async_client.post(
+            "/api/v1/tutor/hint",
+            headers={"Authorization": f"Bearer {token1}"},
+            json={"question_ref": {"source": "daily_task", "id": str(q_dt_id)}, "level": 3},
+        )
+        assert r_dt_ok.status_code == 200
+        assert r_dt_ok.json()["max_level_allowed"] == 3
+        assert r_dt_ok.json()["leakage_checked"] is True
+
+        # E. Already-answered & graded question is refused
+        r_graded = await async_client.post(
+            "/api/v1/tutor/hint",
+            headers={"Authorization": f"Bearer {token1}"},
+            json={"question_ref": {"source": "exam_practice", "id": str(q_graded_id)}, "level": 1},
+        )
+        assert r_graded.status_code == 400
+        assert "already been answered" in r_graded.text.lower()
+    finally:
+        app.dependency_overrides.clear()
+        monkeypatch.delenv("ENABLE_HINT_TUTOR", raising=False)
         get_settings.cache_clear()
