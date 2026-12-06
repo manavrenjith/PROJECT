@@ -888,10 +888,15 @@ export type DailyTaskActionResponse = {
   message: string;
 };
 
-export type DailyTaskVerificationAnswer = {
+export type AnswerTelemetryPayload = {
   question_id: string;
   answer: string;
+  confidence?: number;
+  response_ms?: number;
+  hints_used?: number;
 };
+
+export type DailyTaskVerificationAnswer = AnswerTelemetryPayload;
 
 export type DailyTaskVerificationQuestion = {
   id: string;
@@ -976,4 +981,183 @@ export type NotificationListResponse = {
   items: NotificationItem[];
   unread_count: number;
   total: number;
+};
+
+// ==========================================
+// Adaptive Plan, Mastery & Hint Tutor Types
+// ==========================================
+
+export type AdaptiveReliability = 'ok' | 'insufficient_evidence' | 'no_weights' | string;
+
+export type AdaptivePlanItemResponse = {
+  concept_id?: string | null;
+  concept_key?: string | null;
+  display_name: string;
+  module?: string | null;
+  activity_name: string;
+  minutes: number;
+  expected_marks_gained: number;
+  p_exam_before?: number | null;
+  p_exam_after?: number | null;
+  predicted_recall_now?: number | null;
+  days_since_last_practice?: number | null;
+  weight: number;
+  evidence_count: number;
+  weight_papers_count: number;
+  weight_items_count: number;
+  reason: string;
+};
+
+export type AdaptivePlanV2Response = {
+  subject_id: string;
+  subject_code?: string | null;
+  subject_name?: string | null;
+  minutes_budget: number;
+  minutes_used: number;
+  total_expected_marks_gained: number;
+  exam_date?: string | null;
+  assumed_exam_date: boolean;
+  weights_confidence: string;
+  weights_papers_count: number;
+  weights_tagged_items_count: number;
+  student_events_count: number;
+  reliability: AdaptiveReliability;
+  fallback_used: boolean;
+  arm: string;
+  policy_name: string;
+  parameters_version: string;
+  reason?: string | null;
+  items: AdaptivePlanItemResponse[];
+};
+
+export type MasteryModuleBreakdown = {
+  module: string;
+  projected_marks: number;
+  available_marks: number;
+  share: number;
+  concept_count: number;
+};
+
+export type MasteryStreak = {
+  current_streak: number;
+  freezes_available: number;
+  freezes_earned: number;
+  freezes_used: number;
+  total_review_days: number;
+};
+
+export type MasteryBadge = {
+  id: string;
+  name: string;
+  description: string;
+  rarity: string;
+  unlocked_at: string;
+};
+
+export type MasteryCalibration = {
+  score: number;
+  rated_count: number;
+  window_size: number;
+  is_calibrated: boolean;
+};
+
+export type MasterySummaryResponse = {
+  subject_id: string;
+  subject_code?: string | null;
+  subject_name?: string | null;
+  exam_date: string;
+  assumed_exam_date: boolean;
+  reliability: AdaptiveReliability;
+  weights_confidence: string;
+  student_events_count: number;
+  min_events_required: number;
+  projected_score?: number | null;
+  available_marks?: number | null;
+  projected_share?: number | null;
+  per_module: MasteryModuleBreakdown[];
+  uncertainty_note: string;
+  streak: MasteryStreak;
+  mastered_concepts_count: number;
+  mastery_xp_total: number;
+  mastery_xp_today: number;
+  daily_xp_cap: number;
+  recent_badges: MasteryBadge[];
+  calibration?: MasteryCalibration | null;
+  rated_answers_count: number;
+  calibration_min_rated: number;
+};
+
+export type ForgettingCurvePoint = {
+  day_offset: number;
+  recall: number;
+};
+
+export type ConceptViewItem = {
+  concept_id?: string | null;
+  concept_key: string;
+  display_name: string;
+  module?: string | null;
+  weight: number;
+  evidence_count: number;
+  last_practiced_at?: string | null;
+  predicted_recall_now: number;
+  p_exam: number;
+  has_history: boolean;
+  forgetting_curve: ForgettingCurvePoint[];
+  review_due_in_days?: number | null;
+};
+
+export type AdaptiveConceptsResponse = {
+  subject_id: string;
+  subject_code?: string | null;
+  subject_name?: string | null;
+  exam_date: string;
+  assumed_exam_date: boolean;
+  horizon_days: number;
+  review_threshold: number;
+  reliability: AdaptiveReliability;
+  weights_confidence: string;
+  weights_papers_count: number;
+  weights_tagged_items_count: number;
+  student_events_count: number;
+  concepts: ConceptViewItem[];
+};
+
+export type HintQuestionRef = {
+  source: 'quiz' | 'exam_practice' | 'daily_task';
+  id: string;
+};
+
+export type HintRequestPayload = {
+  subject_id?: string | null;
+  question_ref?: HintQuestionRef;
+  concept?: string | null;
+  question_id?: string | null;
+  question_stem?: string;
+  options?: string[] | null;
+  level: number;
+};
+
+export type HintCitation = {
+  document_id?: string | null;
+  document_title?: string | null;
+  subject_code?: string | null;
+  module?: string | null;
+  page?: number | null;
+  slide?: number | null;
+  chunk_id?: string | null;
+  chunk_index?: number | null;
+  score?: number | null;
+};
+
+export type HintResponse = {
+  level: number;
+  hint: string;
+  citations: HintCitation[];
+  grounded: boolean;
+  reason?: string | null;
+  max_level_reached: number;
+  max_level_allowed: number;
+  leakage_checked: boolean;
+  fallback_used: boolean;
 };
