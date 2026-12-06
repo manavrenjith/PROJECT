@@ -160,7 +160,7 @@ Every baseline uses the **training first-attempt correctness rate** $\bar{y}_{\t
    - Both **pooled** metrics (with 1,000-resample student-level bootstrap 95% CIs for all metrics except ECE) and **per-fold** mean $\pm$ SD across folds are reported.
    - **ECE note**: Percentile bootstrap intervals are omitted for ECE because finite-sample upward bias makes ECE bootstrap intervals systematically mis-centered (often excluding the point estimate); instead, a 10-bin reliability table (`bin`, `count`, `mean_pred`, `observed_rate`) is written to the JSON report.
 6. **Data-Sufficiency Guard**: Datasets with $< 20$ students or $< 500$ events emit a prominent warning (and exit non-zero under `--strict`).
-7. **Privacy (`db.py`)**: `load_answer_observations()` hashes `users.id` via `SHA-256(salt + ":" + user_id)` using `settings.LEARNER_HASH_SALT` before constructing `AnswerObs`. No raw user IDs, usernames, or emails ever leave `db.py`.
+7. **Privacy & Demo-User Exclusion (`db.py`)**: `load_answer_observations()` hashes `users.id` via `SHA-256(salt + ":" + user_id)` using `settings.LEARNER_HASH_SALT` before constructing `AnswerObs`. No raw user IDs, usernames, or emails ever leave `db.py`. Synthetic demo accounts seeded by `backend/scripts/seed_demo_student.py` (`@demo.padam.invalid`) are **excluded by default** across `load_answer_observations()`, `scripts/replay_eval.py`, `scripts/bank_item_stats.py`, and `scripts/item_reuse_report.py` (opt-in via `--include-demo` / `include_demo=True`). **Demo student data is synthetic and must never be reported as real evaluation results.**
 
 ---
 

@@ -108,6 +108,11 @@ def main() -> int:
         default=1,
         help="Minimum events required per student.",
     )
+    parser.add_argument(
+        "--include-demo",
+        action="store_true",
+        help="Include synthetic @demo.padam.invalid users (excluded by default).",
+    )
 
     args = parser.parse_args()
 
@@ -165,6 +170,7 @@ def main() -> int:
                 start_date=start_dt,
                 end_date=end_dt,
                 min_events_per_student=args.min_events_per_student,
+                include_demo=args.include_demo,
             )
 
         try:

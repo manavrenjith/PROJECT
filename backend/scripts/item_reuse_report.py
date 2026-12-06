@@ -22,7 +22,9 @@ if str(_BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(_BACKEND_DIR))
 
 from app.db.models.answer_event import AnswerEvent  # noqa: E402
+from app.db.models.user import User  # noqa: E402
 from app.db.session import async_session_factory  # noqa: E402
+from app.learner.db import DEMO_EMAIL_SUFFIX  # noqa: E402
 
 
 @dataclass(frozen=True)
@@ -93,21 +95,30 @@ def _summarize_counts(
 
 async def compute_item_reuse_report(
     *,
+    include_demo: bool = False,
     db: Optional[AsyncSession] = None,
     database_url: Optional[str] = None,
 ) -> List[SourceReuseStats]:
     """Compute item reuse statistics split by AnswerEvent.source plus ALL."""
 
     async def _run(session: AsyncSession) -> List[SourceReuseStats]:
+        def _apply_demo_filter(stmt):
+            stmt = stmt.join(User, AnswerEvent.user_id == User.id)
+            if not include_demo:
+                stmt = stmt.where(~func.lower(User.email).endswith(DEMO_EMAIL_SUFFIX))
+            return stmt
+
         # Total events and events with non-null question_id per source
-        totals_stmt = select(
-            AnswerEvent.source,
-            func.count(AnswerEvent.id),
-        ).group_by(AnswerEvent.source)
+        totals_stmt = _apply_demo_filter(
+            select(
+                AnswerEvent.source,
+                func.count(AnswerEvent.id),
+            ).group_by(AnswerEvent.source)
+        )
         totals_rows = (await session.execute(totals_stmt)).all()
         total_by_src: Dict[str, int] = {str(r[0]): int(r[1]) for r in totals_rows}
 
-        with_q_stmt = (
+        with_q_stmt = _apply_demo_filter(
             select(AnswerEvent.source, func.count(AnswerEvent.id))
             .where(AnswerEvent.question_id.isnot(None))
             .group_by(AnswerEvent.source)
@@ -116,7 +127,7 @@ async def compute_item_reuse_report(
         with_q_by_src: Dict[str, int] = {str(r[0]): int(r[1]) for r in with_q_rows}
 
         # Distinct student counts per (source, question_id)
-        per_src_stmt = (
+        per_src_stmt = _apply_demo_filter(
             select(
                 AnswerEvent.source,
                 func.count(func.distinct(AnswerEvent.user_id)),
@@ -130,7 +141,7 @@ async def compute_item_reuse_report(
             counts_by_src[str(src)].append(int(stu_cnt))
 
         # Overall distinct student counts per question_id
-        all_q_stmt = (
+        all_q_stmt = _apply_demo_filter(
             select(func.count(func.distinct(AnswerEvent.user_id)))
             .where(AnswerEvent.question_id.isnot(None))
             .group_by(AnswerEvent.question_id)
@@ -215,9 +226,19 @@ def main() -> int:
         action="store_true",
         help="Print JSON instead of Markdown table.",
     )
+    parser.add_argument(
+        "--include-demo",
+        action="store_true",
+        help="Include synthetic @demo.padam.invalid users (excluded by default).",
+    )
     args = parser.parse_args()
     try:
-        stats = asyncio.run(compute_item_reuse_report(database_url=args.database_url))
+        stats = asyncio.run(
+            compute_item_reuse_report(
+                include_demo=args.include_demo,
+                database_url=args.database_url,
+            )
+        )
     except Exception as exc:
         print(f"ERROR: Could not query answer_events: {exc}", file=sys.stderr)
         return 1

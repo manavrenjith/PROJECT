@@ -12,7 +12,7 @@ import hashlib
 from typing import Dict, List, Optional, Sequence, Union
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
@@ -22,6 +22,9 @@ from app.db.models.subject import Subject
 from app.db.models.user import User
 from app.db.session import async_session_factory
 from app.learner.events import AnswerObs
+
+
+DEMO_EMAIL_SUFFIX: str = "@demo.padam.invalid"
 
 
 def hash_student_id(user_id: Union[uuid.UUID, str], salt: str) -> str:
@@ -51,10 +54,15 @@ async def load_answer_observations(
     end_date: Optional[datetime] = None,
     min_events_per_student: int = 1,
     require_concept: bool = True,
+    include_demo: bool = False,
     salt: Optional[str] = None,
     settings: Optional[Settings] = None,
 ) -> Dict[str, List[AnswerObs]]:
-    """Load AnswerEvent rows joined to concepts and users as anonymised AnswerObs per student."""
+    """Load AnswerEvent rows joined to concepts and users as anonymised AnswerObs per student.
+
+    Excludes synthetic demo accounts (email ending in ``@demo.padam.invalid``) by default
+    unless ``include_demo=True`` is explicitly passed.
+    """
     cfg = settings or get_settings()
     effective_salt = salt if salt is not None else cfg.LEARNER_HASH_SALT
 
@@ -91,6 +99,8 @@ async def load_answer_observations(
             stmt = stmt.where(AnswerEvent.created_at >= start_date)
         if end_date is not None:
             stmt = stmt.where(AnswerEvent.created_at <= end_date)
+        if not include_demo:
+            stmt = stmt.where(~func.lower(User.email).endswith(DEMO_EMAIL_SUFFIX))
 
         stmt = stmt.order_by(AnswerEvent.created_at.asc(), AnswerEvent.id.asc())
         rows = (await session.execute(stmt)).all()

@@ -12,7 +12,7 @@ import uuid
 from pathlib import Path
 from typing import List, Optional
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 _BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -23,7 +23,9 @@ from app.db.models.answer_event import AnswerEvent  # noqa: E402
 from app.db.models.concept import Concept  # noqa: E402
 from app.db.models.question_bank_item import QuestionBankItem  # noqa: E402
 from app.db.models.subject import Subject  # noqa: E402
+from app.db.models.user import User  # noqa: E402
 from app.db.session import async_session_factory  # noqa: E402
+from app.learner.db import DEMO_EMAIL_SUFFIX  # noqa: E402
 from app.learner.items import ItemOutcome, ItemStat, compute_item_stats  # noqa: E402
 
 
@@ -32,6 +34,7 @@ async def load_and_compute_item_stats(
     subject: Optional[str] = None,
     min_attempts: int = 10,
     prior_strength: float = 10.0,
+    include_demo: bool = False,
     db: Optional[AsyncSession] = None,
 ) -> List[ItemStat]:
     """Query answer_events joined with question_bank_items & concepts and compute descriptive stats."""
@@ -44,9 +47,12 @@ async def load_and_compute_item_stats(
                 QuestionBankItem.concept_id,
                 Concept.topic,
             )
+            .join(User, AnswerEvent.user_id == User.id)
             .join(QuestionBankItem, AnswerEvent.bank_item_id == QuestionBankItem.id)
             .outerjoin(Concept, QuestionBankItem.concept_id == Concept.id)
         )
+        if not include_demo:
+            stmt = stmt.where(~func.lower(User.email).endswith(DEMO_EMAIL_SUFFIX))
         if subject:
             raw = subject.strip()
             try:
@@ -104,6 +110,11 @@ def main() -> None:
     parser.add_argument("--subject", default=None, help="Optional subject code or UUID filter.")
     parser.add_argument("--min-attempts", type=int, default=10, help="Low-sample threshold N.")
     parser.add_argument("--prior-strength", type=float, default=10.0, help="Empirical-Bayes prior strength.")
+    parser.add_argument(
+        "--include-demo",
+        action="store_true",
+        help="Include synthetic @demo.padam.invalid users (excluded by default).",
+    )
     args = parser.parse_args()
 
     stats = asyncio.run(
@@ -111,6 +122,7 @@ def main() -> None:
             subject=args.subject,
             min_attempts=args.min_attempts,
             prior_strength=args.prior_strength,
+            include_demo=args.include_demo,
         )
     )
     print(format_item_stats_table(stats, min_attempts=args.min_attempts))
