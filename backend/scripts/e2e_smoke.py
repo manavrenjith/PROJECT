@@ -154,7 +154,7 @@ async def run_smoke(
 
         rec_before = await _count_rec_logs()
 
-        # 3. Plan endpoint
+        # 3. Plan endpoint (demo student MUST exercise scheduler + ok)
         r_plan = await client.get(
             "/api/v1/adaptive/plan",
             params={"subject_id": subject_id, "minutes": 45},
@@ -164,26 +164,30 @@ async def run_smoke(
             record("plan", "FAIL", f"HTTP {r_plan.status_code}: {r_plan.text}")
         else:
             plan_data = r_plan.json()
-            valid_policy = plan_data.get("policy_name") in ("scheduler", "fallback")
             valid_shape = (
-                valid_policy
-                and "items" in plan_data
-                and "reliability" in plan_data
-                and "fallback_used" in plan_data
+                plan_data.get("policy_name") == "scheduler"
+                and plan_data.get("reliability") == "ok"
+                and plan_data.get("fallback_used") is False
+                and len(plan_data.get("items", [])) >= 1
             )
             rec_after = await _count_rec_logs()
             if not valid_shape:
-                record("plan", "FAIL", f"Unexpected plan payload shape: {plan_data}")
+                record(
+                    "plan",
+                    "FAIL",
+                    f"Expected policy=scheduler & reliability=ok & >=1 item, got policy={plan_data.get('policy_name')} reliability={plan_data.get('reliability')} items={len(plan_data.get('items', []))}",
+                )
             elif rec_after < rec_before + 1:
                 record("plan", "FAIL", "Expected recommendation_log row for /plan call")
             else:
+                first = plan_data["items"][0]
                 record(
                     "plan",
                     "PASS",
-                    f"policy={plan_data['policy_name']} reliability={plan_data['reliability']} items={len(plan_data['items'])} rec_log_delta={rec_after - rec_before}",
+                    f"policy={plan_data['policy_name']} reliability={plan_data['reliability']} items={len(plan_data['items'])} first_item='{first.get('display_name')}' (+{first.get('expected_marks_gained')} marks, {first.get('minutes')}m) rec_log_delta={rec_after - rec_before}",
                 )
 
-        # 4. Mastery endpoint
+        # 4. Mastery endpoint (demo student MUST have reliability=ok & numeric projected_score)
         mastery_before: Optional[Dict[str, Any]] = None
         r_mast = await client.get(
             "/api/v1/adaptive/mastery",
@@ -194,14 +198,67 @@ async def run_smoke(
             record("mastery", "FAIL", f"HTTP {r_mast.status_code}: {r_mast.text}")
         else:
             mastery_before = r_mast.json()
-            if "reliability" not in mastery_before or "streak" not in mastery_before:
-                record("mastery", "FAIL", f"Missing required mastery keys: {mastery_before}")
+            if (
+                mastery_before.get("reliability") != "ok"
+                or mastery_before.get("projected_score") is None
+                or "streak" not in mastery_before
+            ):
+                record(
+                    "mastery",
+                    "FAIL",
+                    f"Expected reliability=ok & numeric projected_score, got reliability={mastery_before.get('reliability')} projected={mastery_before.get('projected_score')}",
+                )
             else:
                 record(
                     "mastery",
                     "PASS",
-                    f"reliability={mastery_before['reliability']} projected={mastery_before.get('projected_score')} xp_today={mastery_before.get('mastery_xp_today')}",
+                    f"reliability={mastery_before['reliability']} projected={mastery_before.get('projected_score')}/{mastery_before.get('available_marks')} xp_today={mastery_before.get('mastery_xp_today')}",
                 )
+
+        # 4b. Fresh zero-history user gets fallback with insufficient_evidence
+        fresh_suffix = uuid.uuid4().hex[:8]
+        fresh_email = f"fresh_{fresh_suffix}@example.com"
+        fresh_pass = "FreshUserPass123!"
+        r_reg = await client.post(
+            "/api/v1/auth/register",
+            json={
+                "username": f"fresh_{fresh_suffix}",
+                "email": fresh_email,
+                "password": fresh_pass,
+            },
+        )
+        if r_reg.status_code not in (200, 201):
+            record("fresh_user_fallback", "FAIL", f"Register HTTP {r_reg.status_code}: {r_reg.text}")
+        else:
+            r_flogin = await client.post(
+                "/api/v1/auth/login",
+                json={"username_or_email": fresh_email, "password": fresh_pass},
+            )
+            if r_flogin.status_code != 200:
+                record("fresh_user_fallback", "FAIL", f"Fresh login HTTP {r_flogin.status_code}")
+            else:
+                f_headers = {"Authorization": f"Bearer {r_flogin.json()['access_token']}"}
+                r_fplan = await client.get(
+                    "/api/v1/adaptive/plan",
+                    params={"subject_id": subject_id, "minutes": 45},
+                    headers=f_headers,
+                )
+                if r_fplan.status_code != 200:
+                    record("fresh_user_fallback", "FAIL", f"Fresh /plan HTTP {r_fplan.status_code}")
+                else:
+                    fp = r_fplan.json()
+                    if fp.get("policy_name") == "fallback" and fp.get("reliability") == "insufficient_evidence":
+                        record(
+                            "fresh_user_fallback",
+                            "PASS",
+                            f"Fresh user got policy={fp.get('policy_name')} reliability={fp.get('reliability')} fallback_used={fp.get('fallback_used')}",
+                        )
+                    else:
+                        record(
+                            "fresh_user_fallback",
+                            "FAIL",
+                            f"Expected fallback+insufficient_evidence, got policy={fp.get('policy_name')} reliability={fp.get('reliability')}",
+                        )
 
         # 5. Concepts endpoint
         weakest_concept: Optional[Dict[str, Any]] = None
@@ -403,7 +460,7 @@ def main() -> int:
     parser.add_argument("--base-url", default="http://127.0.0.1:8000", help="Running backend base URL.")
     parser.add_argument("--email", default="demo_student_1@demo.padam.invalid", help="Demo account email.")
     parser.add_argument("--password", default=DEMO_USER_PASSWORD, help="Demo account password.")
-    parser.add_argument("--subject-code", default="CST401", help="Target subject code.")
+    parser.add_argument("--subject-code", default="DEMO101", help="Target subject code (default DEMO101).")
     parser.add_argument("--with-llm", action="store_true", help="Run LLM generation + submit checks (when keys set).")
     parser.add_argument("--database-url", default=None, help="Optional override DB URL for assertions.")
     args = parser.parse_args()

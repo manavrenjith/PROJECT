@@ -190,3 +190,54 @@ async def test_postgres_smoke_script_logic_on_sqlite(tmp_path):
     await eng.dispose()
 
     await run_smoke(db_url)
+
+
+@pytest.mark.asyncio
+async def test_demo101_seeds_synthetic_weights_and_isolates_real_subjects():
+    from app.db.models.pyq_item import PyqItem
+    from app.services.exam_weights import compute_concept_weights
+    from scripts.seed_demo_student import SYNTHETIC_PAPER_PREFIX
+
+    async with async_session_factory() as session:
+        # Real subject with its own concept
+        real_subj = Subject(code="CST401", name="Real AI", branch="CSE", semester="S7", description="Real")
+        session.add(real_subj)
+        await session.flush()
+        real_concept = Concept(subject_id=real_subj.id, module="Module 1", topic="Real Search", canonical_key="real_search")
+        session.add(real_concept)
+        await session.flush()
+
+        summary = await seed_demo_students(session, count=1, seed=2026)
+        assert summary["subject_code"] == "DEMO101"
+        assert summary["pyq_items_inserted"] >= 16
+
+        # Idempotent re-seed inserts 0 additional pyq_items or events
+        summary2 = await seed_demo_students(session, count=1, seed=2026)
+        assert summary2["pyq_items_inserted"] == 0
+        assert summary2["events_inserted"] == 0
+
+        demo_subj = (
+            await session.execute(select(Subject).where(Subject.code == "DEMO101"))
+        ).scalar_one()
+        pyqs = list(
+            (await session.execute(select(PyqItem).where(PyqItem.subject_id == demo_subj.id)))
+            .scalars()
+            .all()
+        )
+        assert len({p.exam_year for p in pyqs}) >= 4
+        assert all((p.paper_code or "").startswith(SYNTHETIC_PAPER_PREFIX) for p in pyqs)
+
+        demo_weights = await compute_concept_weights(session, demo_subj.id)
+        assert demo_weights.total_papers >= 4
+        assert demo_weights.items_included >= 16
+        marks_set = {round(c.expected_marks, 2) for c in demo_weights.concepts}
+        assert len(marks_set) > 1  # uneven spread of marks
+
+        # Real subject CST401 stays completely isolated (zero papers/items)
+        real_weights = await compute_concept_weights(session, real_subj.id)
+        assert real_weights.total_papers == 0
+        assert real_weights.items_included == 0
+
+        # Also verify research observations exclude demo student on DEMO101 by default
+        obs_default = await load_answer_observations(db=session, subject_id=demo_subj.id)
+        assert obs_default == {}

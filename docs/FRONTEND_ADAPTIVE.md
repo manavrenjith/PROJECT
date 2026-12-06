@@ -142,8 +142,8 @@ $env:ENABLE_ANSWER_EVENT_LOGGING = "true"
 .venv\Scripts\python.exe -m scripts.seed_demo_student --i-know-this-is-dev --count 1
 # Starts server (in a separate terminal or background):
 .venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
-# Run smoke (without --with-llm -> LLM steps print SKIPPED):
-.venv\Scripts\python.exe -m scripts.e2e_smoke --base-url http://127.0.0.1:8000
+# Run smoke (without --with-llm -> LLM steps print SKIPPED; exercises DEMO101 scheduler & mastery):
+.venv\Scripts\python.exe -m scripts.e2e_smoke --base-url http://127.0.0.1:8000 --subject-code DEMO101
 ```
 
 ### 7.2 Full Smoke With LLM Generation + Submission Verification

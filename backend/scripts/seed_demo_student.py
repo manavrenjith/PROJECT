@@ -31,6 +31,7 @@ from app.core.config import get_settings  # noqa: E402
 from app.core.security import hash_password  # noqa: E402
 from app.db.models.answer_event import AnswerEvent  # noqa: E402
 from app.db.models.concept import Concept  # noqa: E402
+from app.db.models.pyq_item import PyqItem  # noqa: E402
 from app.db.models.student_profile import StudentProfile  # noqa: E402
 from app.db.models.subject import Subject  # noqa: E402
 from app.db.models.user import User  # noqa: E402
@@ -57,6 +58,8 @@ _FORBIDDEN_DB_SUBSTRINGS = (
 )
 _ALLOWED_LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "postgres", "db"}
 DEMO_USER_PASSWORD = "DemoOnlyPass123!"  # Dev-only password for synthetic demo accounts
+DEFAULT_DEMO_SUBJECT_CODE = "DEMO101"
+SYNTHETIC_PAPER_PREFIX = "DEMO-SYNTHETIC"
 
 DEFAULT_DEMO_CONCEPTS: Tuple[Tuple[str, str], ...] = (
     ("Module 1", "A Star Search"),
@@ -110,11 +113,91 @@ def assert_dev_database(
         )
 
 
+async def _seed_synthetic_pyq_items(
+    session: AsyncSession,
+    subj: Subject,
+    concepts: List[Concept],
+) -> int:
+    """Seed uneven synthetic REVIEWED pyq_items across 4 DEMO-SYNTHETIC papers for DEMO* subjects."""
+    if not subj.code.upper().startswith("DEMO"):
+        return 0
+
+    by_key = {c.canonical_key.lower(): c for c in concepts}
+    # Uneven marks schedule across 4 papers (2021..2024) -> ~23 items, weights_confidence='high'
+    blueprint: List[Tuple[int, str, str, str, int, str]] = [
+        # (year, q_no, sub_part, canonical_key, marks, part)
+        (2021, "Q1", "a", "a star search", 3, "A"),
+        (2021, "Q2", "a", "heuristic admissibility", 8, "B"),
+        (2021, "Q3", "a", "alpha beta pruning", 12, "B"),
+        (2021, "Q4", "a", "propositional resolution", 6, "B"),
+        (2021, "Q5", "a", "bayesian networks", 10, "B"),
+        (2021, "Q6", "a", "decision tree learning", 8, "B"),
+        (2022, "Q1", "a", "first order logic", 3, "A"),
+        (2022, "Q2", "a", "heuristic admissibility", 8, "B"),
+        (2022, "Q3", "a", "alpha beta pruning", 12, "B"),
+        (2022, "Q4", "a", "constraint satisfaction", 6, "B"),
+        (2022, "Q5", "a", "bayesian networks", 10, "B"),
+        (2022, "Q6", "a", "decision tree learning", 8, "B"),
+        (2023, "Q1", "a", "a star search", 3, "A"),
+        (2023, "Q2", "a", "heuristic admissibility", 8, "B"),
+        (2023, "Q3", "a", "alpha beta pruning", 10, "B"),
+        (2023, "Q4", "a", "propositional resolution", 6, "B"),
+        (2023, "Q5", "a", "bayesian networks", 8, "B"),
+        (2024, "Q1", "a", "first order logic", 3, "A"),
+        (2024, "Q2", "a", "heuristic admissibility", 8, "B"),
+        (2024, "Q3", "a", "alpha beta pruning", 12, "B"),
+        (2024, "Q4", "a", "constraint satisfaction", 6, "B"),
+        (2024, "Q5", "a", "propositional resolution", 6, "B"),
+        (2024, "Q6", "a", "bayesian networks", 10, "B"),
+        (2024, "Q7", "a", "decision tree learning", 8, "B"),
+    ]
+
+    existing_rows = (
+        await session.execute(
+            select(PyqItem.exam_year, PyqItem.exam_session, PyqItem.question_no, PyqItem.sub_part)
+            .where(PyqItem.subject_id == subj.id)
+        )
+    ).all()
+    existing_keys = {(y, s or "", q, sp or "") for y, s, q, sp in existing_rows}
+
+    inserted = 0
+    for year, q_no, sub_part, c_key, marks, part in blueprint:
+        ident = (year, "DEC", q_no, sub_part)
+        if ident in existing_keys:
+            continue
+        concept = by_key.get(c_key)
+        if concept is None:
+            continue
+        session.add(
+            PyqItem(
+                subject_id=subj.id,
+                concept_id=concept.id,
+                exam_year=year,
+                exam_session="DEC",
+                paper_code=f"{SYNTHETIC_PAPER_PREFIX}-{year}",
+                part=part,
+                module=concept.module,
+                question_no=q_no,
+                sub_part=sub_part,
+                marks=marks,
+                question_text=f"[{SYNTHETIC_PAPER_PREFIX}] Synthetic exam item covering {concept.topic} ({marks} marks).",
+                review_status="REVIEWED",
+                reviewed_by=SYNTHETIC_PAPER_PREFIX.lower(),
+            )
+        )
+        existing_keys.add(ident)
+        inserted += 1
+
+    if inserted:
+        await session.flush()
+    return inserted
+
+
 async def seed_demo_students(
     session: AsyncSession,
     *,
     count: int = 2,
-    subject_code: str = "CST401",
+    subject_code: str = DEFAULT_DEMO_SUBJECT_CODE,
     seed: int = 2026,
     now: Optional[datetime] = None,
 ) -> Dict[str, object]:
@@ -131,10 +214,10 @@ async def seed_demo_students(
     if subj is None:
         subj = Subject(
             code=subject_code.upper(),
-            name="Artificial Intelligence (Demo)",
+            name="Demo Adaptive Foundations (Synthetic)",
             branch="CSE",
             semester="S7",
-            description="Synthetic demo subject seeded for local development.",
+            description="Dedicated synthetic demo subject for local scheduler/smoke runs (never real coursework).",
         )
         session.add(subj)
         await session.flush()
@@ -161,6 +244,8 @@ async def seed_demo_students(
             session.add(c)
             existing_concepts.append(c)
         await session.flush()
+
+    pyq_items_inserted = await _seed_synthetic_pyq_items(session, subj, existing_concepts)
 
     created_emails: List[str] = []
     events_inserted = 0
@@ -282,6 +367,7 @@ async def seed_demo_students(
         "demo_users": created_emails,
         "demo_password": DEMO_USER_PASSWORD,
         "events_inserted": events_inserted,
+        "pyq_items_inserted": pyq_items_inserted,
     }
 
 
@@ -304,9 +390,16 @@ def main() -> int:
         help="Required safety acknowledgement confirming the target database is a DEV database.",
     )
     parser.add_argument("--count", type=int, default=2, help="Number of demo students to ensure.")
-    parser.add_argument("--subject-code", default="CST401", help="Target subject code.")
+    parser.add_argument("--subject-code", default=DEFAULT_DEMO_SUBJECT_CODE, help="Dedicated demo subject code (must start with DEMO).")
     parser.add_argument("--seed", type=int, default=2026, help="PRNG seed.")
     args = parser.parse_args()
+
+    if not args.subject_code.strip().upper().startswith("DEMO"):
+        print(
+            f"SAFETY REFUSAL: Demo seeder CLI requires a dedicated DEMO* subject code (got {args.subject_code!r}).",
+            file=sys.stderr,
+        )
+        return 1
 
     settings = get_settings()
     try:
@@ -322,10 +415,11 @@ def main() -> int:
     summary = asyncio.run(_async_main(args.count, args.subject_code, args.seed))
     print(
         "SYNTHETIC DEMO DATA SEEDED (NEVER REPORT AS REAL EVALUATION RESULTS):\n"
-        f"  Subject:  {summary['subject_code']} ({summary['subject_id']})\n"
-        f"  Users:    {summary['demo_users']}\n"
-        f"  Password: {summary['demo_password']} (DEV-ONLY synthetic demo credential)\n"
-        f"  Events:   {summary['events_inserted']}"
+        f"  Subject:   {summary['subject_code']} ({summary['subject_id']})\n"
+        f"  Users:     {summary['demo_users']}\n"
+        f"  Password:  {summary['demo_password']} (DEV-ONLY synthetic demo credential)\n"
+        f"  PYQ items: {summary['pyq_items_inserted']} new ({SYNTHETIC_PAPER_PREFIX} papers)\n"
+        f"  Events:    {summary['events_inserted']}"
     )
     return 0
 
