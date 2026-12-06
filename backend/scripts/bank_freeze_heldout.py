@@ -22,7 +22,7 @@ if str(_BACKEND_DIR) not in sys.path:
 
 from app.db.models.subject import Subject  # noqa: E402
 from app.db.session import async_session_factory  # noqa: E402
-from app.services.question_bank import freeze_heldout_set  # noqa: E402
+from app.services.question_bank import AutoReviewedHeldOutError, freeze_heldout_set  # noqa: E402
 
 
 async def run_freeze_heldout(
@@ -49,6 +49,15 @@ async def run_freeze_heldout(
             per_concept_min=per_concept_min,
             seed=seed,
         )
+        if (
+            summary.get("newly_frozen", 0) == 0
+            and summary.get("already_frozen", 0) == 0
+            and summary.get("excluded_auto_reviewed", 0) > 0
+        ):
+            raise AutoReviewedHeldOutError(
+                "Refusing held-out freeze: all available REVIEWED items were approved by 'auto-triage-v1'; "
+                "held-out items must be human reviewed."
+            )
         summary["subject_id"] = str(subject_id)
         summary["frozen_item_ids"] = [str(it.id) for it in newly_frozen]
         return summary

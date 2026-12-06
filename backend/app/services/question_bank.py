@@ -25,10 +25,15 @@ logger = logging.getLogger("app.services.question_bank")
 VALID_SOURCES = {"PYQ", "LLM_DRAFT", "MANUAL"}
 VALID_QUESTION_TYPES = {"MCQ", "SHORT", "LONG"}
 VALID_STATUSES = {"DRAFT", "REVIEWED", "RETIRED"}
+AUTO_TRIAGE_REVIEWER_NAME = "auto-triage-v1"
 
 
 class FrozenItemError(ValueError):
     """Raised when attempting to modify or unfreeze a frozen/held-out question bank item."""
+
+
+class AutoReviewedHeldOutError(ValueError):
+    """Raised when an auto-triaged item is submitted for held-out freezing or held-out selection."""
 
 
 class DuplicateItemError(ValueError):
@@ -112,6 +117,42 @@ def hash_reviewer_id(reviewer_name: str, *, salt: Optional[str] = None, settings
     effective_salt = salt if salt is not None else cfg.LEARNER_HASH_SALT
     payload = f"{effective_salt}:reviewer:{cleaned}".encode("utf-8")
     return hashlib.sha256(payload).hexdigest()
+
+
+def get_auto_triage_reviewer_hash(
+    *,
+    salt: Optional[str] = None,
+    settings: Optional[Settings] = None,
+) -> str:
+    """Return the salted hash corresponding to automated bulk-approval reviewer 'auto-triage-v1'."""
+    return hash_reviewer_id(AUTO_TRIAGE_REVIEWER_NAME, salt=salt, settings=settings)
+
+
+def is_auto_reviewed_item(
+    item: Any,
+    *,
+    salt: Optional[str] = None,
+    settings: Optional[Settings] = None,
+) -> bool:
+    """Return True if a QuestionBankItem was approved by auto-triage rather than a human reviewer."""
+    rev = getattr(item, "reviewed_by", None)
+    if not rev:
+        return False
+    return rev == get_auto_triage_reviewer_hash(salt=salt, settings=settings)
+
+
+def assert_human_reviewed_for_heldout(
+    item: Any,
+    *,
+    salt: Optional[str] = None,
+    settings: Optional[Settings] = None,
+) -> None:
+    """Hard rule: held-out evaluation items MUST be human reviewed, never auto-approved."""
+    if is_auto_reviewed_item(item, salt=salt, settings=settings):
+        raise AutoReviewedHeldOutError(
+            f"QuestionBankItem {getattr(item, 'id', '<unknown>')} was approved by "
+            f"'{AUTO_TRIAGE_REVIEWER_NAME}' and cannot be used or frozen as a held-out item."
+        )
 
 
 def extract_bank_item_id(question_obj: Any) -> Optional[uuid.UUID]:
@@ -484,8 +525,10 @@ async def freeze_item(
     item_id: uuid.UUID,
     *,
     frozen_at: Optional[datetime] = None,
+    salt: Optional[str] = None,
+    settings: Optional[Settings] = None,
 ) -> QuestionBankItem:
-    """Freeze a REVIEWED item into the held-out evaluation set (irreversible)."""
+    """Freeze a REVIEWED human-verified item into the held-out evaluation set (irreversible)."""
     item = (
         await session.execute(select(QuestionBankItem).where(QuestionBankItem.id == item_id))
     ).scalar_one_or_none()
@@ -495,6 +538,7 @@ async def freeze_item(
         raise FrozenItemError(f"QuestionBankItem {item.id} is already frozen")
     if item.status != "REVIEWED":
         raise ValueError(f"Only REVIEWED items can be frozen as held-out (got {item.status})")
+    assert_human_reviewed_for_heldout(item, salt=salt, settings=settings)
 
     ts = frozen_at or datetime.now(timezone.utc)
     item.held_out = True
@@ -577,10 +621,13 @@ async def freeze_heldout_set(
     *,
     per_concept_min: int = 1,
     seed: int = 42,
+    salt: Optional[str] = None,
+    settings: Optional[Settings] = None,
 ) -> Tuple[List[QuestionBankItem], Dict[str, Any]]:
-    """Deterministically freeze a stratified held-out set (by concept & module) from REVIEWED items.
+    """Deterministically freeze a stratified held-out set (by concept & module) from human REVIEWED items.
 
     Already-frozen items count toward per_concept_min and are never unfrozen.
+    Auto-reviewed items ('auto-triage-v1') are strictly refused/excluded from held-out freezing.
     """
     target_per_concept = max(1, int(per_concept_min))
     stmt = (
@@ -593,11 +640,23 @@ async def freeze_heldout_set(
     )
     reviewed_items = list((await session.execute(stmt)).scalars().all())
     if not reviewed_items:
-        return [], {"total_reviewed": 0, "already_frozen": 0, "newly_frozen": 0, "concepts": {}}
+        return [], {
+            "total_reviewed": 0,
+            "human_reviewed": 0,
+            "excluded_auto_reviewed": 0,
+            "already_frozen": 0,
+            "newly_frozen": 0,
+            "concepts": {},
+        }
+
+    human_reviewed_items = [
+        it for it in reviewed_items if not is_auto_reviewed_item(it, salt=salt, settings=settings)
+    ]
+    excluded_auto_count = len(reviewed_items) - len(human_reviewed_items)
 
     rng = random.Random(seed)
     by_concept: Dict[str, List[QuestionBankItem]] = defaultdict(list)
-    for item in reviewed_items:
+    for item in human_reviewed_items:
         c_key = str(item.concept_id) if item.concept_id is not None else "__unassigned__"
         by_concept[c_key].append(item)
 
@@ -646,6 +705,7 @@ async def freeze_heldout_set(
                 break
 
         for it in picked_for_concept:
+            assert_human_reviewed_for_heldout(it, salt=salt, settings=settings)
             it.held_out = True
             it.frozen_at = now
             it.updated_at = now
@@ -661,6 +721,8 @@ async def freeze_heldout_set(
     await session.flush()
     summary = {
         "total_reviewed": len(reviewed_items),
+        "human_reviewed": len(human_reviewed_items),
+        "excluded_auto_reviewed": excluded_auto_count,
         "already_frozen": already_frozen_count,
         "newly_frozen": len(newly_frozen),
         "concepts": per_concept_report,
