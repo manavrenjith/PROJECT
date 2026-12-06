@@ -168,3 +168,21 @@ If `P5u` diagnoses weight noise:
   - `P5` (raw): moderate-misspecification pooled advantage `+1.1625` (`95% CI [+1.0310, +1.3013]`), significantly worse in `53/108` (`49.1%`: `48` flat, `5` peaked) — **FAIL**.
   - `P5e` (empirical-Bayes): moderate-misspecification pooled advantage `+2.7034` (`95% CI [+2.5715, +2.8391]`), significantly worse in `20/108` (`18.5%`: `20` flat, `0` peaked; `flat` mean `-0.3044` with `11` wins/`20` losses, `peaked` mean `+5.2800` with `45` wins/`0` losses) — **PASS** against the `25%` criterion (`18.5% <= 25%` and CI > 0).
   - **Honest evidentiary strength**: This is a third post-hoc look at the same synthetic simulator (`42` -> `9003` -> `9005`); earlier pre-registered (`42`) and Amendment 1 (`9003`) criteria remain **FAIL**, and `P5e`'s pass on `9005` is exploratory evidence supporting empirical-Bayes shrinkage rather than confirmatory proof.
+
+---
+
+## 10. Confirmation 1 (Pre-Registered Confirmatory Run for Frozen `P5e`)
+
+**Date:** 2026-12-06 *(written and committed prior to executing the `eval_seed = 9007` run)*
+
+### 10.1 Frozen Policy & Protocol
+- **Frozen `P5e` implementation**: Git commit `5a1303a0dfd8e94f7cdfb60a326b50d6db150f4d` (`app/learner/scheduler.py` and `app/learner/simulate.py` verified unchanged against `5a1303a`).
+- **Grid & Sample Size**: Exact same `108`-cell grid as Amendment 2 (`days_left` $\in \{7, 14, 30\}$, `budget` $\in \{20, 45, 90\}$, `n_concepts` $\in \{20, 40\}$, `weight_shape` $\in \{\text{flat}, \text{peaked}\}$, `misspecification` $\in \{\text{none}, \text{moderate}, \text{severe}\}$), `300` paired students per cell, `1000` student-level bootstrap resamples, strongest baseline selected on `calibration_seed = 9001`.
+- **Fresh Evaluation Seed**: `eval_seed = 9007` (never previously used in any simulation or calibration).
+- **Pre-Committed Reporting Rule**: Whichever way the run comes out (`PASS` or `FAIL`), the exact outcome will be reported below without re-running, without tuning, and `P5e` will not be altered afterwards.
+
+### 10.2 Confirmatory Evaluation Criterion (Same as Amendment 2)
+> **`P5e` is claimed useful only if, in the moderate-misspecification setting averaged over the grid, the paired advantage over the strongest baseline has a 95% interval entirely above zero, and it is significantly worse in no more than 25% of cells (`<= 27/108`).**
+
+### 10.3 Recorded Confirmation 1 Results (`eval_seed = 9007`)
+_Pending execution of `run_p5e_evaluation(eval_seed=9007)`._
