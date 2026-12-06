@@ -1212,6 +1212,7 @@ class QuizService:
                     evt = await answer_events.record_answer_event(
                         user_id=user.id,
                         subject_id=quiz.subject_id,
+                        concept_id=answer_events.extract_targeted_concept_id(q_obj),
                         question_id=q_obj.id,
                         bank_item_id=extract_bank_item_id(q_obj),
                         quiz_attempt_id=attempt_id,

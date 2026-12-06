@@ -291,6 +291,10 @@ class Settings(BaseSettings):
         default=False,
         description="Enable grounded hint-ladder tutor endpoint POST /api/v1/tutor/hint (defaults OFF)",
     )
+    ENABLE_CONCEPT_TARGETED_PRACTICE: bool = Field(
+        default=False,
+        description="Enable optional concept_id targeting in exam-practice generation (defaults OFF)",
+    )
     HINT_TUTOR_MAX_REQUESTS_PER_QUESTION: int = Field(
         default=8,
         description="Maximum hint requests per (user, question) within the rate-limit window",

@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.quiz import QuizSubmitAnswerItem
@@ -19,6 +19,10 @@ class ExamPracticeGenerateRequest(BaseModel):
     topic: Optional[str] = Field(None, description="Optional specific topic to practice")
     question_count: int = Field(default=10, ge=5, le=20, description="Target question count (5-20)")
     year: Optional[int] = Field(None, description="Optional exam year for PYQ practice")
+    concept_id: Optional[uuid.UUID] = Field(
+        default=None,
+        description="Optional syllabus concept UUID to focus generation when ENABLE_CONCEPT_TARGETED_PRACTICE is enabled",
+    )
 
 
 class ExamPracticeQuestionResponse(BaseModel):
@@ -61,6 +65,10 @@ class ExamPracticeResponse(BaseModel):
     question_count: int
     estimated_minutes: int
     created_at: datetime
+    concept_targeting: Literal["targeted", "fallback_module", "off"] = Field(
+        default="off",
+        description="Concept targeting status applied for this session: 'targeted', 'fallback_module', or 'off'",
+    )
     questions: List[ExamPracticeQuestionResponse] = Field(default_factory=list)
 
 

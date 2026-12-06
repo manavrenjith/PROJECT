@@ -14,6 +14,7 @@ from sqlalchemy.orm import joinedload, noload, selectinload
 
 from app.core.config import Settings, get_settings
 from app.db.models.academic_document import AcademicDocument
+from app.db.models.concept import Concept
 from app.db.models.document_chunk import DocumentChunk
 from app.db.models.learning_activity import LearningActivity
 from app.db.models.quiz import Quiz, QuizAnswer, QuizAttempt, QuizQuestion
@@ -149,14 +150,71 @@ class ExamPracticeService:
         self.adaptive_service = adaptive_service or get_adaptive_learning_service()
         self._custom_settings = settings is not None
         self.settings = settings or get_settings()
+        self._context_cache = {}
 
-    def _is_question_bank_capture_enabled(self) -> bool:
+    def _active_settings(self) -> Settings:
         if self._custom_settings:
-            return bool(self.settings.ENABLE_QUESTION_BANK_CAPTURE)
+            return self.settings
         current = get_settings()
         if current is not self.settings:
             self.settings = current
-        return bool(self.settings.ENABLE_QUESTION_BANK_CAPTURE)
+        return self.settings
+
+    def _is_question_bank_capture_enabled(self) -> bool:
+        return bool(self._active_settings().ENABLE_QUESTION_BANK_CAPTURE)
+
+    def _filter_retrieved_chunks(
+        self,
+        retrieved_chunks: List[Dict[str, Any]],
+        subject_code: str,
+        target_module: Optional[str],
+        mode: str,
+    ) -> List[Dict[str, Any]]:
+        """Filter retrieved chunks to the target subject and module when present."""
+        if not retrieved_chunks:
+            return retrieved_chunks
+
+        subj_filtered = [
+            c for c in retrieved_chunks
+            if not (c.get("metadata") or {}).get("subject_code")
+            or (c.get("metadata") or {}).get("subject_code", "").upper() == subject_code.upper()
+        ]
+        chunks = subj_filtered if subj_filtered else retrieved_chunks
+
+        if target_module and chunks and mode != "PYQ_PRACTICE":
+            mod_match = re.search(r"\b([1-5])\b", target_module)
+            if mod_match:
+                mod_num = mod_match.group(1)
+
+                def _matches_target_mod(c: Dict[str, Any]) -> bool:
+                    meta = c.get("metadata") or {}
+                    c_mod = str(meta.get("module") or "")
+                    if re.search(rf"\b(?:module|mod|m)?\s*{mod_num}\b", c_mod, re.IGNORECASE):
+                        return True
+                    doc_t = str(meta.get("document_title") or meta.get("title") or "")
+                    if re.search(rf"\b(?:module|mod|m)\s*{mod_num}\b", doc_t, re.IGNORECASE):
+                        return True
+                    fn = str(meta.get("file_name") or "")
+                    if re.search(rf"\b(?:module|mod|m)\s*{mod_num}\b", fn, re.IGNORECASE):
+                        return True
+                    return False
+
+                mod_filtered = [c for c in chunks if _matches_target_mod(c)]
+                if mod_filtered:
+                    chunks = mod_filtered
+
+        return chunks
+
+    def _has_substantive_concept_match(self, chunks: List[Dict[str, Any]], phrase: str) -> bool:
+        """Verify at least one retrieved chunk overlaps substantively with the concept terms."""
+        tokens = self.validator._extract_substantive_tokens(phrase)
+        if not tokens:
+            return True
+        for c in chunks:
+            c_text = (str(c.get("content", "")) + " " + json.dumps(c.get("metadata", {}))).lower()
+            if any(tok.lower() in c_text for tok in tokens):
+                return True
+        return False
 
     @staticmethod
     def _calculate_question_points_distribution(total_questions: int, quiz_type: str = "EXAM_PRACTICE") -> List[int]:
@@ -287,12 +345,17 @@ class ExamPracticeService:
                     detail=f"Subject {subject.code} ({subject.branch}) is outside your academic branch ({student_branch}).",
                 )
 
-        # 2. Question count validation
-        min_q = self.settings.EXAM_PRACTICE_MIN_QUESTION_COUNT
-        max_q = self.settings.EXAM_PRACTICE_MAX_QUESTION_COUNT
+        # 2. Optional Concept-Targeted Practice validation (behind ENABLE_CONCEPT_TARGETED_PRACTICE)
+        active_settings = self._active_settings()
+        targeted_concept: Optional[Concept] = None
+        concept_targeting = "off"
+
+        # 3. Question count validation
+        min_q = active_settings.EXAM_PRACTICE_MIN_QUESTION_COUNT
+        max_q = active_settings.EXAM_PRACTICE_MAX_QUESTION_COUNT
         question_count = max(min_q, min(request.question_count, max_q))
 
-        # 3. Mode validation
+        # 4. Mode validation
         mode = request.mode.upper().strip()
         allowed_modes = {"SUBJECT_PRACTICE", "MODULE_PRACTICE", "WEAK_TOPIC_PRACTICE", "PYQ_PRACTICE"}
         if mode not in allowed_modes:
@@ -301,12 +364,26 @@ class ExamPracticeService:
                 detail=f"Invalid mode '{request.mode}'. Allowed: {', '.join(sorted(allowed_modes))}",
             )
 
-        # 4. Mode-specific handling
+        # 5. Mode-specific handling
         target_topic = request.topic
         target_module = request.module
         exam_year: Optional[int] = request.year
         source_type = "AI_GENERATED"
         pyq_doc_used: Optional[AcademicDocument] = None
+
+        if active_settings.ENABLE_CONCEPT_TARGETED_PRACTICE and request.concept_id is not None:
+            c_stmt = select(Concept).where(
+                Concept.id == request.concept_id,
+                Concept.subject_id == subject.id,
+            )
+            targeted_concept = (await db.execute(c_stmt)).scalar_one_or_none()
+            if targeted_concept is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Concept not found.",
+                )
+            if not target_module and targeted_concept.module:
+                target_module = targeted_concept.module
 
         if mode == "PYQ_PRACTICE":
             # Check for actual uploaded PYQ documents
@@ -336,7 +413,7 @@ class ExamPracticeService:
             if not target_module or not target_module.strip():
                 target_module = "Module 1"
 
-        elif mode == "WEAK_TOPIC_PRACTICE":
+        elif mode == "WEAK_TOPIC_PRACTICE" and targeted_concept is None:
             if not target_topic or not target_topic.strip():
                 # Auto-resolve from weak topics
                 wt_res = await self.get_weak_topics(user, db, subject_id=subject.id)
@@ -349,30 +426,23 @@ class ExamPracticeService:
                         detail="We don't have enough assessment evidence to identify weak topics yet.",
                     )
 
-        # 5. Hybrid Retrieval & Strict Grounding with Context Caching
+        # 6. Hybrid Retrieval & Strict Grounding (try concept-focused retrieval first when enabled)
         branch = subject.branch
         semester = subject.semester
+        accepted_chunks: List[Dict[str, Any]] = []
         search_query = f"{subject.code} {subject.name} {target_topic or ''} {target_module or ''}".strip()
-        if mode == "PYQ_PRACTICE":
-            search_query = f"{subject.code} {subject.name} previous question paper {exam_year or ''}".strip()
 
-        cache_key = (
-            str(subject.id),
-            target_module or "",
-            mode,
-            target_topic or "",
-            str(exam_year) if exam_year else "",
-            branch or "",
-            semester or "",
-        )
-        now_ts = time.time()
-        cached_entry = self._context_cache.get(cache_key)
-
-        if cached_entry and (now_ts - cached_entry[0] < 300):
-            retrieved_chunks = cached_entry[1]
-        else:
-            retrieved_chunks = await self.retrieval.search(
-                query=search_query,
+        if targeted_concept is not None:
+            c_topic = (targeted_concept.topic or "").strip()
+            c_key = (targeted_concept.canonical_key or "").strip()
+            concept_terms = c_topic if c_key.lower() == c_topic.lower() else f"{c_topic} {c_key}".strip()
+            concept_query = (
+                f"{subject.code} {subject.name} {concept_terms} previous question paper {exam_year or ''}".strip()
+                if mode == "PYQ_PRACTICE"
+                else f"{subject.code} {subject.name} {concept_terms} {target_module or ''}".strip()
+            )
+            concept_chunks = await self.retrieval.search(
+                query=concept_query,
                 subject_code=subject.code,
                 module=target_module,
                 branch=branch,
@@ -381,132 +451,156 @@ class ExamPracticeService:
                 top_k=6,
                 db_session=db,
             )
-
-            # Ensure retrieved chunks strictly belong to the requested subject
-            if retrieved_chunks:
-                subj_filtered = [
-                    c for c in retrieved_chunks
-                    if not (c.get("metadata") or {}).get("subject_code")
-                    or (c.get("metadata") or {}).get("subject_code", "").upper() == subject.code.upper()
-                ]
-                if subj_filtered:
-                    retrieved_chunks = subj_filtered
-
-            # Enforce module-specific grounding if target_module is set
-            if target_module and retrieved_chunks and mode != "PYQ_PRACTICE":
-                mod_match = re.search(r"\b([1-5])\b", target_module)
-                if mod_match:
-                    mod_num = mod_match.group(1)
-
-                    def _matches_target_mod(c: Dict[str, Any]) -> bool:
-                        meta = c.get("metadata") or {}
-                        c_mod = str(meta.get("module") or "")
-                        if re.search(rf"\b(?:module|mod|m)?\s*{mod_num}\b", c_mod, re.IGNORECASE):
-                            return True
-                        doc_t = str(meta.get("document_title") or meta.get("title") or "")
-                        if re.search(rf"\b(?:module|mod|m)\s*{mod_num}\b", doc_t, re.IGNORECASE):
-                            return True
-                        fn = str(meta.get("file_name") or "")
-                        if re.search(rf"\b(?:module|mod|m)\s*{mod_num}\b", fn, re.IGNORECASE):
-                            return True
-                        return False
-
-                    mod_filtered = [c for c in retrieved_chunks if _matches_target_mod(c)]
-                    if mod_filtered:
-                        retrieved_chunks = mod_filtered
-
-            # Fallback: if hybrid retrieval returned empty chunks, query verified document_chunks table directly
-            if not retrieved_chunks:
-                dc_stmt = (
-                    select(DocumentChunk, AcademicDocument)
-                    .join(AcademicDocument, DocumentChunk.document_id == AcademicDocument.id)
-                    .where(AcademicDocument.subject_id == subject.id)
+            concept_chunks = self._filter_retrieved_chunks(concept_chunks, subject.code, target_module, mode)
+            if concept_chunks:
+                concept_validation = self.validator.validate(
+                    retrieved_chunks=concept_chunks,
+                    query=concept_query,
+                    student_branch=branch,
+                    student_semester=semester,
+                    min_score=0.40 if mode in ("SUBJECT_PRACTICE", "MODULE_PRACTICE") else None,
                 )
-                if mode == "PYQ_PRACTICE":
-                    dc_stmt = dc_stmt.where(AcademicDocument.document_type.in_(["pyq", "question_paper"]))
-                    if pyq_doc_used:
-                        dc_stmt = dc_stmt.where(DocumentChunk.document_id == pyq_doc_used.id)
-                else:
-                    dc_stmt = dc_stmt.where(AcademicDocument.document_type.notin_(["pyq", "question_paper"]))
-                    if target_module:
-                        mod_match = re.search(r"\b([1-5])\b", target_module)
-                        if mod_match:
-                            num = mod_match.group(1)
-                            dc_stmt = dc_stmt.where(
-                                (func.cast(DocumentChunk.metadata_json, String).ilike(f"%{num}%"))
-                                | (AcademicDocument.title.ilike(f"%module{num}%"))
-                                | (AcademicDocument.title.ilike(f"%module {num}%"))
-                                | (AcademicDocument.title.ilike(f"%mod {num}%"))
-                                | (AcademicDocument.file_name.ilike(f"%mod {num}%"))
-                                | (AcademicDocument.file_name.ilike(f"%module {num}%"))
-                                | (AcademicDocument.file_name.ilike(f"%m{num}%"))
-                            )
+                candidate_accepted = (
+                    concept_validation.accepted_chunks
+                    if concept_validation.is_valid
+                    else (concept_chunks if mode == "PYQ_PRACTICE" else [])
+                )
+                if candidate_accepted and self._has_substantive_concept_match(candidate_accepted, concept_terms):
+                    concept_targeting = "targeted"
+                    accepted_chunks = candidate_accepted
+                    search_query = concept_query
+                    target_topic = c_topic
 
-                raw_records = list((await db.execute(dc_stmt.order_by(DocumentChunk.chunk_index).limit(8))).all())
-                if raw_records:
-                    retrieved_chunks = [
-                        {
-                            "chunk_id": str(c.id),
-                            "content": c.content,
-                            "metadata": {
-                                **(c.metadata_json or {}),
-                                "subject_code": subject.code,
-                                "branch": branch or (c.metadata_json or {}).get("branch", "CSE"),
-                                "semester": semester or (c.metadata_json or {}).get("semester", "S7"),
-                                "document_title": doc.title,
-                                "file_name": doc.file_name,
-                                "document_id": str(doc.id),
-                                "module": (c.metadata_json or {}).get("module") or target_module,
-                            },
-                            "score": 0.65,
-                        }
-                        for c, doc in raw_records
-                    ]
+            if concept_targeting != "targeted":
+                logger.info(
+                    f"Concept-targeted retrieval fell back to module-level for concept '{targeted_concept.topic}' ({subject.code})."
+                )
+                concept_targeting = "fallback_module"
+                targeted_concept = None
 
-            if retrieved_chunks:
-                self._context_cache[cache_key] = (now_ts, retrieved_chunks)
+        if concept_targeting != "targeted":
+            search_query = f"{subject.code} {subject.name} {target_topic or ''} {target_module or ''}".strip()
+            if mode == "PYQ_PRACTICE":
+                search_query = f"{subject.code} {subject.name} previous question paper {exam_year or ''}".strip()
 
+            cache_key = (
+                str(subject.id),
+                target_module or "",
+                mode,
+                target_topic or "",
+                str(exam_year) if exam_year else "",
+                branch or "",
+                semester or "",
+            )
+            now_ts = time.time()
+            cached_entry = self._context_cache.get(cache_key)
 
-        # 5B. Topic Grounding Validation: verify requested topic exists in academic material
-        if target_topic and target_topic.strip():
-            topic_substantive = self.validator._extract_substantive_tokens(target_topic)
-            if topic_substantive:
-                has_topic_match = False
-                for c in retrieved_chunks:
-                    c_text = (c.get("content", "") + " " + json.dumps(c.get("metadata", {}))).lower()
-                    if any(t.lower() in c_text for t in topic_substantive):
-                        has_topic_match = True
-                        break
-                if not has_topic_match:
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail=f"Requested topic '{target_topic}' could not be verified in KTU academic materials for {subject.code}.",
+            if cached_entry and (now_ts - cached_entry[0] < 300):
+                retrieved_chunks = cached_entry[1]
+            else:
+                retrieved_chunks = await self.retrieval.search(
+                    query=search_query,
+                    subject_code=subject.code,
+                    module=target_module,
+                    branch=branch,
+                    semester=semester,
+                    document_type="pyq" if mode == "PYQ_PRACTICE" else None,
+                    top_k=6,
+                    db_session=db,
+                )
+                retrieved_chunks = self._filter_retrieved_chunks(retrieved_chunks, subject.code, target_module, mode)
+
+                # Fallback: if hybrid retrieval returned empty chunks, query verified document_chunks table directly
+                if not retrieved_chunks:
+                    dc_stmt = (
+                        select(DocumentChunk, AcademicDocument)
+                        .join(AcademicDocument, DocumentChunk.document_id == AcademicDocument.id)
+                        .where(AcademicDocument.subject_id == subject.id)
                     )
+                    if mode == "PYQ_PRACTICE":
+                        dc_stmt = dc_stmt.where(AcademicDocument.document_type.in_(["pyq", "question_paper"]))
+                        if pyq_doc_used:
+                            dc_stmt = dc_stmt.where(DocumentChunk.document_id == pyq_doc_used.id)
+                    else:
+                        dc_stmt = dc_stmt.where(AcademicDocument.document_type.notin_(["pyq", "question_paper"]))
+                        if target_module:
+                            mod_match = re.search(r"\b([1-5])\b", target_module)
+                            if mod_match:
+                                num = mod_match.group(1)
+                                dc_stmt = dc_stmt.where(
+                                    (func.cast(DocumentChunk.metadata_json, String).ilike(f"%{num}%"))
+                                    | (AcademicDocument.title.ilike(f"%module{num}%"))
+                                    | (AcademicDocument.title.ilike(f"%module {num}%"))
+                                    | (AcademicDocument.title.ilike(f"%mod {num}%"))
+                                    | (AcademicDocument.file_name.ilike(f"%mod {num}%"))
+                                    | (AcademicDocument.file_name.ilike(f"%module {num}%"))
+                                    | (AcademicDocument.file_name.ilike(f"%m{num}%"))
+                                )
 
-        # 6. Validate retrieval relevance (Hallucination Protection)
-        validation = self.validator.validate(
-            retrieved_chunks=retrieved_chunks,
-            query=search_query,
-            student_branch=branch,
-            student_semester=semester,
-            min_score=0.40 if mode in ("SUBJECT_PRACTICE", "MODULE_PRACTICE") else None,
-        )
+                    raw_records = list((await db.execute(dc_stmt.order_by(DocumentChunk.chunk_index).limit(8))).all())
+                    if raw_records:
+                        retrieved_chunks = [
+                            {
+                                "chunk_id": str(c.id),
+                                "content": c.content,
+                                "metadata": {
+                                    **(c.metadata_json or {}),
+                                    "subject_code": subject.code,
+                                    "branch": branch or (c.metadata_json or {}).get("branch", "CSE"),
+                                    "semester": semester or (c.metadata_json or {}).get("semester", "S7"),
+                                    "document_title": doc.title,
+                                    "file_name": doc.file_name,
+                                    "document_id": str(doc.id),
+                                    "module": (c.metadata_json or {}).get("module") or target_module,
+                                },
+                                "score": 0.65,
+                            }
+                            for c, doc in raw_records
+                        ]
 
-        if not validation.is_valid and mode != "PYQ_PRACTICE":
-            logger.warning(
-                f"Exam practice generation rejected for '{search_query}'. Reason: {validation.rejection_reason}"
-            )
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"I could not find sufficient KTU academic material to generate this practice session.",
+                if retrieved_chunks:
+                    self._context_cache[cache_key] = (now_ts, retrieved_chunks)
+
+            # 5B. Topic Grounding Validation: verify requested topic exists in academic material
+            if target_topic and target_topic.strip():
+                topic_substantive = self.validator._extract_substantive_tokens(target_topic)
+                if topic_substantive:
+                    has_topic_match = False
+                    for c in retrieved_chunks:
+                        c_text = (c.get("content", "") + " " + json.dumps(c.get("metadata", {}))).lower()
+                        if any(t.lower() in c_text for t in topic_substantive):
+                            has_topic_match = True
+                            break
+                    if not has_topic_match:
+                        raise HTTPException(
+                            status_code=status.HTTP_400_BAD_REQUEST,
+                            detail=f"Requested topic '{target_topic}' could not be verified in KTU academic materials for {subject.code}.",
+                        )
+
+            # 6. Validate retrieval relevance (Hallucination Protection)
+            validation = self.validator.validate(
+                retrieved_chunks=retrieved_chunks,
+                query=search_query,
+                student_branch=branch,
+                student_semester=semester,
+                min_score=0.40 if mode in ("SUBJECT_PRACTICE", "MODULE_PRACTICE") else None,
             )
 
-        accepted_chunks = validation.accepted_chunks if validation.is_valid else retrieved_chunks
-        if not accepted_chunks:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Insufficient KTU academic material is available for this practice session.",
-            )
+            if not validation.is_valid and mode != "PYQ_PRACTICE":
+                logger.warning(
+                    f"Exam practice generation rejected for '{search_query}'. Reason: {validation.rejection_reason}"
+                )
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="I could not find sufficient KTU academic material to generate this practice session.",
+                )
+
+            accepted_chunks = validation.accepted_chunks if validation.is_valid else retrieved_chunks
+            if not accepted_chunks:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Insufficient KTU academic material is available for this practice session.",
+                )
 
         # 7. Format retrieved context with excerpt index and metadata tracking
         context_parts = []
@@ -538,12 +632,20 @@ class ExamPracticeService:
         gen_tokens = min(6000, max(3500, requested_candidate_count * 280 + 800))
 
         sys_prompt = EXAM_PRACTICE_SYSTEM_PROMPT.format(question_count=requested_candidate_count)
+        concept_focus_line = (
+            f"- TARGETED CONCEPT FOCUS: Focus ALL questions specifically on the syllabus concept "
+            f"'{targeted_concept.topic}' (key: '{targeted_concept.canonical_key}'). "
+            f"Set each question's 'concept' field to '{targeted_concept.topic}'.\n"
+            if concept_targeting == "targeted" and targeted_concept is not None
+            else ""
+        )
         if mode == "PYQ_PRACTICE":
             user_prompt = (
                 f"You are extracting questions from a verified KTU Previous Year Question Paper.\n"
                 f"SUBJECT CODE: {subject.code}\n"
                 f"EXAM YEAR: {exam_year or 'KTU Exam'}\n"
-                f"Extract exactly {question_count} questions based strictly on the excerpts.\n\n"
+                f"Extract exactly {question_count} questions based strictly on the excerpts.\n"
+                f"{concept_focus_line}\n"
                 f"<academic_context>\n{retrieved_text}\n</academic_context>"
             )
         else:
@@ -552,6 +654,7 @@ class ExamPracticeService:
                 f"CRITICAL ACADEMIC & MODULE GROUNDING REQUIREMENTS:\n"
                 f"- Selected Subject: {subject.code} - {subject.name}\n"
                 f"- Selected Module: {target_module or 'All Modules'}\n"
+                f"{concept_focus_line}"
                 f"- All questions MUST test core engineering principles, mechanisms, protocols, architectures, algorithms, or technical problem solving.\n"
                 f"- ABSOLUTELY FORBIDDEN: Do NOT ask about course codes ({subject.code}), course syllabus outlines, textbook authors/publishers, accreditation bodies (NBA/NAAC/AICTE), PO/CO frameworks, or document metadata.\n"
                 f"- Do NOT use filler phrases like 'According to the material...' or 'As per standard academic guidelines...'. Test the technical concept directly.\n"
@@ -741,7 +844,8 @@ class ExamPracticeService:
                     f"- Return valid JSON matching the schema with exactly {fetch_count} questions in the 'questions' array. Return a raw JSON object.\n\n"
                     f"SUBJECT CODE: {subject.code}\n"
                     f"MODULE: {target_module or 'All Modules'}\n"
-                    f"TOPIC: {target_topic or 'Comprehensive Curriculum'}\n\n"
+                    f"TOPIC: {target_topic or 'Comprehensive Curriculum'}\n"
+                    f"{concept_focus_line}\n"
                     f"<academic_context>\n{retrieved_text}\n</academic_context>"
                 )
                 try:
@@ -778,6 +882,19 @@ class ExamPracticeService:
         session_desc = parsed_data.get("description") or f"KTU Exam practice session for {subject.code}."
         practice_quiz_type = "PYQ_PRACTICE" if mode == "PYQ_PRACTICE" else "EXAM_PRACTICE"
 
+        quiz_meta: Dict[str, Any] = {
+            "exam_practice": True,
+            "mode": mode,
+            "source_type": source_type,
+            "exam_year": exam_year,
+            "target_topic": target_topic,
+            "target_module": target_module,
+        }
+        if concept_targeting != "off":
+            quiz_meta["concept_targeting"] = concept_targeting
+        if concept_targeting == "targeted" and targeted_concept is not None:
+            quiz_meta["targeted_concept_id"] = str(targeted_concept.id)
+
         quiz = Quiz(
             id=uuid.uuid4(),
             user_id=user.id,
@@ -791,14 +908,7 @@ class ExamPracticeService:
             status="PENDING",
             question_count=len(questions_list),
             estimated_minutes=max(5, len(questions_list) * 2),
-            metadata_json={
-                "exam_practice": True,
-                "mode": mode,
-                "source_type": source_type,
-                "exam_year": exam_year,
-                "target_topic": target_topic,
-                "target_module": target_module,
-            },
+            metadata_json=quiz_meta,
         )
         if persist:
             db.add(quiz)
@@ -820,7 +930,11 @@ class ExamPracticeService:
 
             c_ans = str(q_dict.get("correct_answer", "")).strip()
             expl = str(q_dict.get("explanation", "")).strip()
-            concept = str(q_dict.get("concept") or target_topic or "Academic Concept").strip()
+            concept = (
+                targeted_concept.topic
+                if concept_targeting == "targeted" and targeted_concept is not None
+                else str(q_dict.get("concept") or target_topic or "Academic Concept").strip()
+            )
             possible_pts = pts_dist[idx - 1] if idx - 1 < len(pts_dist) else 1
 
             # Resolve source excerpt metadata
@@ -832,6 +946,22 @@ class ExamPracticeService:
             chosen_doc_id = matched_chunk.get("document_id") if matched_chunk else None
             chosen_chunk_id = matched_chunk.get("chunk_id") if matched_chunk else None
             chosen_ref = (matched_chunk.get("document_title") or matched_chunk.get("file_name")) if matched_chunk else None
+
+            q_meta: Dict[str, Any] = {
+                "source_type": source_type,
+                "exam_year": exam_year,
+                "source_document_id": chosen_doc_id,
+                "source_chunk_id": chosen_chunk_id,
+                "source_reference": chosen_ref,
+                "concept": concept,
+                "grounding_evidence": q_dict.get("grounding_evidence"),
+                "subject_code": subject.code,
+                "module": target_module,
+                "possible_points": possible_pts,
+            }
+            if concept_targeting == "targeted" and targeted_concept is not None:
+                q_meta["targeted_concept_id"] = str(targeted_concept.id)
+                q_meta["targeted_concept_key"] = targeted_concept.canonical_key
 
             q_obj = QuizQuestion(
                 id=uuid.uuid4(),
@@ -845,18 +975,7 @@ class ExamPracticeService:
                 source_chunk_ids=[chosen_chunk_id] if chosen_chunk_id else [c["chunk_id"] for c in chunk_lookup.values()],
                 module=target_module,
                 topic=concept,
-                metadata_json={
-                    "source_type": source_type,
-                    "exam_year": exam_year,
-                    "source_document_id": chosen_doc_id,
-                    "source_chunk_id": chosen_chunk_id,
-                    "source_reference": chosen_ref,
-                    "concept": concept,
-                    "grounding_evidence": q_dict.get("grounding_evidence"),
-                    "subject_code": subject.code,
-                    "module": target_module,
-                    "possible_points": possible_pts,
-                },
+                metadata_json=q_meta,
             )
             valid_questions.append(q_obj)
             if persist:
@@ -871,8 +990,13 @@ class ExamPracticeService:
                     for q_obj in valid_questions:
                         q_meta = q_obj.metadata_json or {}
                         resolved_concept_id = None
+                        if q_meta.get("targeted_concept_id"):
+                            try:
+                                resolved_concept_id = uuid.UUID(str(q_meta["targeted_concept_id"]))
+                            except Exception:
+                                resolved_concept_id = None
                         c_topic = q_obj.topic or q_meta.get("concept")
-                        if c_topic and is_usable_topic(c_topic):
+                        if resolved_concept_id is None and c_topic and is_usable_topic(c_topic):
                             try:
                                 async with db.begin_nested():
                                     c_row = await resolve_concept(
@@ -957,6 +1081,7 @@ class ExamPracticeService:
                 question_count=len(q_responses),
                 estimated_minutes=max(5, len(q_responses) * 2),
                 created_at=datetime.now(timezone.utc),
+                concept_targeting=concept_targeting,  # type: ignore[arg-type]
                 questions=q_responses,
             )
 
@@ -1188,6 +1313,9 @@ class ExamPracticeService:
                 )
             )
 
+        quiz_meta = quiz.metadata_json or {}
+        raw_targeting = quiz_meta.get("concept_targeting", "off")
+        ct_val = raw_targeting if raw_targeting in ("targeted", "fallback_module", "off") else "off"
         return ExamPracticeResponse(
             id=quiz.id,
             title=quiz.title,
@@ -1202,6 +1330,7 @@ class ExamPracticeService:
             question_count=quiz.question_count,
             estimated_minutes=quiz.estimated_minutes,
             created_at=quiz.created_at,
+            concept_targeting=ct_val,  # type: ignore[arg-type]
             questions=questions_resp,
         )
 

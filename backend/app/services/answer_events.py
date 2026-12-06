@@ -1,7 +1,7 @@
 import logging
 import uuid
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Any, Optional
 from sqlalchemy import select, text
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.exc import IntegrityError
@@ -16,6 +16,28 @@ logger = logging.getLogger("app.services.answer_events")
 
 VALID_SOURCES = {"QUIZ", "EXAM_PRACTICE", "PYQ_PRACTICE", "DAILY_TASK", "TUTOR", "LEGACY"}
 VALID_GRADERS = {"DETERMINISTIC", "RULE", "LLM", "HUMAN", "LEGACY"}
+
+
+def extract_targeted_concept_id(question_obj: Any) -> Optional[uuid.UUID]:
+    """Extract deterministic targeted_concept_id from a QuizQuestion's metadata_json if present."""
+    if question_obj is None:
+        return None
+    meta = (
+        question_obj.get("metadata_json")
+        if isinstance(question_obj, dict)
+        else getattr(question_obj, "metadata_json", None)
+    )
+    if not isinstance(meta, dict):
+        return None
+    raw = meta.get("targeted_concept_id")
+    if raw is None or raw == "":
+        return None
+    if isinstance(raw, uuid.UUID):
+        return raw
+    try:
+        return uuid.UUID(str(raw))
+    except (ValueError, TypeError):
+        return None
 
 
 def map_evaluated_by_to_grader(evaluated_by: Optional[str]) -> str:
