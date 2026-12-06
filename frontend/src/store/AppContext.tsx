@@ -37,7 +37,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     return saved;
   });
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth > 720 : true
+  );
   const [semester, setSemester] = useState('S7 CSE');
   const [points, setPoints] = useState(0);
   const [user, setUser] = useState<User | null>(() => {

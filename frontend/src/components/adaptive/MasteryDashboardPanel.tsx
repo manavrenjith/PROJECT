@@ -83,7 +83,20 @@ export default function MasteryDashboardPanel({
           >
             {isOk ? (
               <>
-                <small style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em' }}>about</small>
+                <em
+                  style={{
+                    position: 'absolute',
+                    zIndex: 2,
+                    transform: 'translateY(-22px)',
+                    fontStyle: 'normal',
+                    fontSize: 9,
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.06em',
+                    color: 'var(--muted)',
+                  }}
+                >
+                  about
+                </em>
                 <span data-testid="projected-score-value">{approxScore}</span>
                 <small>{availMarks ? `/ ${availMarks} marks` : `${sharePct}%`}</small>
               </>
