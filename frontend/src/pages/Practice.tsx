@@ -1,7 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useApp } from '../store/AppContext';
 import { Icon } from '../components/Icons';
+import QuestionTutorControls from '../components/adaptive/QuestionTutorControls';
+import { useAdaptiveFeatures } from '../hooks/useAdaptiveFeatures';
 import { api, apiCache } from '../services/api';
 import type {
   Quiz,
@@ -20,7 +22,13 @@ type ExamPracticeMode = 'PYQ_PRACTICE' | 'SUBJECT_PRACTICE' | 'MODULE_PRACTICE' 
 
 export default function Practice() {
   const { refreshPoints, setPointHistoryOpen } = useApp();
+  const [searchParams] = useSearchParams();
   const [unlockedBadgeModal, setUnlockedBadgeModal] = useState<any>(null);
+
+  const paramSubjectId = searchParams.get('subjectId') || '';
+  const paramMode = searchParams.get('mode') as ExamPracticeMode | null;
+  const paramModule = searchParams.get('module') || '';
+  const paramTopic = searchParams.get('topic') || '';
 
   // Tab State
   const [activeTab, setActiveTab] = useState<PracticeTab>('EXAM_PRACTICE');
@@ -57,12 +65,37 @@ export default function Practice() {
   }));
 
   const [subjects, setSubjects] = useState<SubjectProgressItem[]>(initialSubjects);
-  const [selectedSubjectId, setSelectedSubjectId] = useState<string>(initialSubjects[0]?.subject_id || '');
-  const [examMode, setExamMode] = useState<ExamPracticeMode>('SUBJECT_PRACTICE');
-  const [selectedModule, setSelectedModule] = useState<string>('Module 1');
+  const [selectedSubjectId, setSelectedSubjectId] = useState<string>(
+    paramSubjectId || initialSubjects[0]?.subject_id || ''
+  );
+  const [examMode, setExamMode] = useState<ExamPracticeMode>(
+    paramMode && ['PYQ_PRACTICE', 'SUBJECT_PRACTICE', 'MODULE_PRACTICE', 'WEAK_TOPIC_PRACTICE'].includes(paramMode)
+      ? paramMode
+      : 'SUBJECT_PRACTICE'
+  );
+  const [selectedModule, setSelectedModule] = useState<string>(paramModule || 'Module 1');
   const [selectedWeakTopic, setSelectedWeakTopic] = useState<string>('');
   const [selectedYear, setSelectedYear] = useState<number | undefined>(undefined);
   const [questionCount, setQuestionCount] = useState<number>(10);
+
+  const adaptiveFeatures = useAdaptiveFeatures({
+    subjectId: selectedSubjectId || undefined,
+    probeRead: true,
+    probeHint: true,
+  });
+  const telemetryEnabled =
+    adaptiveFeatures.hint || adaptiveFeatures.mastery || adaptiveFeatures.plan || adaptiveFeatures.concepts;
+
+  // Per-question telemetry state (confidence 1..5, max hint level used, client response_ms)
+  const [quizConfidence, setQuizConfidence] = useState<Record<string, number | undefined>>({});
+  const [quizHintsUsed, setQuizHintsUsed] = useState<Record<string, number>>({});
+  const quizElapsedMs = useRef<Record<string, number>>({});
+  const quizActiveTimer = useRef<{ qId: string; startedAt: number } | null>(null);
+
+  const [examConfidence, setExamConfidence] = useState<Record<string, number | undefined>>({});
+  const [examHintsUsed, setExamHintsUsed] = useState<Record<string, number>>({});
+  const examElapsedMs = useRef<Record<string, number>>({});
+  const examActiveTimer = useRef<{ qId: string; startedAt: number } | null>(null);
 
   const [availability, setAvailability] = useState<ExamPracticeAvailability | null>(null);
   const [loadingAvailability, setLoadingAvailability] = useState(false);
@@ -158,6 +191,9 @@ export default function Practice() {
         setQuiz(res.quiz);
         setQuizIndex(0);
         setQuizAnswers({});
+        setQuizConfidence({});
+        setQuizHintsUsed({});
+        quizElapsedMs.current = {};
         setQuizResult(null);
       } else {
         setQuizError(res.message || 'Sufficient KTU academic material is not available yet.');
@@ -173,11 +209,24 @@ export default function Practice() {
     if (!quiz) return;
     setSubmittingQuiz(true);
     setQuizError(null);
+    if (quizActiveTimer.current) {
+      const cur = quizActiveTimer.current;
+      quizElapsedMs.current[cur.qId] = (quizElapsedMs.current[cur.qId] || 0) + (Date.now() - cur.startedAt);
+      quizActiveTimer.current = null;
+    }
     try {
-      const payload = quiz.questions.map((q) => ({
-        question_id: q.id,
-        answer: quizAnswers[q.id] || '',
-      }));
+      const payload = quiz.questions.map((q) => {
+        const base: { question_id: string; answer: string; confidence?: number; hints_used?: number; response_ms?: number } = {
+          question_id: q.id,
+          answer: quizAnswers[q.id] || '',
+        };
+        if (telemetryEnabled) {
+          if (quizConfidence[q.id] !== undefined) base.confidence = quizConfidence[q.id];
+          if (quizHintsUsed[q.id] !== undefined) base.hints_used = quizHintsUsed[q.id];
+          if (quizElapsedMs.current[q.id] !== undefined) base.response_ms = Math.max(0, Math.round(quizElapsedMs.current[q.id]));
+        }
+        return base;
+      });
       const submitRes = await api.quizzes.submit(quiz.id, payload);
       setQuizResult(submitRes);
       refreshPoints();
@@ -288,6 +337,9 @@ export default function Practice() {
       setExamPractice(practice);
       setExamIndex(0);
       setExamAnswers({});
+      setExamConfidence({});
+      setExamHintsUsed({});
+      examElapsedMs.current = {};
       setExamResult(null);
     } catch (err: any) {
       setExamError(err?.message || 'Failed to generate exam practice session.');
@@ -300,11 +352,24 @@ export default function Practice() {
     if (!examPractice) return;
     setSubmittingExam(true);
     setExamError(null);
+    if (examActiveTimer.current) {
+      const cur = examActiveTimer.current;
+      examElapsedMs.current[cur.qId] = (examElapsedMs.current[cur.qId] || 0) + (Date.now() - cur.startedAt);
+      examActiveTimer.current = null;
+    }
     try {
-      const payload = examPractice.questions.map((q) => ({
-        question_id: q.id,
-        answer: examAnswers[q.id] || '',
-      }));
+      const payload = examPractice.questions.map((q) => {
+        const base: { question_id: string; answer: string; confidence?: number; hints_used?: number; response_ms?: number } = {
+          question_id: q.id,
+          answer: examAnswers[q.id] || '',
+        };
+        if (telemetryEnabled) {
+          if (examConfidence[q.id] !== undefined) base.confidence = examConfidence[q.id];
+          if (examHintsUsed[q.id] !== undefined) base.hints_used = examHintsUsed[q.id];
+          if (examElapsedMs.current[q.id] !== undefined) base.response_ms = Math.max(0, Math.round(examElapsedMs.current[q.id]));
+        }
+        return base;
+      });
       const submitRes = await api.examPractice.submit(examPractice.id, payload);
       setExamResult(submitRes);
       refreshPoints();
@@ -347,6 +412,30 @@ export default function Practice() {
     ? quiz.questions[quizIndex]
     : null;
   const quizAnsweredCount = Object.values(quizAnswers).filter((a) => a && a.trim().length > 0).length;
+
+  useEffect(() => {
+    const now = Date.now();
+    if (examActiveTimer.current) {
+      const prev = examActiveTimer.current;
+      examElapsedMs.current[prev.qId] = (examElapsedMs.current[prev.qId] || 0) + (now - prev.startedAt);
+      examActiveTimer.current = null;
+    }
+    if (currentExamQuestion && !examResult) {
+      examActiveTimer.current = { qId: currentExamQuestion.id, startedAt: now };
+    }
+  }, [currentExamQuestion?.id, examResult]);
+
+  useEffect(() => {
+    const now = Date.now();
+    if (quizActiveTimer.current) {
+      const prev = quizActiveTimer.current;
+      quizElapsedMs.current[prev.qId] = (quizElapsedMs.current[prev.qId] || 0) + (now - prev.startedAt);
+      quizActiveTimer.current = null;
+    }
+    if (currentQuizQuestion && !quizResult) {
+      quizActiveTimer.current = { qId: currentQuizQuestion.id, startedAt: now };
+    }
+  }, [currentQuizQuestion?.id, quizResult]);
 
   return (
     <>
@@ -526,6 +615,27 @@ export default function Practice() {
                         Deterministic keyword and syllabus context evaluation applied server-side.
                       </small>
                     </div>
+                  )}
+
+                  {currentExamQuestion && (
+                    <QuestionTutorControls
+                      key={currentExamQuestion.id}
+                      questionId={currentExamQuestion.id}
+                      source="exam_practice"
+                      subjectId={examPractice.subject_id || selectedSubjectId}
+                      concept={currentExamQuestion.topic || examPractice.topic}
+                      showHintButton={adaptiveFeatures.hint}
+                      showConfidenceInput={adaptiveFeatures.mastery || adaptiveFeatures.plan}
+                      confidence={examConfidence[currentExamQuestion.id]}
+                      onConfidenceChange={(val) =>
+                        setExamConfidence((prev) => ({ ...prev, [currentExamQuestion.id]: val }))
+                      }
+                      maxHintLevelUsed={examHintsUsed[currentExamQuestion.id] || 0}
+                      onMaxHintLevelChange={(lvl) =>
+                        setExamHintsUsed((prev) => ({ ...prev, [currentExamQuestion.id]: lvl }))
+                      }
+                      disabled={submittingExam}
+                    />
                   )}
 
                   {examError && (
@@ -1418,6 +1528,27 @@ export default function Practice() {
                       Short answers are evaluated against KTU syllabus context.
                     </small>
                   </div>
+                )}
+
+                {currentQuizQuestion && (
+                  <QuestionTutorControls
+                    key={currentQuizQuestion.id}
+                    questionId={currentQuizQuestion.id}
+                    source="quiz"
+                    subjectId={selectedSubjectId || undefined}
+                    concept={currentQuizQuestion.topic || quiz.topic}
+                    showHintButton={adaptiveFeatures.hint}
+                    showConfidenceInput={adaptiveFeatures.mastery || adaptiveFeatures.plan}
+                    confidence={quizConfidence[currentQuizQuestion.id]}
+                    onConfidenceChange={(val) =>
+                      setQuizConfidence((prev) => ({ ...prev, [currentQuizQuestion.id]: val }))
+                    }
+                    maxHintLevelUsed={quizHintsUsed[currentQuizQuestion.id] || 0}
+                    onMaxHintLevelChange={(lvl) =>
+                      setQuizHintsUsed((prev) => ({ ...prev, [currentQuizQuestion.id]: lvl }))
+                    }
+                    disabled={submittingQuiz}
+                  />
                 )}
 
                 {quizError && (

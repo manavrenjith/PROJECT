@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from './Icons';
 import { api } from '../services/api';
+import { useAdaptiveFeatures } from '../hooks/useAdaptiveFeatures';
+import QuestionTutorControls from './adaptive/QuestionTutorControls';
 import type {
   DailyTask,
   DailyTaskVerificationQuestion,
@@ -29,8 +31,24 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
   const [userAnswers, setUserAnswers] = useState<Record<string, string>>({});
   const [testResult, setTestResult] = useState<DailyTaskVerificationResult | null>(null);
   const [testError, setTestError] = useState<string | null>(null);
+  const [testConfidence, setTestConfidence] = useState<Record<string, number>>({});
+  const [testHintsUsed, setTestHintsUsed] = useState<Record<string, number>>({});
+  const testLastInteractionRef = useRef<number>(Date.now());
+  const testResponseMsRef = useRef<Record<string, number>>({});
 
   const stagedTestKeys = useRef<Set<string>>(new Set());
+
+  const adaptiveFeatures = useAdaptiveFeatures({
+    probeRead: isTestModalOpen,
+    probeHint: isTestModalOpen,
+  });
+
+  const recordQuestionTiming = (questionId: string) => {
+    const now = Date.now();
+    const delta = Math.max(0, now - testLastInteractionRef.current);
+    testResponseMsRef.current[questionId] = (testResponseMsRef.current[questionId] || 0) + delta;
+    testLastInteractionRef.current = now;
+  };
 
   const handleStageTestAnswer = (questionId: string, answer: string) => {
     if (!task || !answer) return;
@@ -86,10 +104,14 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
     setTestError(null);
     setUserAnswers({});
     setTestResult(null);
+    setTestConfidence({});
+    setTestHintsUsed({});
+    testResponseMsRef.current = {};
 
     try {
       const quizRes = await api.dailyTasks.generateVerification(task.id);
       setTestQuestions(quizRes.questions || []);
+      testLastInteractionRef.current = Date.now();
       setTestStage('TAKING');
     } catch (err: any) {
       setTestError(err?.message || 'Failed to generate verification quiz. Please try again.');
@@ -102,10 +124,28 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
     setTestStage('SUBMITTING');
     setTestError(null);
 
-    const answersPayload = testQuestions.map((q) => ({
-      question_id: q.id,
-      answer: userAnswers[q.id] || '',
-    }));
+    const includeTelemetry =
+      adaptiveFeatures.plan || adaptiveFeatures.mastery || adaptiveFeatures.concepts || adaptiveFeatures.hint;
+    const answersPayload = testQuestions.map((q) => {
+      const base: {
+        question_id: string;
+        answer: string;
+        confidence?: number;
+        hints_used?: number;
+        response_ms?: number;
+      } = {
+        question_id: q.id,
+        answer: userAnswers[q.id] || '',
+      };
+      if (includeTelemetry) {
+        if (testConfidence[q.id] !== undefined) base.confidence = testConfidence[q.id];
+        if ((testHintsUsed[q.id] || 0) > 0) base.hints_used = testHintsUsed[q.id];
+        if (testResponseMsRef.current[q.id] !== undefined) {
+          base.response_ms = testResponseMsRef.current[q.id];
+        }
+      }
+      return base;
+    });
 
     try {
       const result = await api.dailyTasks.submitVerification(task.id, answersPayload);
@@ -649,6 +689,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                                   key={optIdx}
                                   type="button"
                                   onClick={() => {
+                                    recordQuestionTiming(q.id);
                                     setUserAnswers((prev) => ({ ...prev, [q.id]: opt }));
                                     handleStageTestAnswer(q.id, opt);
                                   }}
@@ -693,10 +734,16 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                             rows={3}
                             placeholder="Type your concise answer based on what you studied..."
                             value={userAnswers[q.id] || ''}
+                            onFocus={() => {
+                              testLastInteractionRef.current = Date.now();
+                            }}
                             onChange={(e) =>
                               setUserAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
                             }
-                            onBlur={(e) => handleStageTestAnswer(q.id, e.target.value)}
+                            onBlur={(e) => {
+                              recordQuestionTiming(q.id);
+                              handleStageTestAnswer(q.id, e.target.value);
+                            }}
                             style={{
                               width: '100%',
                               background: 'var(--panel2)',
@@ -712,6 +759,29 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                             }}
                           />
                         )}
+                        <QuestionTutorControls
+                          questionId={q.id}
+                          source="daily_task"
+                          subjectId={task?.subject_id}
+                          concept={task?.topic}
+                          showHintButton={adaptiveFeatures.hint}
+                          showConfidenceInput={
+                            adaptiveFeatures.plan || adaptiveFeatures.mastery || adaptiveFeatures.concepts
+                          }
+                          confidence={testConfidence[q.id]}
+                          onConfidenceChange={(val) =>
+                            setTestConfidence((prev) => {
+                              const next = { ...prev };
+                              if (val === undefined) delete next[q.id];
+                              else next[q.id] = val;
+                              return next;
+                            })
+                          }
+                          maxHintLevelUsed={testHintsUsed[q.id] || 0}
+                          onMaxHintLevelChange={(lvl) =>
+                            setTestHintsUsed((prev) => ({ ...prev, [q.id]: lvl }))
+                          }
+                        />
                       </div>
                     );
                   })}
