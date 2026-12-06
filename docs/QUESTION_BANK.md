@@ -123,3 +123,24 @@ All commands run from `backend/`:
 2. Review drafts via CSV to build `>= 5` `REVIEWED` items per core concept, then run `bank_freeze_heldout.py`.
 3. Wire `select_items` behind a separate feature flag for pilot practice delivery and ensure `QuizQuestion.metadata_json["bank_item_id"]` is populated so submissions log `answer_events.bank_item_id`.
 4. After collecting `>= 30` responses per item, evaluate integrating per-item difficulty into `app/learner/`.
+
+---
+
+## 7. Automated Draft Generation, Triage & Spot-Check Review Policy
+
+To scale question bank curation without letting unchecked LLM output enter evaluation sets:
+
+1. **Generate candidate drafts** (`scripts/bank_generate_drafts.py`):
+   - Fills concepts below target count (default `6`) via `HybridRetrievalService` + `RetrievalValidationService` (skips abstaining concepts) and `LLMService`, persisting idempotent `DRAFT` items via `capture_draft`. Supports `--dry-run`, `--max-items`, `--max-llm-calls`, `--concept`, `--seed`.
+2. **Run pure + answerability triage** (`app/learner/triage.py`, `app/services/bank_triage.py`, `scripts/bank_triage.py`):
+   - **Structural checks**: `MIN_STEM_CHARS=15`, `MAX_STEM_CHARS=1200`, `MCQ_EXPECTED_OPTIONS=4` distinct non-empty options with exactly one matching `correct_answer`, `MIN_SHORT_KEY_POINTS=2` distinct key points for `SHORT`/`LONG`, and no verbatim answer leakage in stem.
+   - **Quality checks**: Delegates to `QuestionQualityGate.validate_question` (`app/services/question_quality.py`).
+   - **Near-duplicate check**: Checks `content_hash` collision plus substantive token Jaccard similarity (`NEAR_DUPLICATE_JACCARD_THRESHOLD = 0.80`).
+   - **Second-pass answerability check**: Calls `LLMService` seeing ONLY the cited passage + stem + options (never keys); requires exact option agreement for MCQ or key-point token overlap `>= 0.50` (`SHORT_KEYPOINT_OVERLAP_THRESHOLD`) for SHORT.
+   - Writes results to a git-ignored JSONL sidecar under `evaluation/bank_triage/<SUBJECT>_triage.jsonl` (`AUTO_PASS`, `NEEDS_REVIEW`, `AUTO_REJECT`) without overloading DB columns.
+3. **Human review queues & bulk approval gate**:
+   - Export triage queues with `--queue needs_review` (all `NEEDS_REVIEW` items) or `--queue spot_check` (seeded random `20%` sample of `AUTO_PASS`, minimum `30` when available) via `scripts/bank_export_drafts.py`.
+   - Measure spot-check quality (`n`, approvals, edits, rejects, 95% Wilson CI) via `scripts/bank_spot_check_report.py`.
+   - `scripts/bank_bulk_approve_auto.py` promotes remaining `AUTO_PASS` drafts to `REVIEWED` (stamped with salted hash of `"auto-triage-v1"`) **only if** spot-check has `n >= 30` and unchanged approval rate `>= 0.90` (`90%`).
+   - **Hard Rule (Enforced in Code)**: Auto-approved items may ONLY be used for practice. `freeze_item`, `freeze_heldout_set`, and `scripts/bank_freeze_heldout.py` strictly refuse/exclude items whose `reviewed_by` matches `"auto-triage-v1"` — held-out delayed-test items must be human reviewed.
+
