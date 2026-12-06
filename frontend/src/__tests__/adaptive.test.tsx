@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ApiHttpError } from '../services/api';
 import {
-  probeHintFeature,
-  probeReadFeatures,
+  probeAdaptiveFeatures,
   resetAdaptiveFeatureCache,
 } from '../services/adaptiveFeatures';
 import { readStoredExamDate, writeStoredExamDate } from '../utils/examDateStorage';
+import { buildPracticeSearchParams } from '../utils/practiceLink';
+import ExamPracticeTargetingNotice from '../components/adaptive/ExamPracticeTargetingNotice';
 import MasteryDashboardPanel from '../components/adaptive/MasteryDashboardPanel';
 import TodaysPlanPanel from '../components/adaptive/TodaysPlanPanel';
 import QuestionTutorControls, {
@@ -83,69 +84,129 @@ function makeBaseSummary(overrides: Partial<MasterySummaryResponse> = {}): Maste
   };
 }
 
-test('feature probe treats 404 as feature off without throwing and caches per session', async () => {
+test('feature probe reads /adaptive/features and caches result; falls back cleanly on 404 for older backend', async () => {
   installMemoryStorage({ ktu_ai_auth_token: 'test-token' });
   resetAdaptiveFeatureCache();
 
-  let masteryCalls = 0;
-  let planCalls = 0;
-  let conceptsCalls = 0;
+  let featuresCalls = 0;
+  let readFallbackCalls = 0;
 
-  const first = await probeReadFeatures('subj-1', {
-    mastery: async () => {
-      masteryCalls += 1;
-      throw new ApiHttpError(404, 'Not enabled');
+  const caps = await probeAdaptiveFeatures(undefined, {
+    features: async () => {
+      featuresCalls += 1;
+      return {
+        adaptive_plan: true,
+        mastery_gamification: false,
+        hint_tutor: true,
+        concept_targeted_practice: true,
+      };
     },
-    plan: async () => {
-      planCalls += 1;
-      return { ok: true };
+    readFallback: {
+      mastery: async () => {
+        readFallbackCalls += 1;
+        return {};
+      },
+      plan: async () => ({}),
+      concepts: async () => ({}),
     },
-    concepts: async () => {
-      conceptsCalls += 1;
+  });
+
+  assert.equal(caps.probedReadEndpoints, true);
+  assert.equal(caps.probedHint, true);
+  assert.equal(caps.plan, true);
+  assert.equal(caps.concepts, true);
+  assert.equal(caps.mastery, false);
+  assert.equal(caps.hint, true);
+  assert.equal(caps.conceptTargetedPractice, true);
+  assert.equal(readFallbackCalls, 0);
+
+  // Subsequent probe hits session cache
+  const cached = await probeAdaptiveFeatures(undefined, {
+    features: async () => {
+      featuresCalls += 1;
+      return {
+        adaptive_plan: false,
+        mastery_gamification: false,
+        hint_tutor: false,
+        concept_targeted_practice: false,
+      };
+    },
+  });
+  assert.equal(featuresCalls, 1);
+  assert.equal(cached.conceptTargetedPractice, true);
+
+  // Older backend returning 404 on /adaptive/features falls back to 3 read probes without error
+  resetAdaptiveFeatureCache();
+  const fallbackCaps = await probeAdaptiveFeatures('subj-1', {
+    features: async () => {
       throw new ApiHttpError(404, 'Not found');
     },
-  });
-
-  assert.equal(first.probedReadEndpoints, true);
-  assert.equal(first.mastery, false);
-  assert.equal(first.plan, true);
-  assert.equal(first.concepts, false);
-
-  const second = await probeReadFeatures('subj-1', {
-    mastery: async () => {
-      masteryCalls += 1;
-      return {};
-    },
-    plan: async () => {
-      planCalls += 1;
-      return {};
-    },
-    concepts: async () => {
-      conceptsCalls += 1;
-      return {};
+    readFallback: {
+      mastery: async () => {
+        throw new ApiHttpError(404, 'Not enabled');
+      },
+      plan: async () => ({ ok: true }),
+      concepts: async () => {
+        throw new ApiHttpError(404, 'Not found');
+      },
     },
   });
 
-  assert.equal(second.plan, true);
-  assert.equal(masteryCalls, 1);
-  assert.equal(planCalls, 1);
-  assert.equal(conceptsCalls, 1);
+  assert.equal(fallbackCaps.probedReadEndpoints, true);
+  assert.equal(fallbackCaps.probedHint, true);
+  assert.equal(fallbackCaps.mastery, false);
+  assert.equal(fallbackCaps.plan, true);
+  assert.equal(fallbackCaps.concepts, false);
+  assert.equal(fallbackCaps.hint, false);
+  assert.equal(fallbackCaps.conceptTargetedPractice, false);
+});
 
-  const hintOn = await probeHintFeature(async () => {
-    throw new ApiHttpError(404, 'Question not found.');
+test('concept-targeted practice link and notice render practising concept or quiet module fallback', () => {
+  const targetedQs = buildPracticeSearchParams({
+    subjectId: 'subj-1',
+    moduleLabel: 'Module 2',
+    topicLabel: 'Alpha Beta Pruning',
+    conceptId: 'concept-123',
+    conceptTargetedEnabled: true,
   });
-  assert.equal(hintOn, true);
+  assert.match(targetedQs, /conceptId=concept-123/);
+  assert.match(targetedQs, /mode=MODULE_PRACTICE/);
 
-  resetAdaptiveFeatureCache();
-  const hintOff = await probeHintFeature(async () => {
-    throw new ApiHttpError(404, 'Hint tutor is not enabled');
+  const moduleOnlyQs = buildPracticeSearchParams({
+    subjectId: 'subj-1',
+    moduleLabel: 'Module 2',
+    topicLabel: 'Alpha Beta Pruning',
+    conceptId: 'concept-123',
+    conceptTargetedEnabled: false,
   });
-  assert.equal(hintOff, false);
+  assert.doesNotMatch(moduleOnlyQs, /conceptId=/);
+
+  const practisingHtml = renderToStaticMarkup(
+    <ExamPracticeTargetingNotice
+      conceptName="Alpha Beta Pruning"
+      conceptTargeting="targeted"
+      isConceptTargetedEnabled={true}
+      hasConceptId={true}
+    />
+  );
+  assert.match(practisingHtml, /Practising: Alpha Beta Pruning/);
+  assert.doesNotMatch(practisingHtml, /Not enough notes found/);
+
+  const fallbackHtml = renderToStaticMarkup(
+    <ExamPracticeTargetingNotice
+      conceptName="Alpha Beta Pruning"
+      conceptTargeting="fallback_module"
+      isConceptTargetedEnabled={true}
+      hasConceptId={true}
+    />
+  );
+  assert.match(fallbackHtml, /Not enough notes found for this concept, practising the module instead/);
+  assert.doesNotMatch(fallbackHtml, /Practising:/);
 });
 
 test('MasteryDashboardPanel renders progress bar and hides projected score when insufficient_evidence', () => {
   const summary = makeBaseSummary({
-    projected_score: 77.7, // even if unexpectedly present, component must NOT render a projected number
+    projected_score: 77.7,
     projected_share: null,
     reliability: 'insufficient_evidence',
     student_events_count: 7,

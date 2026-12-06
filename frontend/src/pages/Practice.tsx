@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useApp } from '../store/AppContext';
 import { Icon } from '../components/Icons';
+import ExamPracticeTargetingNotice from '../components/adaptive/ExamPracticeTargetingNotice';
 import QuestionTutorControls from '../components/adaptive/QuestionTutorControls';
 import { useAdaptiveFeatures } from '../hooks/useAdaptiveFeatures';
 import { api, apiCache } from '../services/api';
@@ -29,6 +30,7 @@ export default function Practice() {
   const paramMode = searchParams.get('mode') as ExamPracticeMode | null;
   const paramModule = searchParams.get('module') || '';
   const paramTopic = searchParams.get('topic') || '';
+  const paramConceptId = searchParams.get('conceptId') || '';
 
   // Tab State
   const [activeTab, setActiveTab] = useState<PracticeTab>('EXAM_PRACTICE');
@@ -75,6 +77,8 @@ export default function Practice() {
   );
   const [selectedModule, setSelectedModule] = useState<string>(paramModule || 'Module 1');
   const [selectedWeakTopic, setSelectedWeakTopic] = useState<string>('');
+  const [targetConceptId, setTargetConceptId] = useState<string>(paramConceptId);
+  const [targetConceptName, setTargetConceptName] = useState<string>(paramTopic);
   const [selectedYear, setSelectedYear] = useState<number | undefined>(undefined);
   const [questionCount, setQuestionCount] = useState<number>(10);
 
@@ -332,6 +336,10 @@ export default function Practice() {
         topic: examMode === 'WEAK_TOPIC_PRACTICE' ? selectedWeakTopic : undefined,
         question_count: questionCount,
         year: examMode === 'PYQ_PRACTICE' ? selectedYear : undefined,
+        concept_id:
+          adaptiveFeatures.conceptTargetedPractice && targetConceptId
+            ? targetConceptId
+            : undefined,
       });
 
       setExamPractice(practice);
@@ -444,6 +452,14 @@ export default function Practice() {
           <span className="eyebrow">KTU ACADEMIC EVALUATION & EXAM PREPARATION</span>
           <h1>KTU Practice Engine</h1>
           <p>Practice with verified KTU previous-year questions and syllabus-grounded academic assessments.</p>
+          {activeTab === 'EXAM_PRACTICE' && (
+            <ExamPracticeTargetingNotice
+              conceptName={examPractice?.topic || targetConceptName}
+              conceptTargeting={examPractice?.concept_targeting}
+              isConceptTargetedEnabled={adaptiveFeatures.conceptTargetedPractice}
+              hasConceptId={Boolean(targetConceptId)}
+            />
+          )}
         </div>
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
           <div className="segmented">
@@ -957,7 +973,11 @@ export default function Practice() {
                   </label>
                   <select
                     value={selectedSubjectId}
-                    onChange={(e) => setSelectedSubjectId(e.target.value)}
+                    onChange={(e) => {
+                      setSelectedSubjectId(e.target.value);
+                      setTargetConceptId('');
+                      setTargetConceptName('');
+                    }}
                     style={{
                       width: '100%',
                       background: 'var(--panel3)',

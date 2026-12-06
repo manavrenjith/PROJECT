@@ -245,3 +245,12 @@ class AdaptiveConceptsResponse(BaseModel):
     weights_tagged_items_count: int = 0
     student_events_count: int = 0
     concepts: List[ConceptViewItemResponse] = Field(default_factory=list)
+
+
+class AdaptiveFeaturesResponse(BaseModel):
+    """Capabilities booleans for optional adaptive features (always 200, no DB writes)."""
+
+    adaptive_plan: bool = False
+    mastery_gamification: bool = False
+    hint_tutor: bool = False
+    concept_targeted_practice: bool = False

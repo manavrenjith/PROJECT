@@ -10,13 +10,13 @@ Every adaptive screen and in-quiz control is **strictly gated by backend feature
 
 | Module | Responsibility |
 |---|---|
-| `frontend/src/services/adaptiveFeatures.ts` | Lazily probes adaptive endpoints once per browser session, caches capability flags in memory, and treats HTTP `404` as "feature disabled" (never surfacing an error toast). |
-| `frontend/src/hooks/useAdaptiveFeatures.ts` | React hook subscribing to session capability state (`mastery`, `plan`, `concepts`, `hint`, `probedReadEndpoints`, `probedHint`). |
+| `frontend/src/services/adaptiveFeatures.ts` | Probes `GET /api/v1/adaptive/features` once per browser session, caches capability flags in memory, and falls back gracefully on `404` for older backends without surfacing error toasts. |
+| `frontend/src/hooks/useAdaptiveFeatures.ts` | React hook subscribing to session capability state (`mastery`, `plan`, `concepts`, `hint`, `conceptTargetedPractice`, `probedReadEndpoints`, `probedHint`). |
 | `frontend/src/utils/examDateStorage.ts` | Reads/writes browser-only exam target dates under `localStorage` key `padam_exam_date_<subjectId>`, wrapped in `try/catch` with graceful `storageOk` degradation if storage is blocked or full. |
 
 ### Probe Semantics
-- **Read endpoints** (`mastery`, `plan`, `concepts`): Probed in parallel (`Promise.allSettled`) once the user is authenticated and a `subject_id` is available. HTTP `404` sets that feature flag to `false` silently. Results are cached for the session and cleared automatically on logout (`auth:cleared` / `resetAdaptiveFeatureCache()`).
-- **Hint tutor** (`POST /api/v1/tutor/hint`): Probed only when entering an active quiz, exam practice, or daily task verification session using `question_ref: { source: "quiz", id: "00000000-0000-0000-0000-000000000000" }, level: 1`. Because backend schema validation succeeds before the flag check and nil-UUID lookup, `404 "Hint tutor is not enabled"` marks `hint = false`, while `404 "Question not found."` confirms the endpoint is active without triggering any LLM call.
+- **Capabilities endpoint (`GET /api/v1/adaptive/features`)**: Called once per authenticated session (zero DB writes, always returns `200` with `{ adaptive_plan, mastery_gamification, hint_tutor, concept_targeted_practice }`). Results are cached in memory and cleared on logout (`auth:cleared` / `resetAdaptiveFeatureCache()`).
+- **404 fallback for older backends**: If `/adaptive/features` returns `404`, the probe falls back silently to probing `mastery`, `plan`, and `concepts` once a `subject_id` is available, and sets `hint = false` and `conceptTargetedPractice = false`. Any `404` sets that feature flag to `false` without error toasts.
 
 ---
 
@@ -38,7 +38,7 @@ The **Adaptive Mastery** sidebar link in [AppShell.tsx](file:///d:/adaptive%20tu
    - **Budget Selector**: `20 min`, `45 min` (default), `90 min`.
    - **Cards**: Concept name, module, formatted activity, estimated minutes, expected exam marks gained badge, and collapsible `"Why this?"` explanation panel showing predicted recall, days since last practice, and past-paper evidence (`weight_papers_count`, `weight_items_count`).
    - **Calm Fallback Mode**: When `fallback_used === true`, displays a non-alarming informational banner (`"Using the standard recommendations until you have more history."`) and omits scheduler-only mark gain figures.
-   - **Start Action**: Routes to `/practice` pre-configured for `subjectId` and `MODULE_PRACTICE` scoped to the card's `module` (carrying `topic` context in the URL query string).
+   - **Start Action**: When `concept_targeted_practice` is enabled and the card has `concept_id`, routes to `/practice` with `conceptId`, `module`, and `topic`, sending `concept_id` on generation and displaying `"Practising: <concept>"` in the practice header. If notes for that concept are insufficient, the backend returns `concept_targeting = "fallback_module"` and the UI displays `"Not enough notes found for this concept, practising the module instead"`. When disabled, falls back cleanly to module-level `MODULE_PRACTICE`.
 
 3. **Concept Memory Map (`ConceptMapPanel.tsx`)**
    - Sort controls: `Review due soonest`, `Exam weight (highest)`, `Recall (lowest)`.
@@ -74,6 +74,7 @@ Features rendered only when enabled:
 
 | Endpoint | Used For | Flag-Off Handling (`404`) |
 |---|---|---|
+| `GET /api/v1/adaptive/features` | Session capabilities (`adaptive_plan`, `mastery_gamification`, `hint_tutor`, `concept_targeted_practice`) | Always `200` (if `404` on older backend, falls back to read probes) |
 | `GET /api/v1/adaptive/mastery?subject_id=&exam_date=` | Projected score, streaks, XP, badges, calibration | Cached `mastery = false`; UI hidden |
 | `GET /api/v1/adaptive/plan?subject_id=&minutes=&exam_date=` | Ranked study plan (`20`/`45`/`90` min) + fallback notice | Cached `plan = false`; UI hidden |
 | `GET /api/v1/adaptive/concepts?subject_id=&exam_date=` | Per-module concept list, `p_exam`, 21-day SVG curve | Cached `concepts = false`; UI hidden |
@@ -117,6 +118,6 @@ Captured in synthetic mock mode (`VITE_MOCK_API=1`) across desktop (`1280x800`) 
 ## 6. Known Limitations
 
 1. **Browser-only Exam Date**: Target exam dates are persisted only in client `localStorage` per subject (`padam_exam_date_<subjectId>`). There is no backend user-subject exam date table yet, so dates do not sync across devices.
-2. **Practice Launch Granularity**: Clicking **Start** on a plan item or concept card opens `/practice` pre-set to `MODULE_PRACTICE` for that card's `module` because `ExamPracticeGenerateRequest` currently scopes practice generation by subject and module rather than individual concept IDs.
+2. **Concept Targeting Fallback**: Only `POST /api/v1/exam-practice/generate` accepts optional `concept_id` (`KNOWLEDGE_CHECK` `/quizzes/generate` and `daily_task` verification remain unchanged). If concept-scoped retrieval finds insufficient syllabus notes, generation falls back to `MODULE_PRACTICE` (`concept_targeting = "fallback_module"`).
 3. **Evaluation Scope**: UI rendering and interactions were verified using Node SSR unit tests (`npm test`) and headless Chromium screenshots in `VITE_MOCK_API=1` synthetic mode rather than live LLM/user-study evaluation.
 4. **No Leaderboard**: By design, adaptive mastery metrics stay private to the individual student; existing XP leaderboard pages remain separate and unchanged.

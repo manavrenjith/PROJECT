@@ -506,6 +506,7 @@ export type ExamPracticeGenerateRequest = {
   topic?: string | null;
   question_count?: number;
   year?: number | null;
+  concept_id?: string | null;
 };
 
 export type ExamPracticeQuestion = {
@@ -537,6 +538,7 @@ export type ExamPractice = {
   question_count: number;
   estimated_minutes: number;
   created_at: string;
+  concept_targeting?: 'targeted' | 'fallback_module' | 'off';
   questions: ExamPracticeQuestion[];
 };
 
@@ -1160,4 +1162,11 @@ export type HintResponse = {
   max_level_allowed: number;
   leakage_checked: boolean;
   fallback_used: boolean;
+};
+
+export type AdaptiveFeaturesResponse = {
+  adaptive_plan: boolean;
+  mastery_gamification: boolean;
+  hint_tutor: boolean;
+  concept_targeted_practice: boolean;
 };

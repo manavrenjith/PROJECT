@@ -12,6 +12,7 @@ from app.db.models.user import User
 from app.db.session import get_db
 from app.schemas.adaptive import (
     AdaptiveConceptsResponse,
+    AdaptiveFeaturesResponse,
     AdaptiveNextResponse,
     AdaptivePlanResponse,
     AdaptiveRecommendationsResponse,
@@ -34,6 +35,26 @@ from app.services.mastery_gamification import get_mastery_summary
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/adaptive", tags=["Adaptive Learning & Personalized Study Plan"])
+
+
+@router.get(
+    "/features",
+    response_model=AdaptiveFeaturesResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Get adaptive feature availability booleans",
+    description="Authenticated read-only capability flags for adaptive plan, mastery gamification, hint tutor, and concept-targeted practice.",
+)
+async def get_adaptive_features(
+    current_user: User = Depends(get_current_user),
+) -> AdaptiveFeaturesResponse:
+    """Return adaptive capability flags with zero side effects or DB writes."""
+    settings = get_settings()
+    return AdaptiveFeaturesResponse(
+        adaptive_plan=bool(settings.ENABLE_ADAPTIVE_PLAN),
+        mastery_gamification=bool(settings.ENABLE_MASTERY_GAMIFICATION),
+        hint_tutor=bool(settings.ENABLE_HINT_TUTOR),
+        concept_targeted_practice=bool(settings.ENABLE_CONCEPT_TARGETED_PRACTICE),
+    )
 
 
 @router.get(

@@ -1,12 +1,14 @@
 import type {
   AcademicSubject,
   AdaptiveConceptsResponse,
+  AdaptiveFeaturesResponse,
   AdaptivePlanV2Response,
   DailyTask,
   DailyTaskVerificationQuizResponse,
   DailyTaskVerificationResult,
   ExamPractice,
   ExamPracticeAvailability,
+  ExamPracticeGenerateRequest,
   ExamPracticeResult,
   HintRequestPayload,
   HintResponse,
@@ -580,21 +582,57 @@ export function getMockHint(payload: HintRequestPayload): HintResponse {
   };
 }
 
-export function getMockExamPractice(): ExamPractice {
+export function getMockAdaptiveFeatures(): AdaptiveFeaturesResponse {
+  return {
+    adaptive_plan: true,
+    mastery_gamification: true,
+    hint_tutor: true,
+    concept_targeted_practice: true,
+  };
+}
+
+export function getMockExamPractice(req?: ExamPracticeGenerateRequest): ExamPractice {
+  const targetedConceptId = req?.concept_id || null;
+  let conceptTargeting: 'targeted' | 'fallback_module' | 'off' = 'off';
+  let activeTopic = 'A Star Search';
+  let activeModule = req?.module || 'Module 1';
+
+  if (targetedConceptId) {
+    if (targetedConceptId === 'demo-c-fallback') {
+      conceptTargeting = 'fallback_module';
+    } else {
+      conceptTargeting = 'targeted';
+      const names: Record<string, { topic: string; mod: string }> = {
+        'demo-c-astar': { topic: 'A Star Search', mod: 'Module 1' },
+        'demo-c-heur': { topic: 'Heuristic Admissibility', mod: 'Module 1' },
+        'demo-c-ab': { topic: 'Alpha Beta Pruning', mod: 'Module 2' },
+        'demo-c-csp': { topic: 'Constraint Satisfaction', mod: 'Module 2' },
+        'demo-c-res': { topic: 'Propositional Resolution', mod: 'Module 3' },
+        'demo-c-bn': { topic: 'Bayesian Networks', mod: 'Module 3' },
+      };
+      const match = names[targetedConceptId];
+      if (match) {
+        activeTopic = match.topic;
+        activeModule = match.mod;
+      }
+    }
+  }
+
   return {
     id: 'demo-ep-1',
-    title: 'CST401 Module 1 & 2 Synthetic Practice',
+    title: `CST401 ${activeModule} Synthetic Practice`,
     description: 'Offline mock practice session for UI demonstration.',
     subject_id: MOCK_SUBJECT_ID,
     subject_code: MOCK_SUBJECT_CODE,
-    module: 'Module 1',
-    topic: 'A Star Search',
+    module: activeModule,
+    topic: activeTopic,
     quiz_type: 'EXAM_PRACTICE',
-    mode: 'MODULE_PRACTICE',
+    mode: req?.mode || 'MODULE_PRACTICE',
     status: 'PENDING',
     question_count: 2,
     estimated_minutes: 6,
     created_at: '2026-12-06T10:00:00Z',
+    concept_targeting: conceptTargeting,
     questions: [
       {
         id: 'demo-q-1',

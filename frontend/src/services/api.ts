@@ -58,6 +58,7 @@ import type {
   MasterySummaryResponse,
   HintRequestPayload,
   HintResponse,
+  AdaptiveFeaturesResponse,
 } from '../types';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '');
@@ -571,7 +572,7 @@ export const api = {
     generate: async (data: ExamPracticeGenerateRequest) => {
       if (IS_MOCK_API) {
         const m = await import('../mocks/adaptiveFixtures');
-        return m.getMockExamPractice();
+        return m.getMockExamPractice(data);
       }
       return request<ExamPractice>('/exam-practice/generate', {
         method: 'POST',
@@ -738,6 +739,13 @@ export const api = {
     taskPerformance: () => request<TaskPerformance>('/progress/task-performance'),
   },
   adaptive: {
+    features: async () => {
+      if (IS_MOCK_API) {
+        const m = await import('../mocks/adaptiveFixtures');
+        return m.getMockAdaptiveFeatures();
+      }
+      return request<AdaptiveFeaturesResponse>('/adaptive/features');
+    },
     next: () => request<AdaptiveNextResponse>('/adaptive/next'),
     recommendations: (limit = 3) =>
       request<AdaptiveRecommendationsResponse>(`/adaptive/recommendations?limit=${limit}`),

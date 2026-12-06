@@ -8,6 +8,7 @@ import { useAdaptiveFeatures } from '../hooks/useAdaptiveFeatures';
 import { api, IS_MOCK_API } from '../services/api';
 import { isNotFoundError } from '../services/adaptiveFeatures';
 import { readStoredExamDate, writeStoredExamDate } from '../utils/examDateStorage';
+import { buildPracticeSearchParams } from '../utils/practiceLink';
 import type {
   AcademicSubject,
   AdaptiveConceptsResponse,
@@ -154,17 +155,19 @@ export default function AdaptiveStudy() {
     );
   }
 
-  function launchPractice(moduleLabel?: string | null, topicLabel?: string | null) {
-    const params = new URLSearchParams();
-    if (selectedSubjectId) params.set('subjectId', selectedSubjectId);
-    if (moduleLabel) {
-      params.set('mode', 'MODULE_PRACTICE');
-      params.set('module', moduleLabel);
-    } else {
-      params.set('mode', 'SUBJECT_PRACTICE');
-    }
-    if (topicLabel) params.set('topic', topicLabel);
-    navigate(`/practice?${params.toString()}`);
+  function launchPractice(
+    moduleLabel?: string | null,
+    topicLabel?: string | null,
+    conceptId?: string | null
+  ) {
+    const query = buildPracticeSearchParams({
+      subjectId: selectedSubjectId,
+      moduleLabel,
+      topicLabel,
+      conceptId,
+      conceptTargetedEnabled: features.conceptTargetedPractice,
+    });
+    navigate(`/practice?${query}`);
   }
 
   async function handleMockScenarioChange(next: 'ok' | 'insufficient_evidence' | 'no_weights' | 'fallback') {
@@ -264,7 +267,7 @@ export default function AdaptiveStudy() {
               minutesBudget={minutesBudget}
               onMinutesChange={setMinutesBudget}
               onStartItem={(item: AdaptivePlanItemResponse) =>
-                launchPractice(item.module, item.display_name)
+                launchPractice(item.module, item.display_name, item.concept_id)
               }
             />
           )}
@@ -274,7 +277,9 @@ export default function AdaptiveStudy() {
               data={conceptsData}
               loading={conceptsLoading}
               error={conceptsError}
-              onStartConcept={(c: ConceptViewItem) => launchPractice(c.module, c.display_name)}
+              onStartConcept={(c: ConceptViewItem) =>
+                launchPractice(c.module, c.display_name, c.concept_id)
+              }
             />
           )}
         </div>

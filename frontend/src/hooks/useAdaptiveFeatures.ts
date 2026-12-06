@@ -3,8 +3,7 @@ import { useApp } from '../store/AppContext';
 import { api, IS_MOCK_API } from '../services/api';
 import {
   getCachedAdaptiveFeatures,
-  probeHintFeature,
-  probeReadFeatures,
+  probeAdaptiveFeatures,
   subscribeAdaptiveFeatures,
   type AdaptiveFeatureFlags,
 } from '../services/adaptiveFeatures';
@@ -25,29 +24,22 @@ export function useAdaptiveFeatures(options?: {
 
   useEffect(() => {
     if (!isAuthenticated && !IS_MOCK_API) return;
+    if (options?.probeRead === false && !options?.probeHint) return;
+    const cached = getCachedAdaptiveFeatures();
+    if (cached.probedReadEndpoints && cached.probedHint) return;
+
     let cancelled = false;
-
-    async function runProbes() {
-      if (options?.probeRead !== false && !getCachedAdaptiveFeatures().probedReadEndpoints) {
-        let subjId = options?.subjectId;
-        if (!subjId) {
-          try {
-            const res = await api.academic.getSubjects();
-            subjId = res.items?.[0]?.id;
-          } catch {
-            subjId = undefined;
-          }
-        }
-        if (subjId && !cancelled) {
-          await probeReadFeatures(subjId);
-        }
-      }
-      if (options?.probeHint && !getCachedAdaptiveFeatures().probedHint && !cancelled) {
-        await probeHintFeature();
-      }
+    async function run() {
+      if (cancelled) return;
+      await probeAdaptiveFeatures(options?.subjectId, {
+        features: () => api.adaptive.features(),
+        resolveSubjectId: async () => {
+          const res = await api.academic.getSubjects();
+          return res.items?.[0]?.id;
+        },
+      });
     }
-
-    runProbes();
+    run();
     return () => {
       cancelled = true;
     };
