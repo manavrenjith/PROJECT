@@ -50,6 +50,35 @@ def _has_llm_credentials(settings: Settings) -> bool:
     return bool((settings.GEMINI_API_KEY or "").strip() or (settings.GROQ_API_KEY or "").strip())
 
 
+def _is_transient_rate_limit_error(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    return any(tok in msg for tok in ("429", "rate limit", "rate_limit", "too many requests", "temporarily unavailable", "503"))
+
+
+async def _with_rate_limit_backoff(
+    fn,
+    *,
+    is_retryable_result=None,
+    delays: tuple[float, ...] = (5.0, 12.0, 25.0),
+):
+    """Execute async smoke call with bounded backoff on 429/rate-limit (smoke-only)."""
+    attempt = 0
+    while True:
+        try:
+            res = await fn()
+            if is_retryable_result is not None and is_retryable_result(res) and attempt < len(delays):
+                await asyncio.sleep(delays[attempt])
+                attempt += 1
+                continue
+            return res
+        except Exception as exc:
+            if _is_transient_rate_limit_error(exc) and attempt < len(delays):
+                await asyncio.sleep(delays[attempt])
+                attempt += 1
+                continue
+            raise
+
+
 def _print_outcome(out: StepOutcome) -> None:
     print(f"[{out.status}] {out.name}: {out.reason}")
 
@@ -304,16 +333,19 @@ async def run_smoke(
         else:
             target_cid = uuid.UUID(str(weakest_concept["concept_id"]))
             target_cname = str(weakest_concept.get("display_name") or "")
-            r_gen = await client.post(
-                "/api/v1/exam-practice/generate",
-                json={
-                    "subject_id": subject_id,
-                    "mode": "MODULE_PRACTICE",
-                    "module": weakest_concept.get("module"),
-                    "concept_id": str(target_cid),
-                    "question_count": 5,
-                },
-                headers=headers,
+            r_gen = await _with_rate_limit_backoff(
+                lambda: client.post(
+                    "/api/v1/exam-practice/generate",
+                    json={
+                        "subject_id": subject_id,
+                        "mode": "MODULE_PRACTICE",
+                        "module": weakest_concept.get("module"),
+                        "concept_id": str(target_cid),
+                        "question_count": 5,
+                    },
+                    headers=headers,
+                ),
+                is_retryable_result=lambda resp: resp.status_code in (429, 503),
             )
             if r_gen.status_code != 200:
                 record("llm_targeted_practice_generate", "FAIL", f"HTTP {r_gen.status_code}: {r_gen.text}")
@@ -354,23 +386,31 @@ async def run_smoke(
                         ans_map = {q.id: q.correct_answer for q in q_rows}
 
                     # Level 1 and Level 2 grounded hint check via server-side question_ref (before grading)
+                    await asyncio.sleep(2.0)
                     first_q_id = str(questions[0]["id"])
                     stored_ans = (ans_map.get(uuid.UUID(first_q_id)) or "").strip()
-                    r_h1 = await client.post(
-                        "/api/v1/tutor/hint",
-                        json={
-                            "question_ref": {"source": "exam_practice", "id": first_q_id},
-                            "level": 1,
-                        },
-                        headers=headers,
+                    r_h1 = await _with_rate_limit_backoff(
+                        lambda: client.post(
+                            "/api/v1/tutor/hint",
+                            json={
+                                "question_ref": {"source": "exam_practice", "id": first_q_id},
+                                "level": 1,
+                            },
+                            headers=headers,
+                        ),
+                        is_retryable_result=lambda resp: resp.status_code in (429, 503),
                     )
-                    r_h2 = await client.post(
-                        "/api/v1/tutor/hint",
-                        json={
-                            "question_ref": {"source": "exam_practice", "id": first_q_id},
-                            "level": 2,
-                        },
-                        headers=headers,
+                    await asyncio.sleep(2.0)
+                    r_h2 = await _with_rate_limit_backoff(
+                        lambda: client.post(
+                            "/api/v1/tutor/hint",
+                            json={
+                                "question_ref": {"source": "exam_practice", "id": first_q_id},
+                                "level": 2,
+                            },
+                            headers=headers,
+                        ),
+                        is_retryable_result=lambda resp: resp.status_code in (429, 503),
                     )
                     if r_h1.status_code != 200 or r_h2.status_code != 200:
                         record(
@@ -516,21 +556,27 @@ async def run_smoke(
                         from app.services.bank_triage import triage_draft_items
                         from scripts.bank_generate_drafts import generate_drafts_for_subject
 
+                        await asyncio.sleep(2.0)
                         async with session_factory() as s:
-                            draft_res = await generate_drafts_for_subject(
-                                subject=subject_code,
-                                concept=target_cname,
-                                target_per_concept=3,
-                                max_items=3,
-                                max_llm_calls=10,
-                                seed=42,
-                                db=s,
+                            draft_res = await _with_rate_limit_backoff(
+                                lambda: generate_drafts_for_subject(
+                                    subject=subject_code,
+                                    concept=target_cname,
+                                    target_per_concept=3,
+                                    max_items=3,
+                                    max_llm_calls=10,
+                                    seed=42,
+                                    db=s,
+                                )
                             )
-                            triage_res = await triage_draft_items(
-                                s,
-                                subject=subject_code,
-                                max_llm_calls=10,
-                                seed=42,
+                            await asyncio.sleep(2.0)
+                            triage_res = await _with_rate_limit_backoff(
+                                lambda: triage_draft_items(
+                                    s,
+                                    subject=subject_code,
+                                    max_llm_calls=10,
+                                    seed=42,
+                                )
                             )
                             await s.commit()
                         draft_ok = draft_res.get("drafts_created", 0) >= 1 and sum(

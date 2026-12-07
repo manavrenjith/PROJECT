@@ -1,8 +1,16 @@
 param(
     [switch]$Keep,
+    [Alias("check-env")]
+    [switch]$CheckEnv,
     [string]$SubjectCode = "DEMO101",
-    [string]$LogFile = ""
+    [string]$LogFile = "",
+    [Parameter(ValueFromRemainingArguments = $true)]
+    [string[]]$ExtraArgs
 )
+
+if ($ExtraArgs -contains "--check-env") {
+    $CheckEnv = $true
+}
 
 $ErrorActionPreference = "Stop"
 
@@ -91,13 +99,61 @@ function Run-LoggedPython {
     }
 }
 
+function Test-SmokeEnv {
+    $provider = [Environment]::GetEnvironmentVariable("LLM_PROVIDER", "Process")
+    if ([string]::IsNullOrWhiteSpace($provider)) { $provider = "groq" }
+    $providerNorm = $provider.Trim().ToLowerInvariant()
+
+    if ($providerNorm -eq "groq") {
+        $groqKey = [Environment]::GetEnvironmentVariable("GROQ_API_KEY", "Process")
+        $badPlaceholders = @(
+            "",
+            "PASTE_YOUR_GROQ_KEY_HERE",
+            "your-groq-api-key",
+            "changeme"
+        )
+        $trimmed = if ($groqKey) { $groqKey.Trim() } else { "" }
+        if ([string]::IsNullOrWhiteSpace($trimmed) -or ($badPlaceholders -contains $trimmed) -or $trimmed.StartsWith("your-") -or $trimmed.StartsWith("PASTE_")) {
+            return "GROQ_API_KEY is missing, empty, or still a placeholder in backend/.env (provider=groq). Paste a real Groq key and retry."
+        }
+        return $null
+    }
+    elseif ($providerNorm -eq "gemini") {
+        $gemKey = [Environment]::GetEnvironmentVariable("GEMINI_API_KEY", "Process")
+        $trimmed = if ($gemKey) { $gemKey.Trim() } else { "" }
+        if ([string]::IsNullOrWhiteSpace($trimmed) -or $trimmed.StartsWith("your-") -or $trimmed.StartsWith("PASTE_")) {
+            return "GEMINI_API_KEY is missing, empty, or still a placeholder in backend/.env (provider=gemini)."
+        }
+        return $null
+    }
+    return $null
+}
+
+$loadedBackendEnv = Import-DotEnvSafe (Join-Path $BackendDir ".env")
+$loadedRootEnv = Import-DotEnvSafe (Join-Path $RepoRoot ".env")
+
+if ($CheckEnv) {
+    $envErr = Test-SmokeEnv
+    if ($envErr) {
+        Write-Host "[FAIL] check_env: $envErr"
+        exit 1
+    }
+    $prov = ([Environment]::GetEnvironmentVariable("LLM_PROVIDER", "Process") | ForEach-Object { if ($_) { $_.Trim().ToLowerInvariant() } else { "groq" } })
+    Write-Host "OK (provider=$prov, backend_env_keys_loaded=$loadedBackendEnv)"
+    exit 0
+}
+
+$preflightErr = Test-SmokeEnv
+if ($preflightErr) {
+    Write-Host "[FAIL] preflight: $preflightErr"
+    exit 1
+}
+
 Write-Log "=== PADAM Local Full Smoke (run_id=$RunId, subject=$SubjectCode, keep=$Keep) ==="
 
 try {
-    # 0. Load .env secrets silently (never log values)
+    # 0. Report loaded env key counts silently (never log values)
     $FailedStep = "load_env"
-    $loadedBackendEnv = Import-DotEnvSafe (Join-Path $BackendDir ".env")
-    $loadedRootEnv = Import-DotEnvSafe (Join-Path $RepoRoot ".env")
     $hasGemini = -not [string]::IsNullOrWhiteSpace($env:GEMINI_API_KEY)
     $hasGroq = -not [string]::IsNullOrWhiteSpace($env:GROQ_API_KEY)
     Write-Log "[PASS] load_env: backend_env_keys=$loadedBackendEnv root_env_keys=$loadedRootEnv gemini_key_present=$hasGemini groq_key_present=$hasGroq"

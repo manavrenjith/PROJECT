@@ -4,7 +4,7 @@ import pytest
 
 from app.core.config import Settings
 from app.services.text_extractor import PDFTextExtractor
-from scripts.e2e_smoke import _has_llm_credentials, run_smoke
+from scripts.e2e_smoke import _has_llm_credentials, _with_rate_limit_backoff, run_smoke
 from scripts.ingest_demo_notes import build_synthetic_notes_pdf, ingest_demo_notes
 
 
@@ -55,3 +55,25 @@ async def test_ingest_demo_notes_refuses_non_demo_and_missing_qdrant():
             database_url="sqlite+aiosqlite:///./dev_only.db",
             settings=Settings(APP_ENV="development", QDRANT_URL=""),
         )
+
+
+@pytest.mark.asyncio
+async def test_smoke_rate_limit_backoff_retries_transient_429():
+    calls = 0
+
+    class FakeResp:
+        def __init__(self, code: int):
+            self.status_code = code
+
+    async def flaky_call():
+        nonlocal calls
+        calls += 1
+        return FakeResp(429 if calls < 3 else 200)
+
+    res = await _with_rate_limit_backoff(
+        flaky_call,
+        is_retryable_result=lambda r: r.status_code == 429,
+        delays=(0.0, 0.0, 0.0),
+    )
+    assert res.status_code == 200
+    assert calls == 3

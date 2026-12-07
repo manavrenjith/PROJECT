@@ -171,8 +171,16 @@ bash backend/scripts/verify_migrations_postgres.sh
 
 ### 7.4 One-Command Full Local Smoke (`run_local_full_smoke.ps1`)
 
-Starts throwaway `postgres:16` and `qdrant/qdrant` Docker containers on free ports (pass `-Keep` to inspect them afterward), upgrades Alembic to `head`, seeds `DEMO101`, ingests synthetic `DEMO101` study notes through `DocumentProcessor` (real chunking, `BAAI/bge-small-en-v1.5` embeddings, Qdrant, and BM25), starts `uvicorn` with all 6 adaptive/bank flags on (reading LLM keys from `.env` without printing secrets), runs `e2e_smoke.py --with-llm` (including level 1/2 hint-tutor checks and drafting/triaging 3 bank items), writes a timestamped log, and cleans up on exit:
+#### Environment Files (`backend/.env` and `frontend/.env.local`)
+- **`backend/.env`** (git-ignored, created from `backend/.env.example`): holds backend runtime settings including `LLM_PROVIDER=groq`, `GROQ_MODEL=llama-3.3-70b-versatile`, `GROQ_API_KEY`, and optional `GEMINI_API_KEY=` (leave blank for Groq-only mode). **You only need to paste your real `GROQ_API_KEY`** (replacing `PASTE_YOUR_GROQ_KEY_HERE`). Database, Qdrant, and feature flags are overridden per-run against throwaway containers by the smoke script.
+- **`frontend/.env.local`** (optional, git-ignored, from `frontend/.env.example`): holds `VITE_API_BASE_URL=http://localhost:8000/api/v1` and `VITE_APP_ENV=development` when running the Vite frontend against a local backend.
 
+#### Commands
+1. Validate `.env` first (fails cleanly if `GROQ_API_KEY` is missing or still placeholder, without printing any secret):
+```powershell
+powershell -ExecutionPolicy Bypass -File backend/scripts/run_local_full_smoke.ps1 --check-env
+```
+2. Run the full local smoke (starts throwaway `postgres:16` + `qdrant/qdrant` containers, runs `alembic upgrade head`, seeds `DEMO101`, ingests synthetic notes, starts `uvicorn`, runs `e2e_smoke.py --with-llm`, and cleans up unless `-Keep` is passed):
 ```powershell
 powershell -ExecutionPolicy Bypass -File backend/scripts/run_local_full_smoke.ps1
 ```
