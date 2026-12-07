@@ -3,7 +3,9 @@
 import pytest
 
 from app.core.config import Settings
+from app.services.text_extractor import PDFTextExtractor
 from scripts.e2e_smoke import _has_llm_credentials, run_smoke
+from scripts.ingest_demo_notes import build_synthetic_notes_pdf, ingest_demo_notes
 
 
 def test_has_llm_credentials_checks_configured_provider():
@@ -23,4 +25,33 @@ async def test_e2e_smoke_refuses_production_db():
             subject_code="CST401",
             with_llm=False,
             database_url="postgresql+asyncpg://user:pass@prod.supabase.co:5432/postgres",
+        )
+
+
+def test_build_synthetic_notes_pdf_extractable_for_demo_concepts():
+    pdf_bytes = build_synthetic_notes_pdf()
+    assert pdf_bytes.startswith(b"%PDF-1.4")
+    extracted = PDFTextExtractor().extract_from_bytes(pdf_bytes)
+    assert not extracted.is_empty
+    assert extracted.total_pages == 2
+    assert "A Star Search" in extracted.full_text
+    assert "Alpha Beta Pruning" in extracted.full_text
+    assert "Bayesian Networks" in extracted.full_text
+
+
+@pytest.mark.asyncio
+async def test_ingest_demo_notes_refuses_non_demo_and_missing_qdrant():
+    with pytest.raises(RuntimeError, match="non-DEMO"):
+        await ingest_demo_notes(
+            subject_code="CST401",
+            i_know_this_is_dev=True,
+            database_url="sqlite+aiosqlite:///./dev_only.db",
+            settings=Settings(APP_ENV="development", QDRANT_URL="http://127.0.0.1:6333"),
+        )
+    with pytest.raises(RuntimeError, match="QDRANT_URL"):
+        await ingest_demo_notes(
+            subject_code="DEMO101",
+            i_know_this_is_dev=True,
+            database_url="sqlite+aiosqlite:///./dev_only.db",
+            settings=Settings(APP_ENV="development", QDRANT_URL=""),
         )
