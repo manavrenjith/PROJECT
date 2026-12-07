@@ -288,15 +288,22 @@ async def run_smoke(
         # 6. LLM-dependent steps (only executed when --with-llm AND keys configured)
         if not with_llm:
             record("llm_targeted_practice_generate", "SKIPPED", "--with-llm flag not passed")
+            record("llm_hint_ladder", "SKIPPED", "--with-llm flag not passed")
             record("llm_submit_and_mastery_verify", "SKIPPED", "--with-llm flag not passed")
+            record("llm_draft_and_triage", "SKIPPED", "--with-llm flag not passed")
         elif not _has_llm_credentials(settings):
             record("llm_targeted_practice_generate", "SKIPPED", "LLM provider API key not configured")
+            record("llm_hint_ladder", "SKIPPED", "LLM provider API key not configured")
             record("llm_submit_and_mastery_verify", "SKIPPED", "LLM provider API key not configured")
+            record("llm_draft_and_triage", "SKIPPED", "LLM provider API key not configured")
         elif not weakest_concept or not weakest_concept.get("concept_id"):
             record("llm_targeted_practice_generate", "FAIL", "No weakest concept with concept_id found")
+            record("llm_hint_ladder", "SKIPPED", "Skipped due to prior failure")
             record("llm_submit_and_mastery_verify", "SKIPPED", "Skipped due to prior failure")
+            record("llm_draft_and_triage", "SKIPPED", "Skipped due to prior failure")
         else:
             target_cid = uuid.UUID(str(weakest_concept["concept_id"]))
+            target_cname = str(weakest_concept.get("display_name") or "")
             r_gen = await client.post(
                 "/api/v1/exam-practice/generate",
                 json={
@@ -310,7 +317,9 @@ async def run_smoke(
             )
             if r_gen.status_code != 200:
                 record("llm_targeted_practice_generate", "FAIL", f"HTTP {r_gen.status_code}: {r_gen.text}")
+                record("llm_hint_ladder", "SKIPPED", "Generation failed")
                 record("llm_submit_and_mastery_verify", "SKIPPED", "Generation failed")
+                record("llm_draft_and_triage", "SKIPPED", "Generation failed")
             else:
                 practice = r_gen.json()
                 ct_mode = practice.get("concept_targeting")
@@ -343,6 +352,57 @@ async def run_smoke(
                             .all()
                         )
                         ans_map = {q.id: q.correct_answer for q in q_rows}
+
+                    # Level 1 and Level 2 grounded hint check via server-side question_ref (before grading)
+                    first_q_id = str(questions[0]["id"])
+                    stored_ans = (ans_map.get(uuid.UUID(first_q_id)) or "").strip()
+                    r_h1 = await client.post(
+                        "/api/v1/tutor/hint",
+                        json={
+                            "question_ref": {"source": "exam_practice", "id": first_q_id},
+                            "level": 1,
+                        },
+                        headers=headers,
+                    )
+                    r_h2 = await client.post(
+                        "/api/v1/tutor/hint",
+                        json={
+                            "question_ref": {"source": "exam_practice", "id": first_q_id},
+                            "level": 2,
+                        },
+                        headers=headers,
+                    )
+                    if r_h1.status_code != 200 or r_h2.status_code != 200:
+                        record(
+                            "llm_hint_ladder",
+                            "FAIL",
+                            f"Hint HTTP statuses L1={r_h1.status_code}, L2={r_h2.status_code}",
+                        )
+                    else:
+                        h1 = r_h1.json()
+                        h2 = r_h2.json()
+                        h1_text = str(h1.get("hint") or "")
+                        leaked_ans = (
+                            bool(stored_ans)
+                            and len(stored_ans) >= 3
+                            and stored_ans.lower() in h1_text.lower()
+                        )
+                        cits_h1 = h1.get("citations") or []
+                        cits_h2 = h2.get("citations") or []
+                        hint_ok = (
+                            bool(h1.get("grounded"))
+                            and bool(h2.get("grounded"))
+                            and bool(h1.get("leakage_checked"))
+                            and len(cits_h1) >= 1
+                            and len(cits_h2) >= 1
+                            and not leaked_ans
+                        )
+                        record(
+                            "llm_hint_ladder",
+                            "PASS" if hint_ok else "FAIL",
+                            f"L1 citations={len(cits_h1)} leaked={leaked_ans} leakage_checked={h1.get('leakage_checked')}; "
+                            f"L2 citations={len(cits_h2)} grounded=({h1.get('grounded')},{h2.get('grounded')})",
+                        )
 
                     answers_payload = [
                         {
@@ -450,6 +510,40 @@ async def run_smoke(
                             status_str,
                             f"concept_events {events_before}->{concept_evts_after}, mastery_tx_rows={xp_awarded_first} (retry={xp_awarded_retry}), rec_log {rec_before_llm}->{rec_after_llm}, projected {proj_before}->{proj_after}",
                         )
+
+                    # Draft 3 bank items for the targeted concept (cap --max-llm-calls 10) & run triage
+                    try:
+                        from app.services.bank_triage import triage_draft_items
+                        from scripts.bank_generate_drafts import generate_drafts_for_subject
+
+                        async with session_factory() as s:
+                            draft_res = await generate_drafts_for_subject(
+                                subject=subject_code,
+                                concept=target_cname,
+                                target_per_concept=3,
+                                max_items=3,
+                                max_llm_calls=10,
+                                seed=42,
+                                db=s,
+                            )
+                            triage_res = await triage_draft_items(
+                                s,
+                                subject=subject_code,
+                                max_llm_calls=10,
+                                seed=42,
+                            )
+                            await s.commit()
+                        draft_ok = draft_res.get("drafts_created", 0) >= 1 and sum(
+                            (triage_res.get("counts") or {}).values()
+                        ) >= 1
+                        record(
+                            "llm_draft_and_triage",
+                            "PASS" if draft_ok else "FAIL",
+                            f"concept='{target_cname}' drafts_created={draft_res.get('drafts_created')} "
+                            f"triage_counts={triage_res.get('counts')}",
+                        )
+                    except Exception as draft_exc:
+                        record("llm_draft_and_triage", "FAIL", f"Exception: {draft_exc}")
 
     await engine.dispose()
     return outcomes

@@ -169,3 +169,11 @@ powershell -ExecutionPolicy Bypass -File backend/scripts/verify_migrations_postg
 bash backend/scripts/verify_migrations_postgres.sh
 ```
 
+### 7.4 One-Command Full Local Smoke (`run_local_full_smoke.ps1`)
+
+Starts throwaway `postgres:16` and `qdrant/qdrant` Docker containers on free ports (pass `-Keep` to inspect them afterward), upgrades Alembic to `head`, seeds `DEMO101`, ingests synthetic `DEMO101` study notes through `DocumentProcessor` (real chunking, `BAAI/bge-small-en-v1.5` embeddings, Qdrant, and BM25), starts `uvicorn` with all 6 adaptive/bank flags on (reading LLM keys from `.env` without printing secrets), runs `e2e_smoke.py --with-llm` (including level 1/2 hint-tutor checks and drafting/triaging 3 bank items), writes a timestamped log, and cleans up on exit:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File backend/scripts/run_local_full_smoke.ps1
+```
+
