@@ -38,36 +38,126 @@ from scripts.seed_demo_student import DEFAULT_DEMO_SUBJECT_CODE, assert_dev_data
 DEMO_NOTES_FILENAME = "demo101_synthetic_notes.pdf"
 DEMO_NOTES_TITLE = "DEMO101 Synthetic Study Notes (Modules 1-5)"
 
+SYNTHETIC_MODULE_DOCS: List[Dict[str, Any]] = [
+    {
+        "module": "Module 1",
+        "file_name": "demo101_module1_notes.pdf",
+        "title": "DEMO101 Synthetic Study Notes - Module 1",
+        "pages": [
+            [
+                "[SYNTHETIC DEMO NOTES - NOT REAL COURSE MATERIAL] DEMO101 Module 1: Heuristic Search",
+                "A Star Search is an informed best-first graph search algorithm that evaluates",
+                "every frontier node n using the evaluation function f(n) = g(n) + h(n). Here g(n)",
+                "represents the exact accumulated path cost from the initial start state to node n,",
+                "while h(n) is the heuristic function estimating the cheapest cost from node n to a",
+                "goal state. Unlike Greedy Best-First Search which minimizes h(n) alone and Uniform",
+                "Cost Search which minimizes g(n) alone, A Star Search balances path cost so far",
+                "with estimated remaining cost, expanding minimum-f nodes using a priority queue.",
+                "",
+                "Heuristic Admissibility is the core mathematical property guaranteeing optimal",
+                "paths in tree-search A Star Search. A heuristic function h(n) is admissible if and",
+                "only if 0 <= h(n) <= h*(n) for every node n, where h*(n) denotes the true minimum",
+                "cost from n to the nearest goal state. An admissible heuristic never overestimates",
+                "the remaining distance. For example, straight-line Euclidean distance on a road map",
+                "is admissible, whereas multiplying Manhattan distance by two can overestimate.",
+                "Consistency (monotonicity) further requires h(n) <= c(n, a, n') + h(n'), ensuring",
+                "f-values are non-decreasing along any path so graph-search A Star remains optimal.",
+            ]
+        ],
+    },
+    {
+        "module": "Module 2",
+        "file_name": "demo101_module2_notes.pdf",
+        "title": "DEMO101 Synthetic Study Notes - Module 2",
+        "pages": [
+            [
+                "[SYNTHETIC DEMO NOTES - NOT REAL COURSE MATERIAL] DEMO101 Module 2: Games and CSPs",
+                "Alpha Beta Pruning optimizes minimax adversarial two-player zero-sum game trees",
+                "by eliminating branches that cannot possibly influence the root MAX decision.",
+                "During depth-first traversal, alpha stores the highest utility lower bound found so",
+                "far for MAX along the active path, and beta stores the lowest utility upper bound",
+                "found so far for MIN. Whenever beta <= alpha at any node, remaining sibling",
+                "subtrees are pruned immediately. With optimal move ordering, alpha beta pruning",
+                "reduces effective time complexity from O(b^d) to O(b^(d/2)) while returning the",
+                "exact same optimal minimax move at the root.",
+                "",
+                "Constraint Satisfaction Problems (CSPs) are formulated as a triple (X, D, C) where",
+                "X is a finite set of variables, D specifies domain values per variable, and C holds",
+                "constraints restricting allowable simultaneous assignments. Backtracking search",
+                "solves CSPs efficiently when paired with Minimum Remaining Values (MRV) variable",
+                "ordering, Least Constraining Value (LCV) value ordering, Forward Checking, and",
+                "Arc Consistency propagation via the AC-3 algorithm, which repeatedly removes",
+                "unsupported domain values until every directed arc (Xi, Xj) is consistent.",
+            ]
+        ],
+    },
+    {
+        "module": "Module 3",
+        "file_name": "demo101_module3_notes.pdf",
+        "title": "DEMO101 Synthetic Study Notes - Module 3",
+        "pages": [
+            [
+                "[SYNTHETIC DEMO NOTES - NOT REAL COURSE MATERIAL] DEMO101 Module 3: Logic and Inference",
+                "Propositional Resolution is a sound and refutation-complete inference rule for",
+                "propositional logic. Every knowledge base formula is converted into Conjunctive",
+                "Normal Form (CNF), a conjunction of disjunctions of literals. Given two clauses",
+                "(P or Q) and (not P or R) containing complementary literals P and not P, resolution",
+                "derives the resolvent clause (Q or R). Proof by refutation negates the query alpha,",
+                "adds not alpha to KB in CNF, and repeatedly resolves pairs until deriving the",
+                "empty clause (contradiction), proving KB entails alpha.",
+                "",
+                "First Order Logic (FOL) extends propositional logic with constants, predicates,",
+                "functions, and universal (forall) and existential (exists) quantifiers over objects.",
+                "First-order inference applies Universal Instantiation, Existential Instantiation",
+                "(Skolemization eliminating existential quantifiers via Skolem constants/functions),",
+                "and Robinson's Unification algorithm, which computes a Most General Unifier (MGU)",
+                "substitution theta making two atomic sentences identical before resolution.",
+            ]
+        ],
+    },
+    {
+        "module": "Module 4",
+        "file_name": "demo101_module4_notes.pdf",
+        "title": "DEMO101 Synthetic Study Notes - Module 4",
+        "pages": [
+            [
+                "[SYNTHETIC DEMO NOTES - NOT REAL COURSE MATERIAL] DEMO101 Module 4: Bayesian Networks",
+                "Bayesian Networks (belief networks) represent joint probability distributions",
+                "compactly via a Directed Acyclic Graph (DAG) paired with Conditional Probability",
+                "Tables (CPTs) P(X_i | Parents(X_i)) for each node. By the local Markov assumption,",
+                "each variable is conditionally independent of its non-descendants given its parents,",
+                "allowing the full joint probability to factor as the product over i of P(x_i | parents).",
+                "D-separation characterizes conditional independence graphically via blocked paths",
+                "across chain (A -> B -> C), common-cause (A <- B -> C), and collider (A -> B <- C)",
+                "triples, where observing a collider or its descendant opens dependence.",
+            ]
+        ],
+    },
+    {
+        "module": "Module 5",
+        "file_name": "demo101_module5_notes.pdf",
+        "title": "DEMO101 Synthetic Study Notes - Module 5",
+        "pages": [
+            [
+                "[SYNTHETIC DEMO NOTES - NOT REAL COURSE MATERIAL] DEMO101 Module 5: Decision Tree Learning",
+                "Decision Tree Learning (such as ID3 and C4.5) induces a classification tree",
+                "from labelled training examples by recursively selecting the attribute that",
+                "maximizes Information Gain at each internal node. Shannon Entropy H(S) measures",
+                "class impurity of dataset S as minus sum over classes c of p_c * log2(p_c), where",
+                "pure subsets have zero entropy and binary 50/50 splits have entropy 1.0 bit.",
+                "Information Gain IG(S, A) equals H(S) minus the weighted average child entropy",
+                "sum over values v of (|S_v| / |S|) * H(S_v). Gain Ratio normalizes Information",
+                "Gain by split information to avoid biasing toward high-cardinality attributes,",
+                "while reduced-error pruning and minimum description length prevent overfitting.",
+            ]
+        ],
+    },
+]
+
 SYNTHETIC_PAGES: List[List[str]] = [
-    [
-        "[SYNTHETIC DEMO NOTES - NOT REAL COURSE MATERIAL] Module 1: Heuristic Search",
-        "A Star Search evaluates nodes using f(n) = g(n) + h(n), where g(n) is the exact",
-        "path cost from start to node n and h(n) is the heuristic estimate to the goal.",
-        "When h(n) is admissible, A Star Search expands optimal paths first and guarantees",
-        "an optimal solution. Heuristic Admissibility requires 0 <= h(n) <= h*(n), meaning",
-        "h(n) never overestimates the true minimum remaining cost h*(n) to any goal state.",
-        "",
-        "[SYNTHETIC DEMO NOTES] Module 2: Adversarial Search and Constraints",
-        "Alpha Beta Pruning eliminates minimax branches that cannot affect the root choice.",
-        "Alpha tracks the best lower bound along the path for MAX, and beta tracks the",
-        "best upper bound along the path for MIN. Pruning occurs whenever beta <= alpha.",
-        "Constraint Satisfaction problems define variables X, domains D, and constraints C.",
-        "Arc consistency (AC-3) and backtracking with MRV reduce constraint search domains.",
-    ],
-    [
-        "[SYNTHETIC DEMO NOTES - NOT REAL COURSE MATERIAL] Module 3: Logic & Inference",
-        "Propositional Resolution converts clauses to Conjunctive Normal Form (CNF) and",
-        "resolves complementary literals (P or Q) and (not P or R) into (Q or R).",
-        "Proof by refutation derives the empty clause when a negated goal contradicts KB.",
-        "First Order Logic extends propositional logic with predicates, quantifiers",
-        "(universal forall, existential exists), functions, and unification with Skolemization.",
-        "",
-        "[SYNTHETIC DEMO NOTES] Modules 4-5: Probabilistic & Inductive Learning",
-        "Bayesian Networks represent joint distributions via directed acyclic graphs",
-        "using conditional probability tables P(X | Parents(X)) and d-separation independence.",
-        "Decision Tree Learning (ID3) splits attributes by maximizing Information Gain,",
-        "computed from Shannon entropy reduction across training partitions.",
-    ],
+    line_group
+    for mod in SYNTHETIC_MODULE_DOCS
+    for line_group in mod["pages"]
 ]
 
 
@@ -193,47 +283,56 @@ async def ingest_demo_notes(
                     f"Subject '{norm_code}' not found. Run scripts.seed_demo_student first."
                 )
 
-            doc = (
-                await session.execute(
-                    select(AcademicDocument).where(
-                        AcademicDocument.subject_id == subj.id,
-                        AcademicDocument.file_name == DEMO_NOTES_FILENAME,
-                    )
-                )
-            ).scalar_one_or_none()
-            if doc is None:
-                doc = AcademicDocument(
-                    id=uuid.uuid4(),
-                    subject_id=subj.id,
-                    title=DEMO_NOTES_TITLE,
-                    document_type="notes",
-                    file_name=DEMO_NOTES_FILENAME,
-                    storage_path=f"demo/{DEMO_NOTES_FILENAME}",
-                    file_url=f"local://demo/{DEMO_NOTES_FILENAME}",
-                )
-                session.add(doc)
-                await session.commit()
-
-            pdf_bytes = build_synthetic_notes_pdf()
-            processor = DocumentProcessor(
-                storage_service=_SyntheticNotesStorage(pdf_bytes, cfg),
-                chunker=get_document_chunker(),
-                embedding_service=emb,
-                qdrant_service=qdrant,
-            )
-            job = await processor.process_document(doc.id, session=session)
-            chunk_count = int(
-                (
+            total_chunks = 0
+            doc_ids: List[str] = []
+            last_job_status = "COMPLETED"
+            for mod_spec in SYNTHETIC_MODULE_DOCS:
+                fname = mod_spec["file_name"]
+                doc = (
                     await session.execute(
-                        select(func.count(DocumentChunk.id)).where(DocumentChunk.document_id == doc.id)
+                        select(AcademicDocument).where(
+                            AcademicDocument.subject_id == subj.id,
+                            AcademicDocument.file_name == fname,
+                        )
                     )
-                ).scalar_one()
-            )
+                ).scalar_one_or_none()
+                if doc is None:
+                    doc = AcademicDocument(
+                        id=uuid.uuid4(),
+                        subject_id=subj.id,
+                        title=mod_spec["title"],
+                        document_type="notes",
+                        file_name=fname,
+                        storage_path=f"demo/{fname}",
+                        file_url=f"local://demo/{fname}",
+                    )
+                    session.add(doc)
+                    await session.commit()
+
+                pdf_bytes = build_synthetic_notes_pdf(mod_spec["pages"])
+                processor = DocumentProcessor(
+                    storage_service=_SyntheticNotesStorage(pdf_bytes, cfg),
+                    chunker=get_document_chunker(),
+                    embedding_service=emb,
+                    qdrant_service=qdrant,
+                )
+                job = await processor.process_document(doc.id, session=session)
+                last_job_status = job.status
+                c_cnt = int(
+                    (
+                        await session.execute(
+                            select(func.count(DocumentChunk.id)).where(DocumentChunk.document_id == doc.id)
+                        )
+                    ).scalar_one()
+                )
+                total_chunks += c_cnt
+                doc_ids.append(str(doc.id))
             return {
                 "subject_code": subj.code,
-                "document_id": str(doc.id),
-                "job_status": job.status,
-                "chunk_count": chunk_count,
+                "document_id": doc_ids[0],
+                "document_count": len(doc_ids),
+                "job_status": last_job_status,
+                "chunk_count": total_chunks,
                 "qdrant_url": cfg.QDRANT_URL,
                 "collection": qdrant.collection_name,
                 "embedding_model": emb.model_name,

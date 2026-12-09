@@ -504,12 +504,13 @@ class HintTutorService:
             f"Instruction: {LEVEL_DIRECTIVES[req.level]}"
         )
 
-        raw_hint, _ = await self.llm.generate(
+        raw_hint, provider_used = await self.llm.generate(
             messages=[{"role": "user", "content": user_prompt}],
             system_prompt=HINT_TUTOR_SYSTEM_PROMPT,
             temperature=0.2,
             max_tokens=450,
         )
+        logger.info("Hint tutor level=%s generated using LLM provider '%s'.", req.level, provider_used)
         hint_text = clean_academic_response(raw_hint)
 
         fallback_used = False
@@ -532,12 +533,13 @@ class HintTutorService:
                         "Rewrite strictly obeying the hint level WITHOUT stating, quoting, or hinting "
                         "the answer value, correct option text, or option letter."
                     )
-                    retry_raw, _ = await self.llm.generate(
+                    retry_raw, retry_provider = await self.llm.generate(
                         messages=[{"role": "user", "content": stricter_prompt}],
                         system_prompt=HINT_TUTOR_SYSTEM_PROMPT,
                         temperature=0.1,
                         max_tokens=400,
                     )
+                    logger.info("Hint tutor retry level=%s generated using LLM provider '%s'.", req.level, retry_provider)
                     hint_text = clean_academic_response(retry_raw)
                     leaked_again, _ = check_hint_leakage(
                         hint_text, eff_correct_answer, eff_options

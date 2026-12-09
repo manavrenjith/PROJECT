@@ -1,10 +1,16 @@
 """Unit tests for scripts.e2e_smoke safety checks and SKIPPED-without-LLM contract."""
 
+from pathlib import Path
 import pytest
 
 from app.core.config import Settings
 from app.services.text_extractor import PDFTextExtractor
-from scripts.e2e_smoke import _has_llm_credentials, _with_rate_limit_backoff, run_smoke
+from scripts.e2e_smoke import (
+    _has_llm_credentials,
+    _read_providers_from_uvicorn_log,
+    _with_rate_limit_backoff,
+    run_smoke,
+)
 from scripts.ingest_demo_notes import build_synthetic_notes_pdf, ingest_demo_notes
 
 
@@ -33,7 +39,7 @@ def test_build_synthetic_notes_pdf_extractable_for_demo_concepts():
     assert pdf_bytes.startswith(b"%PDF-1.4")
     extracted = PDFTextExtractor().extract_from_bytes(pdf_bytes)
     assert not extracted.is_empty
-    assert extracted.total_pages == 2
+    assert extracted.total_pages == 5
     assert "A Star Search" in extracted.full_text
     assert "Alpha Beta Pruning" in extracted.full_text
     assert "Bayesian Networks" in extracted.full_text
@@ -77,3 +83,16 @@ async def test_smoke_rate_limit_backoff_retries_transient_429():
     )
     assert res.status_code == 200
     assert calls == 3
+
+
+def test_read_providers_from_uvicorn_log_flags_mock(tmp_path: Path):
+    log_p = tmp_path / "uvicorn.out.log"
+    log_p.write_text("2026-12-09 [INFO] app.llm: Attempting response generation with provider 'groq'\n", encoding="utf-8")
+    provs1, off1 = _read_providers_from_uvicorn_log(log_p, 0)
+    assert provs1 == ["groq"]
+
+    with log_p.open("a", encoding="utf-8") as fh:
+        fh.write("2026-12-09 [WARNING] app.llm: All configured LLM providers failed; falling back to MockLLMProvider.\n")
+        fh.write("2026-12-09 [INFO] app.exam_practice.service: Exam practice generated using LLM provider 'mock'.\n")
+    provs2, _ = _read_providers_from_uvicorn_log(log_p, off1)
+    assert "mock" in provs2

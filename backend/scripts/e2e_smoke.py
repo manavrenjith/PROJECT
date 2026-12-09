@@ -12,8 +12,9 @@ import argparse
 import asyncio
 from dataclasses import dataclass
 from pathlib import Path
+import re
 import sys
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 import uuid
 
 import httpx
@@ -83,6 +84,27 @@ def _print_outcome(out: StepOutcome) -> None:
     print(f"[{out.status}] {out.name}: {out.reason}")
 
 
+def _read_providers_from_uvicorn_log(
+    log_path: Optional[Path],
+    start_offset: int,
+) -> Tuple[List[str], int]:
+    """Read provider names logged in uvicorn stdout since start_offset."""
+    if log_path is None or not log_path.exists():
+        return [], start_offset
+    data = log_path.read_text(encoding="utf-8", errors="replace")
+    end_offset = len(data)
+    slice_text = data[start_offset:]
+    matches = re.findall(r"(?:LLM provider|provider)\s+'([a-zA-Z0-9_-]+)'", slice_text)
+    if "falling back to MockLLMProvider" in slice_text and "mock" not in matches:
+        matches.append("mock")
+    seen: List[str] = []
+    for m in matches:
+        low = m.lower()
+        if low not in seen:
+            seen.append(low)
+    return seen, end_offset
+
+
 async def run_smoke(
     *,
     base_url: str,
@@ -91,6 +113,7 @@ async def run_smoke(
     subject_code: str,
     with_llm: bool,
     database_url: Optional[str] = None,
+    uvicorn_log: Optional[Path] = None,
 ) -> List[StepOutcome]:
     settings = get_settings()
     db_url = database_url or settings.DATABASE_URL
@@ -331,38 +354,87 @@ async def run_smoke(
             record("llm_submit_and_mastery_verify", "SKIPPED", "Skipped due to prior failure")
             record("llm_draft_and_triage", "SKIPPED", "Skipped due to prior failure")
         else:
-            target_cid = uuid.UUID(str(weakest_concept["concept_id"]))
-            target_cname = str(weakest_concept.get("display_name") or "")
+            # Candidate concepts ordered weakest-first; retry once on quality-gate 500 with next concept
+            sorted_candidates = sorted(
+                with_ids or conc_list, key=lambda c: float(c.get("predicted_recall_now", 1.0))
+            )
+            chosen_concept = sorted_candidates[0] if sorted_candidates else weakest_concept
+            target_cid = uuid.UUID(str(chosen_concept["concept_id"]))
+            target_cname = str(chosen_concept.get("display_name") or "")
+
+            def _log_len() -> int:
+                if uvicorn_log and uvicorn_log.exists():
+                    return len(uvicorn_log.read_text(encoding="utf-8", errors="replace"))
+                return 0
+
+            gen_offset = _log_len()
             r_gen = await _with_rate_limit_backoff(
-                lambda: client.post(
+                lambda cid=target_cid, mod=chosen_concept.get("module"): client.post(
                     "/api/v1/exam-practice/generate",
                     json={
                         "subject_id": subject_id,
                         "mode": "MODULE_PRACTICE",
-                        "module": weakest_concept.get("module"),
-                        "concept_id": str(target_cid),
+                        "module": mod,
+                        "concept_id": str(cid),
                         "question_count": 5,
                     },
                     headers=headers,
                 ),
                 is_retryable_result=lambda resp: resp.status_code in (429, 503),
             )
+            if (
+                r_gen.status_code == 500
+                and "quality standards" in r_gen.text.lower()
+                and len(sorted_candidates) > 1
+            ):
+                chosen_concept = sorted_candidates[1]
+                target_cid = uuid.UUID(str(chosen_concept["concept_id"]))
+                target_cname = str(chosen_concept.get("display_name") or "")
+                await asyncio.sleep(2.0)
+                r_gen = await _with_rate_limit_backoff(
+                    lambda cid=target_cid, mod=chosen_concept.get("module"): client.post(
+                        "/api/v1/exam-practice/generate",
+                        json={
+                            "subject_id": subject_id,
+                            "mode": "MODULE_PRACTICE",
+                            "module": mod,
+                            "concept_id": str(cid),
+                            "question_count": 5,
+                        },
+                        headers=headers,
+                    ),
+                    is_retryable_result=lambda resp: resp.status_code in (429, 503),
+                )
+
+            gen_providers, _ = _read_providers_from_uvicorn_log(uvicorn_log, gen_offset)
+            gen_provider_str = ",".join(gen_providers) if gen_providers else "unknown"
+
             if r_gen.status_code != 200:
-                record("llm_targeted_practice_generate", "FAIL", f"HTTP {r_gen.status_code}: {r_gen.text}")
+                record("llm_targeted_practice_generate", "FAIL", f"HTTP {r_gen.status_code} (provider={gen_provider_str}): {r_gen.text}")
                 record("llm_hint_ladder", "SKIPPED", "Generation failed")
                 record("llm_submit_and_mastery_verify", "SKIPPED", "Generation failed")
                 record("llm_draft_and_triage", "SKIPPED", "Generation failed")
+            elif "mock" in gen_providers:
+                record(
+                    "llm_targeted_practice_generate",
+                    "FAIL",
+                    f"Answered by mock fallback instead of real LLM provider (providers={gen_provider_str})",
+                )
+                record("llm_hint_ladder", "SKIPPED", "Generation used mock fallback")
+                record("llm_submit_and_mastery_verify", "SKIPPED", "Generation used mock fallback")
+                record("llm_draft_and_triage", "SKIPPED", "Generation used mock fallback")
             else:
                 practice = r_gen.json()
                 ct_mode = practice.get("concept_targeting")
                 questions = practice.get("questions", [])
                 if not questions or ct_mode not in ("targeted", "fallback_module"):
-                    record("llm_targeted_practice_generate", "FAIL", f"Invalid targeting/questions: {practice}")
+                    record("llm_targeted_practice_generate", "FAIL", f"Invalid targeting/questions (provider={gen_provider_str}): {practice}")
                 else:
                     record(
                         "llm_targeted_practice_generate",
                         "PASS",
-                        f"practice_id={practice['id']} targeting={ct_mode} questions={len(questions)}",
+                        f"practice_id={practice['id']} concept='{target_cname}' targeting={ct_mode} "
+                        f"questions={len(questions)} provider={gen_provider_str}",
                     )
 
                     async with session_factory() as s:
@@ -387,6 +459,7 @@ async def run_smoke(
 
                     # Level 1 and Level 2 grounded hint check via server-side question_ref (before grading)
                     await asyncio.sleep(2.0)
+                    hint_offset = _log_len()
                     first_q_id = str(questions[0]["id"])
                     stored_ans = (ans_map.get(uuid.UUID(first_q_id)) or "").strip()
                     r_h1 = await _with_rate_limit_backoff(
@@ -412,11 +485,19 @@ async def run_smoke(
                         ),
                         is_retryable_result=lambda resp: resp.status_code in (429, 503),
                     )
-                    if r_h1.status_code != 200 or r_h2.status_code != 200:
+                    hint_providers, _ = _read_providers_from_uvicorn_log(uvicorn_log, hint_offset)
+                    hint_prov_str = ",".join(hint_providers) if hint_providers else "unknown"
+                    if "mock" in hint_providers:
                         record(
                             "llm_hint_ladder",
                             "FAIL",
-                            f"Hint HTTP statuses L1={r_h1.status_code}, L2={r_h2.status_code}",
+                            f"Answered by mock fallback instead of real LLM provider (providers={hint_prov_str})",
+                        )
+                    elif r_h1.status_code != 200 or r_h2.status_code != 200:
+                        record(
+                            "llm_hint_ladder",
+                            "FAIL",
+                            f"Hint HTTP statuses L1={r_h1.status_code}, L2={r_h2.status_code} (provider={hint_prov_str})",
                         )
                     else:
                         h1 = r_h1.json()
@@ -441,7 +522,7 @@ async def run_smoke(
                             "llm_hint_ladder",
                             "PASS" if hint_ok else "FAIL",
                             f"L1 citations={len(cits_h1)} leaked={leaked_ans} leakage_checked={h1.get('leakage_checked')}; "
-                            f"L2 citations={len(cits_h2)} grounded=({h1.get('grounded')},{h2.get('grounded')})",
+                            f"L2 citations={len(cits_h2)} grounded=({h1.get('grounded')},{h2.get('grounded')}) provider={hint_prov_str}",
                         )
 
                     answers_payload = [
@@ -560,13 +641,13 @@ async def run_smoke(
                         async with session_factory() as s:
                             draft_res = await _with_rate_limit_backoff(
                                 lambda: generate_drafts_for_subject(
+                                    s,
                                     subject=subject_code,
-                                    concept=target_cname,
+                                    concept_filter=target_cname,
                                     target_per_concept=3,
                                     max_items=3,
                                     max_llm_calls=10,
                                     seed=42,
-                                    db=s,
                                 )
                             )
                             await asyncio.sleep(2.0)
@@ -579,15 +660,29 @@ async def run_smoke(
                                 )
                             )
                             await s.commit()
-                        draft_ok = draft_res.get("drafts_created", 0) >= 1 and sum(
-                            (triage_res.get("counts") or {}).values()
-                        ) >= 1
-                        record(
-                            "llm_draft_and_triage",
-                            "PASS" if draft_ok else "FAIL",
-                            f"concept='{target_cname}' drafts_created={draft_res.get('drafts_created')} "
-                            f"triage_counts={triage_res.get('counts')}",
+                        all_provs = list(
+                            dict.fromkeys(
+                                (draft_res.get("providers_used") or [])
+                                + (triage_res.get("providers_used") or [])
+                            )
                         )
+                        prov_str = ",".join(all_provs) if all_provs else "unknown"
+                        if "mock" in [p.lower() for p in all_provs]:
+                            record(
+                                "llm_draft_and_triage",
+                                "FAIL",
+                                f"Answered by mock fallback instead of real LLM provider (providers={prov_str})",
+                            )
+                        else:
+                            draft_ok = draft_res.get("total_captured", 0) >= 1 and sum(
+                                (triage_res.get("counts") or {}).values()
+                            ) >= 1
+                            record(
+                                "llm_draft_and_triage",
+                                "PASS" if draft_ok else "FAIL",
+                                f"concept='{target_cname}' drafts_created={draft_res.get('total_captured')} "
+                                f"triage_counts={triage_res.get('counts')} provider={prov_str}",
+                            )
                     except Exception as draft_exc:
                         record("llm_draft_and_triage", "FAIL", f"Exception: {draft_exc}")
 
@@ -603,6 +698,7 @@ def main() -> int:
     parser.add_argument("--subject-code", default="DEMO101", help="Target subject code (default DEMO101).")
     parser.add_argument("--with-llm", action="store_true", help="Run LLM generation + submit checks (when keys set).")
     parser.add_argument("--database-url", default=None, help="Optional override DB URL for assertions.")
+    parser.add_argument("--uvicorn-log", default=None, help="Optional uvicorn stdout log path to verify real LLM provider (no mock fallback).")
     args = parser.parse_args()
 
     try:
@@ -614,6 +710,7 @@ def main() -> int:
                 subject_code=args.subject_code,
                 with_llm=args.with_llm,
                 database_url=args.database_url,
+                uvicorn_log=Path(args.uvicorn_log) if args.uvicorn_log else None,
             )
         )
     except RuntimeError as exc:

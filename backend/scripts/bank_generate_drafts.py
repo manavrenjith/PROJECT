@@ -8,6 +8,7 @@ Usage:
 import argparse
 import asyncio
 import json
+import logging
 from pathlib import Path
 import random
 import re
@@ -30,6 +31,8 @@ from app.services.llm import LLMService, get_llm_service  # noqa: E402
 from app.services.question_bank import capture_draft  # noqa: E402
 from app.services.retrieval import HybridRetrievalService, get_retrieval_service  # noqa: E402
 from app.services.retrieval_validator import RetrievalValidationService, get_retrieval_validator  # noqa: E402
+
+logger = logging.getLogger("scripts.bank_generate_drafts")
 
 
 async def generate_drafts_for_subject(
@@ -78,6 +81,7 @@ async def generate_drafts_for_subject(
 
     llm_calls_used = 0
     total_captured = 0
+    providers_used: List[str] = []
     per_concept: List[Dict[str, Any]] = []
     skipped_concepts: List[Dict[str, str]] = []
 
@@ -156,17 +160,23 @@ async def generate_drafts_for_subject(
         n_short = max(0, needed - n_mcq)
         prompt = (
             f"Generate {needed} candidate bank questions ({n_mcq} MCQ with 4 distinct options, {n_short} SHORT with >=2 key_points) "
-            f"testing concept '{concept.topic}' ({subj.code}). Return ONLY JSON: {{\"questions\": [...]}}\n\n"
+            f"testing concept '{concept.topic}' ({subj.code}). Return ONLY JSON with exact keys:\n"
+            '{"questions": [{"question_type": "MCQ"|"SHORT", "stem": "<question text>", '
+            '"options": ["<opt1>", "<opt2>", "<opt3>", "<opt4>"], "correct_answer": "<exact option or short answer>", '
+            '"key_points": ["<point1>", "<point2>"]}]}\n\n'
             f"<context>\n{context_text}\n</context>"
         )
 
         llm_calls_used += 1
-        raw_resp, _ = await llm.generate(
+        raw_resp, provider_used = await llm.generate(
             messages=[{"role": "user", "content": prompt}],
             system_prompt="You are a careful engineering item writer generating strictly grounded questions.",
             temperature=0.2,
             max_tokens=3000,
         )
+        logger.info("Draft generation for '%s' used LLM provider '%s'.", concept.topic, provider_used)
+        if provider_used and provider_used not in providers_used:
+            providers_used.append(provider_used)
         cleaned = re.sub(r"^```(?:json)?|```$", "", (raw_resp or "").strip(), flags=re.MULTILINE).strip()
         try:
             parsed = json.loads(cleaned)
@@ -179,6 +189,10 @@ async def generate_drafts_for_subject(
         for qd in q_items[:needed]:
             if not isinstance(qd, dict):
                 continue
+            if not qd.get("stem") and not qd.get("question_text"):
+                fallback_stem = qd.get("question") or qd.get("prompt") or ""
+                if fallback_stem:
+                    qd = {**qd, "stem": fallback_stem}
             cit = dict(default_citation)
             if isinstance(qd.get("citation"), dict):
                 cit.update(qd["citation"])
@@ -213,6 +227,7 @@ async def generate_drafts_for_subject(
         "subject_code": subj.code,
         "subject_id": str(subj.id),
         "llm_calls": llm_calls_used,
+        "providers_used": providers_used,
         "total_captured": total_captured,
         "per_concept": per_concept,
         "skipped_concepts": skipped_concepts,

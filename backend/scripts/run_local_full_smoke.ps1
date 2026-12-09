@@ -289,7 +289,8 @@ try {
             "-m", "scripts.e2e_smoke",
             "--base-url", "http://127.0.0.1:${ApiPort}",
             "--subject-code", $SubjectCode,
-            "--with-llm"
+            "--with-llm",
+            "--uvicorn-log", $UvicornOutLog
         )
     }
     finally {

@@ -2,6 +2,7 @@
 
 from datetime import datetime, timezone
 import json
+import logging
 from pathlib import Path
 import random
 import re
@@ -29,6 +30,7 @@ from app.services.question_bank import AUTO_TRIAGE_REVIEWER_NAME, get_auto_triag
 from app.services.question_quality import QuestionQualityGate
 
 DEFAULT_TRIAGE_DIR = Path(__file__).resolve().parent.parent.parent.parent / "evaluation" / "bank_triage"
+logger = logging.getLogger("app.services.bank_triage")
 
 
 def default_sidecar_path(subject_code: str, sidecar_dir: Optional[Path] = None) -> Path:
@@ -127,10 +129,10 @@ async def _check_answerability_with_llm(
     llm: LLMService,
     item: QuestionBankItem,
     passage: str,
-) -> tuple[bool, bool, Optional[str]]:
+) -> tuple[bool, bool, Optional[str], Optional[str]]:
     """Ask a second LLM call seeing ONLY cited passage + stem + options (NEVER correct_answer or key_points)."""
     if not passage.strip():
-        return False, False, "ANSWERABILITY: missing cited passage"
+        return False, False, "ANSWERABILITY: missing cited passage", None
 
     opts_block = ""
     if item.question_type == "MCQ" and item.options:
@@ -145,14 +147,15 @@ async def _check_answerability_with_llm(
     )
 
     try:
-        raw_resp, _ = await llm.generate(
+        raw_resp, provider_used = await llm.generate(
             messages=[{"role": "user", "content": user_prompt}],
             system_prompt="You verify whether a question is unambiguously answerable from a given passage.",
             temperature=0.0,
             max_tokens=400,
         )
+        logger.info("Bank triage answerability check for item %s used LLM provider '%s'.", item.id, provider_used)
     except Exception as exc:
-        return False, False, f"ANSWERABILITY: LLM check error ({exc})"
+        return False, False, f"ANSWERABILITY: LLM check error ({exc})", None
 
     pred_text = (raw_resp or "").strip()
     try:
@@ -166,7 +169,7 @@ async def _check_answerability_with_llm(
     if item.question_type == "MCQ":
         ok = compare_mcq_answer(pred_text, item.correct_answer or "", item.options or [])
         detail = None if ok else f"ANSWERABILITY: MCQ second-pass predicted '{pred_text}' != key"
-        return True, ok, detail
+        return True, ok, detail, provider_used
 
     kps = item.key_points or []
     ok, share = compare_short_key_points(pred_text, kps, threshold=SHORT_KEYPOINT_OVERLAP_THRESHOLD)
@@ -175,7 +178,7 @@ async def _check_answerability_with_llm(
         if ok
         else f"ANSWERABILITY: SHORT key-point overlap {share:.2f} < {SHORT_KEYPOINT_OVERLAP_THRESHOLD:.2f}"
     )
-    return True, ok, detail
+    return True, ok, detail, provider_used
 
 
 async def triage_draft_items(
@@ -230,6 +233,7 @@ async def triage_draft_items(
 
     counts = {"AUTO_PASS": 0, "NEEDS_REVIEW": 0, "AUTO_REJECT": 0}
     llm_calls_used = 0
+    providers_used: List[str] = []
     new_records: Dict[str, Dict[str, Any]] = dict(existing_sidecar)
     now_iso = datetime.now(timezone.utc).isoformat()
 
@@ -276,11 +280,13 @@ async def triage_draft_items(
                 passage = await _load_cited_passage(session, item.citation)
                 if passage:
                     llm_calls_used += 1
-                    ans_checked, ans_ok, ans_detail = await _check_answerability_with_llm(
+                    ans_checked, ans_ok, ans_detail, prov_used = await _check_answerability_with_llm(
                         llm=llm,
                         item=item,
                         passage=passage,
                     )
+                    if prov_used and prov_used not in providers_used:
+                        providers_used.append(prov_used)
                 else:
                     ans_checked = False
                     ans_ok = False
@@ -319,6 +325,7 @@ async def triage_draft_items(
         "subject_id": str(subj.id),
         "processed": len(drafts_ordered),
         "llm_calls": llm_calls_used,
+        "providers_used": providers_used,
         "counts": counts,
         "sidecar_path": str(eff_sidecar),
         "dry_run": dry_run,
