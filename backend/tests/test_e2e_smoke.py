@@ -96,3 +96,72 @@ def test_read_providers_from_uvicorn_log_flags_mock(tmp_path: Path):
         fh.write("2026-12-09 [INFO] app.exam_practice.service: Exam practice generated using LLM provider 'mock'.\n")
     provs2, _ = _read_providers_from_uvicorn_log(log_p, off1)
     assert "mock" in provs2
+
+
+@pytest.mark.asyncio
+async def test_startup_llm_warning_non_blocking_and_respects_test_env(caplog):
+    import logging
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, MagicMock, patch
+    from app.main import warn_if_llm_misconfigured
+
+    test_logger = logging.getLogger("test.startup.llm")
+
+    # 1. APP_ENV=test -> no warning even with mock provider
+    with caplog.at_level(logging.WARNING, logger="test.startup.llm"):
+        await warn_if_llm_misconfigured(
+            SimpleNamespace(APP_ENV="test", LLM_PROVIDER="mock"),
+            test_logger,
+        )
+    assert len(caplog.records) == 0
+
+    # 2. APP_ENV=development + mock provider -> 1 clear WARNING
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="test.startup.llm"):
+        await warn_if_llm_misconfigured(
+            SimpleNamespace(APP_ENV="development", LLM_PROVIDER="mock"),
+            test_logger,
+        )
+    assert len(caplog.records) == 1
+    assert "mock" in caplog.records[0].message.lower()
+
+    # 3. APP_ENV=development + groq with missing model -> 1 clear WARNING, key never logged
+    caplog.clear()
+    fake_resp = MagicMock()
+    fake_resp.status_code = 200
+    fake_resp.json.return_value = {"data": [{"id": "qwen/qwen3-32b"}]}
+    fake_client = MagicMock()
+    fake_client.get = AsyncMock(return_value=fake_resp)
+    fake_client.__aenter__ = AsyncMock(return_value=fake_client)
+    fake_client.__aexit__ = AsyncMock(return_value=False)
+
+    with patch("httpx.AsyncClient", return_value=fake_client):
+        with caplog.at_level(logging.WARNING, logger="test.startup.llm"):
+            await warn_if_llm_misconfigured(
+                SimpleNamespace(
+                    APP_ENV="development",
+                    LLM_PROVIDER="groq",
+                    GROQ_API_KEY="gsk_super_secret_do_not_log",
+                    GROQ_MODEL="openai/gpt-oss-120b",
+                ),
+                test_logger,
+            )
+    assert len(caplog.records) == 1
+    assert "openai/gpt-oss-120b" in caplog.records[0].message
+    assert "gsk_super_secret_do_not_log" not in caplog.records[0].message
+
+    # 4. APP_ENV=development + groq with available model -> 0 warnings
+    caplog.clear()
+    fake_resp.json.return_value = {"data": [{"id": "openai/gpt-oss-120b"}]}
+    with patch("httpx.AsyncClient", return_value=fake_client):
+        with caplog.at_level(logging.WARNING, logger="test.startup.llm"):
+            await warn_if_llm_misconfigured(
+                SimpleNamespace(
+                    APP_ENV="development",
+                    LLM_PROVIDER="groq",
+                    GROQ_API_KEY="gsk_super_secret_do_not_log",
+                    GROQ_MODEL="openai/gpt-oss-120b",
+                ),
+                test_logger,
+            )
+    assert len(caplog.records) == 0
