@@ -113,7 +113,7 @@ function Test-SmokeEnv {
             "changeme"
         )
         $trimmed = if ($groqKey) { $groqKey.Trim() } else { "" }
-        if ([string]::IsNullOrWhiteSpace($trimmed) -or ($badPlaceholders -contains $trimmed) -or $trimmed.StartsWith("your-") -or $trimmed.StartsWith("PASTE_")) {
+        if ([string]::IsNullOrEmpty($trimmed) -or ($badPlaceholders -contains $trimmed) -or $trimmed.StartsWith("your-") -or $trimmed.StartsWith("PASTE_")) {
             return "GROQ_API_KEY is missing, empty, or still a placeholder in backend/.env (provider=groq). Paste a real Groq key and retry."
         }
         return $null
@@ -129,6 +129,52 @@ function Test-SmokeEnv {
     return $null
 }
 
+function Test-GroqModelAvailability {
+    $groqKey = [Environment]::GetEnvironmentVariable("GROQ_API_KEY", "Process")
+    $trimmedKey = if ($groqKey) { $groqKey.Trim() } else { "" }
+    $groqModel = [Environment]::GetEnvironmentVariable("GROQ_MODEL", "Process")
+    if ([string]::IsNullOrWhiteSpace($groqModel)) { $groqModel = "openai/gpt-oss-120b" }
+    $groqModel = $groqModel.Trim()
+
+    try {
+        $resp = Invoke-RestMethod `
+            -Uri "https://api.groq.com/openai/v1/models" `
+            -Headers @{ Authorization = "Bearer $trimmedKey" } `
+            -Method Get `
+            -TimeoutSec 5 `
+            -ErrorAction Stop
+    }
+    catch {
+        $statusCode = $null
+        if ($_.Exception.Response -and $_.Exception.Response.StatusCode) {
+            $statusCode = [int]$_.Exception.Response.StatusCode
+        }
+        if ($statusCode -eq 401 -or $statusCode -eq 403) {
+            return @{ Status = "FAIL"; Message = "GROQ_API_KEY was rejected by Groq API (HTTP $statusCode)." }
+        }
+        return @{ Status = "WARN"; Message = "Could not verify GROQ_MODEL '$groqModel' against Groq API (network/timeout). Continuing." }
+    }
+
+    $allIds = @()
+    if ($resp -and $resp.data) {
+        $allIds = @($resp.data | ForEach-Object { $_.id } | Where-Object { $_ })
+    }
+    if ($allIds -contains $groqModel) {
+        return @{ Status = "OK"; Message = "GROQ_MODEL '$groqModel' is available" }
+    }
+
+    $chatModels = @(
+        $allIds |
+        Where-Object { $_ -notmatch '(?i)whisper|orpheus|guard|tts|embed' } |
+        Select-Object -First 5
+    )
+    $availText = if ($chatModels.Count -gt 0) { $chatModels -join ", " } else { "none returned" }
+    return @{
+        Status = "FAIL"
+        Message = "GROQ_MODEL '$groqModel' is not in your Groq account's model list. Available chat models (up to 5): $availText"
+    }
+}
+
 $loadedBackendEnv = Import-DotEnvSafe (Join-Path $BackendDir ".env")
 $loadedRootEnv = Import-DotEnvSafe (Join-Path $RepoRoot ".env")
 
@@ -139,7 +185,21 @@ if ($CheckEnv) {
         exit 1
     }
     $prov = ([Environment]::GetEnvironmentVariable("LLM_PROVIDER", "Process") | ForEach-Object { if ($_) { $_.Trim().ToLowerInvariant() } else { "groq" } })
-    Write-Host "OK (provider=$prov, backend_env_keys_loaded=$loadedBackendEnv)"
+    $modelNote = ""
+    if ($prov -eq "groq") {
+        $modelCheck = Test-GroqModelAvailability
+        if ($modelCheck.Status -eq "FAIL") {
+            Write-Host "[FAIL] check_env: $($modelCheck.Message)"
+            exit 1
+        }
+        elseif ($modelCheck.Status -eq "WARN") {
+            Write-Host "[WARN] check_env: $($modelCheck.Message)"
+        }
+        else {
+            $modelNote = ", $($modelCheck.Message)"
+        }
+    }
+    Write-Host "OK (provider=$prov, backend_env_keys_loaded=$loadedBackendEnv$modelNote)"
     exit 0
 }
 
