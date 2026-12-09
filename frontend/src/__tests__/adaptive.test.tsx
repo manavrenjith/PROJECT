@@ -8,6 +8,10 @@ import {
 } from '../services/adaptiveFeatures';
 import { readStoredExamDate, writeStoredExamDate } from '../utils/examDateStorage';
 import { buildPracticeSearchParams } from '../utils/practiceLink';
+import {
+  EXAM_PRACTICE_QUALITY_ERROR_MESSAGE,
+  formatExamPracticeGenerateError,
+} from '../utils/examPracticeErrors';
 import ExamPracticeTargetingNotice from '../components/adaptive/ExamPracticeTargetingNotice';
 import QuestionSourceBadge from '../components/adaptive/QuestionSourceBadge';
 import MasteryDashboardPanel from '../components/adaptive/MasteryDashboardPanel';
@@ -391,4 +395,30 @@ test('QuestionSourceBadge renders neutral Reviewed question marker only for bank
     <QuestionSourceBadge questionSource={undefined} sessionSource={undefined} />
   );
   assert.equal(flagOffHtml, '');
+});
+
+test('formatExamPracticeGenerateError maps 422 and 502 to friendly retry message', () => {
+  const err422 = new ApiHttpError(
+    422,
+    'Generated questions could not satisfy KTU academic quality standards for this topic.'
+  );
+  const err502 = new ApiHttpError(
+    502,
+    'Generated questions could not satisfy KTU academic quality standards for this topic.'
+  );
+  const err400 = new ApiHttpError(
+    400,
+    'Insufficient KTU academic material is available for this practice session.'
+  );
+
+  assert.equal(formatExamPracticeGenerateError(err422), EXAM_PRACTICE_QUALITY_ERROR_MESSAGE);
+  assert.equal(formatExamPracticeGenerateError(err502), EXAM_PRACTICE_QUALITY_ERROR_MESSAGE);
+  assert.equal(
+    formatExamPracticeGenerateError(err400),
+    'Insufficient KTU academic material is available for this practice session.'
+  );
+  assert.equal(
+    formatExamPracticeGenerateError(null),
+    'Failed to generate exam practice session.'
+  );
 });

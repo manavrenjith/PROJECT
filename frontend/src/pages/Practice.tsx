@@ -7,6 +7,7 @@ import QuestionSourceBadge from '../components/adaptive/QuestionSourceBadge';
 import QuestionTutorControls from '../components/adaptive/QuestionTutorControls';
 import { useAdaptiveFeatures } from '../hooks/useAdaptiveFeatures';
 import { api, apiCache } from '../services/api';
+import { formatExamPracticeGenerateError } from '../utils/examPracticeErrors';
 import type {
   Quiz,
   QuizSubmitResult,
@@ -351,7 +352,7 @@ export default function Practice() {
       examElapsedMs.current = {};
       setExamResult(null);
     } catch (err: any) {
-      setExamError(err?.message || 'Failed to generate exam practice session.');
+      setExamError(formatExamPracticeGenerateError(err));
     } finally {
       setGeneratingExam(false);
     }

@@ -618,8 +618,176 @@ class TestQuestionRegenerationAndEvaluation:
             with pytest.raises(HTTPException) as exc_info:
                 await service.generate_exam_practice(request=req, user=test_user, db=session)
 
-            assert exc_info.value.status_code == 500
+            assert exc_info.value.status_code == 422
             assert mock_llm.generate.await_count <= 3
+
+    @pytest.mark.asyncio
+    async def test_quality_gate_rejection_returns_502_on_mock_fallback(self):
+        """Verify that when all generated questions fail the quality gate AND the LLM
+        service fell back to the 'mock' provider, the endpoint returns 502 (not 422/500).
+        """
+        import json
+        from fastapi import HTTPException
+        from app.db.models.subject import Subject
+        from app.db.models.user import User
+        from app.db.session import async_session_factory
+        from app.schemas.exam_practice import ExamPracticeGenerateRequest
+        from app.services.exam_practice import ExamPracticeService
+
+        bad_response = json.dumps({
+            "title": "Bad Practice",
+            "description": "Bad",
+            "questions": [
+                {
+                    "question_order": 1,
+                    "question_type": "MCQ",
+                    "question_text": "What is the subject code for Web Programming?",
+                    "options": ["CST463", "CST401", "CET415", "MCN401"],
+                    "correct_answer": "CST463",
+                    "explanation": "Subject code is CST463.",
+                }
+            ],
+        })
+
+        mock_llm = MagicMock()
+        mock_llm.generate = AsyncMock(return_value=(bad_response, "mock"))
+
+        mock_retrieval = MagicMock()
+        mock_retrieval.search = AsyncMock(return_value=[
+            {
+                "chunk_id": str(uuid.uuid4()),
+                "content": "KTU Web Programming course notes.",
+                "score": 0.85,
+                "metadata": {"document_title": "Notes", "module": "Module 1"},
+            }
+        ])
+
+        mock_validator = MagicMock()
+        mock_val_res = MagicMock()
+        mock_val_res.is_valid = True
+        mock_val_res.accepted_chunks = [
+            {
+                "chunk_id": str(uuid.uuid4()),
+                "content": "KTU Web Programming course notes.",
+                "score": 0.85,
+                "metadata": {"document_title": "Notes", "module": "Module 1"},
+            }
+        ]
+        mock_validator.validate.return_value = mock_val_res
+
+        service = ExamPracticeService(
+            llm_service=mock_llm,
+            retrieval_service=mock_retrieval,
+            validator_service=mock_validator,
+            quiz_service=MagicMock(),
+        )
+
+        async with async_session_factory() as session:
+            test_subject = Subject(code=f"MOCK_{uuid.uuid4().hex[:4].upper()}", name="Web Programming", semester="S7", branch="CSE")
+            session.add(test_subject)
+            test_user = User(username=f"student_{uuid.uuid4().hex[:6]}", email=f"stud_{uuid.uuid4().hex[:6]}@ktu.edu.in", password_hash="fakehash123", role="STUDENT", is_active=True, is_verified=True)
+            session.add(test_user)
+            await session.commit()
+            await session.refresh(test_subject)
+            await session.refresh(test_user)
+
+            req = ExamPracticeGenerateRequest(
+                subject_id=test_subject.id,
+                mode="MODULE_PRACTICE",
+                module="Module 1",
+                question_count=5,
+            )
+
+            with pytest.raises(HTTPException) as exc_info:
+                await service.generate_exam_practice(request=req, user=test_user, db=session)
+
+            assert exc_info.value.status_code == 502
+            assert "KTU academic quality standards" in exc_info.value.detail
+
+    @pytest.mark.asyncio
+    async def test_quality_gate_rejection_returns_502_on_regen_provider_error(self):
+        """Verify that if initial real-provider questions fail the quality gate and
+        regeneration fails with an LLM provider error, the endpoint returns 502.
+        """
+        import json
+        from fastapi import HTTPException
+        from app.db.models.subject import Subject
+        from app.db.models.user import User
+        from app.db.session import async_session_factory
+        from app.schemas.exam_practice import ExamPracticeGenerateRequest
+        from app.services.exam_practice import ExamPracticeService
+
+        bad_response = json.dumps({
+            "title": "Bad Practice",
+            "description": "Bad",
+            "questions": [
+                {
+                    "question_order": 1,
+                    "question_type": "MCQ",
+                    "question_text": "What is the subject code for Web Programming?",
+                    "options": ["CST463", "CST401", "CET415", "MCN401"],
+                    "correct_answer": "CST463",
+                    "explanation": "Subject code is CST463.",
+                }
+            ],
+        })
+
+        mock_llm = MagicMock()
+        mock_llm.generate = AsyncMock(side_effect=[
+            (bad_response, "groq"),
+            RuntimeError("Groq 429 rate limit"),
+        ])
+
+        mock_retrieval = MagicMock()
+        mock_retrieval.search = AsyncMock(return_value=[
+            {
+                "chunk_id": str(uuid.uuid4()),
+                "content": "KTU Web Programming course notes.",
+                "score": 0.85,
+                "metadata": {"document_title": "Notes", "module": "Module 1"},
+            }
+        ])
+
+        mock_validator = MagicMock()
+        mock_val_res = MagicMock()
+        mock_val_res.is_valid = True
+        mock_val_res.accepted_chunks = [
+            {
+                "chunk_id": str(uuid.uuid4()),
+                "content": "KTU Web Programming course notes.",
+                "score": 0.85,
+                "metadata": {"document_title": "Notes", "module": "Module 1"},
+            }
+        ]
+        mock_validator.validate.return_value = mock_val_res
+
+        service = ExamPracticeService(
+            llm_service=mock_llm,
+            retrieval_service=mock_retrieval,
+            validator_service=mock_validator,
+            quiz_service=MagicMock(),
+        )
+
+        async with async_session_factory() as session:
+            test_subject = Subject(code=f"ERR_{uuid.uuid4().hex[:4].upper()}", name="Web Programming", semester="S7", branch="CSE")
+            session.add(test_subject)
+            test_user = User(username=f"student_{uuid.uuid4().hex[:6]}", email=f"stud_{uuid.uuid4().hex[:6]}@ktu.edu.in", password_hash="fakehash123", role="STUDENT", is_active=True, is_verified=True)
+            session.add(test_user)
+            await session.commit()
+            await session.refresh(test_subject)
+            await session.refresh(test_user)
+
+            req = ExamPracticeGenerateRequest(
+                subject_id=test_subject.id,
+                mode="MODULE_PRACTICE",
+                module="Module 1",
+                question_count=5,
+            )
+
+            with pytest.raises(HTTPException) as exc_info:
+                await service.generate_exam_practice(request=req, user=test_user, db=session)
+
+            assert exc_info.value.status_code == 502
 
 
 class TestQuestionGroundingAndAnswerSupport:

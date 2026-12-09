@@ -719,6 +719,7 @@ class ExamPracticeService:
             )
 
         # 9. Call LLM
+        used_mock_or_provider_error = False
         try:
             raw_response, provider_used = await self.llm.generate(
                 messages=[{"role": "user", "content": user_prompt}],
@@ -726,6 +727,8 @@ class ExamPracticeService:
                 temperature=0.2,
                 max_tokens=gen_tokens,
             )
+            if str(provider_used or "").strip().lower() == "mock":
+                used_mock_or_provider_error = True
             logger.info(f"Exam practice generated using LLM provider '{provider_used}'.")
         except Exception as exc:
             logger.error(f"LLM generation failed for exam practice: {exc}")
@@ -908,12 +911,19 @@ class ExamPracticeService:
                     f"<academic_context>\n{retrieved_text}\n</academic_context>"
                 )
                 try:
-                    regen_raw, _ = await self.llm.generate(
+                    regen_raw, regen_provider = await self.llm.generate(
                         messages=[{"role": "user", "content": regen_user_prompt}],
                         system_prompt=EXAM_PRACTICE_SYSTEM_PROMPT.format(question_count=fetch_count),
                         temperature=0.3,
                         max_tokens=min(6000, max(3000, fetch_count * 280 + 800)),
                     )
+                    if str(regen_provider or "").strip().lower() == "mock":
+                        used_mock_or_provider_error = True
+                except Exception as regen_err:
+                    logger.warning(f"Question regeneration attempt {retry_count} failed: {regen_err}")
+                    used_mock_or_provider_error = True
+                    break
+                try:
                     regen_data = _parse_llm_json(regen_raw)
                     new_qs = regen_data.get("questions", [])
                     valid_q_dicts, new_rej = _collect_unique_valid(new_qs, valid_q_dicts, seen_keys)
@@ -924,8 +934,13 @@ class ExamPracticeService:
 
         if len(valid_q_dicts) < llm_question_count:
             if not valid_q_dicts:
+                failure_status = (
+                    status.HTTP_502_BAD_GATEWAY
+                    if used_mock_or_provider_error
+                    else status.HTTP_422_UNPROCESSABLE_ENTITY
+                )
                 raise HTTPException(
-                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    status_code=failure_status,
                     detail="Generated questions could not satisfy KTU academic quality standards for this topic.",
                 )
             raise HTTPException(
