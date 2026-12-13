@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useApp } from '../store/AppContext';
 import { Icon } from './Icons';
+import Skeleton from './Skeleton';
 import { api } from '../services/api';
 import { isDevDemoMode } from '../mocks/demoDashboard';
 import type { PointHistoryItem } from '../types';
@@ -188,9 +189,10 @@ export default function PointHistoryModal() {
           }}
         >
           {loading ? (
-            <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--muted)' }}>
-              <div style={{ display: 'inline-block', width: '24px', height: '24px', border: '3px solid var(--line)', borderTopColor: 'var(--warning)', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
-              <div style={{ marginTop: '10px', fontSize: '0.85rem' }}>Loading transactions...</div>
+            <div style={{ display: 'grid', gap: 12, padding: '12px 0' }} aria-busy="true">
+              <Skeleton width="100%" height={48} />
+              <Skeleton width="100%" height={48} />
+              <Skeleton width="100%" height={48} />
             </div>
           ) : error ? (
             <div style={{ textAlign: 'center', padding: '30px 0', color: 'var(--danger)', fontSize: '0.9rem' }}>

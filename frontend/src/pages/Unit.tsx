@@ -5,6 +5,7 @@ import Page from '../components/Page';
 import PageHeader from '../components/PageHeader';
 import Breadcrumb from '../components/Breadcrumb';
 import LoadingState from '../components/LoadingState';
+import ErrorState from '../components/ErrorState';
 import { api } from '../services/api';
 import { useSubject } from '../hooks/useSubject';
 import { isDevDemoMode, getDevDemoUnitTopics } from '../mocks/demoDashboard';
@@ -16,6 +17,7 @@ export default function Unit() {
   const { subject, loading: subjectLoading } = useSubject(id);
 
   const [topicsLoading, setTopicsLoading] = useState(false);
+  const [topicsError, setTopicsError] = useState<string | null>(null);
   const [topics, setTopics] = useState<SubjectTopicProgress[]>([]);
 
   const unitNumber = unit || '1';
@@ -41,6 +43,7 @@ export default function Unit() {
     }
     let active = true;
     setTopicsLoading(true);
+    setTopicsError(null);
     api.progress
       .subject(subject.id)
       .then((detail) => {
@@ -54,7 +57,10 @@ export default function Unit() {
         setTopics(filtered);
       })
       .catch(() => {
-        if (active) setTopics([]);
+        if (active) {
+          setTopics([]);
+          setTopicsError("Couldn't load module topics.");
+        }
       })
       .finally(() => {
         if (active) setTopicsLoading(false);
@@ -106,7 +112,9 @@ export default function Unit() {
         }
       />
 
-      {topics.length > 0 ? (
+      {topicsError ? (
+        <ErrorState thing="module topics" onRetry={() => navigate(0)} />
+      ) : topics.length > 0 ? (
         <section className="unit-topics-card" aria-label="Module topics">
           {topics.map((t) => {
             const studied = (t.activity_count ?? 0) > 0;

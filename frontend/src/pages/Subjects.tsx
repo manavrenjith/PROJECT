@@ -4,7 +4,13 @@ import { useApp } from '../store/AppContext';
 import { Icon } from '../components/Icons';
 import SubjectCard, { type SubjectCardData } from '../components/SubjectCard';
 import { api, apiCache } from '../services/api';
-import { isDevDemoMode, getDevDemoData } from '../mocks/demoDashboard';
+import {
+  isDevDemoMode,
+  getDevDemoData,
+  isDevDemoEmptyState,
+  isDevDemoLoadingState,
+  isDevDemoErrorState,
+} from '../mocks/demoDashboard';
 import type { SubjectProgressItem, AcademicSubject } from '../types';
 
 const SEMESTER_OPTIONS = [
@@ -25,6 +31,9 @@ function formatSemesterNumber(semester: string): string {
 
 export default function Subjects() {
   const { semester, setSemester } = useApp();
+  const demoLoading = import.meta.env.DEV && isDevDemoLoadingState();
+  const demoError = import.meta.env.DEV && isDevDemoErrorState();
+  const demoEmpty = import.meta.env.DEV && isDevDemoEmptyState();
   const demoData = useMemo(
     () => (import.meta.env.DEV && isDevDemoMode() ? getDevDemoData() : null),
     []
@@ -39,6 +48,7 @@ export default function Subjects() {
   );
 
   const [subjects, setSubjects] = useState<SubjectCardData[]>(() => {
+    if (demoLoading || demoError || demoEmpty) return [];
     if (demoData) {
       return demoData.subjects.map((s) => ({
         id: s.subject_id,
@@ -62,10 +72,28 @@ export default function Subjects() {
       documentCount: s.document_count,
     }));
   });
-  const [loading, setLoading] = useState(!demoData && !initialCache);
-  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(demoLoading || (!demoError && !demoEmpty && !demoData && !initialCache));
+  const [error, setError] = useState<string | null>(
+    demoError ? "Couldn't load subjects." : null
+  );
 
   useEffect(() => {
+    if (demoLoading) {
+      setLoading(true);
+      setError(null);
+      return;
+    }
+    if (demoError) {
+      setLoading(false);
+      setError("Couldn't load subjects.");
+      return;
+    }
+    if (demoEmpty) {
+      setSubjects([]);
+      setLoading(false);
+      setError(null);
+      return;
+    }
     if (demoData) {
       setSubjects(
         demoData.subjects.map((s) => ({
@@ -191,11 +219,11 @@ export default function Subjects() {
       {error && (
         <div className="home-error-banner" role="alert">
           <div className="home-error-msg">
-            <Icon name="help" size={18} />
+            <Icon name="alert" size={18} />
             <span>{error}</span>
           </div>
           <button type="button" className="outline-btn" onClick={loadSubjects}>
-            Retry
+            Try again
           </button>
         </div>
       )}

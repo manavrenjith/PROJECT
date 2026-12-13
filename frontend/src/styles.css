@@ -6926,6 +6926,55 @@ summary:focus-visible {
   white-space: nowrap;
 }
 
+@keyframes skeleton-pulse {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+.ui-skeleton {
+  background: var(--tint);
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+.ui-loading-skeletons {
+  display: grid;
+  gap: 14px;
+}
+
+.ui-loading-card {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.ui-error-state {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.ui-error-state-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--danger);
+  font-size: 14px;
+  font-weight: 500;
+}
+
 .lb-col-points,
 .lb-col-accuracy,
 .lb-col-streak {

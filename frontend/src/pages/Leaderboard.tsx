@@ -5,8 +5,17 @@ import Page from '../components/Page';
 import PageHeader from '../components/PageHeader';
 import StatMetricCard from '../components/StatMetricCard';
 import Chip from '../components/Chip';
+import ErrorState from '../components/ErrorState';
+import EmptyState from '../components/EmptyState';
+import Skeleton from '../components/Skeleton';
 import { api, apiCache } from '../services/api';
-import { isDevDemoMode, getDevDemoLeaderboardData } from '../mocks/demoDashboard';
+import {
+  isDevDemoMode,
+  getDevDemoLeaderboardData,
+  isDevDemoEmptyState,
+  isDevDemoLoadingState,
+  isDevDemoErrorState,
+} from '../mocks/demoDashboard';
 import type { LeaderboardResponse, LeaderboardEntry } from '../types';
 
 function getInitials(name: string): string {
@@ -27,13 +36,21 @@ export default function Leaderboard() {
   const [selectedBranch, setSelectedBranch] = useState<string>(profileBranch);
 
   const demoEnabled = import.meta.env.DEV && isDevDemoMode();
-  const demoLeaderboard = demoEnabled ? getDevDemoLeaderboardData() : null;
+  const demoLoading = import.meta.env.DEV && isDevDemoLoadingState();
+  const demoError = import.meta.env.DEV && isDevDemoErrorState();
+  const demoEmpty = import.meta.env.DEV && isDevDemoEmptyState();
+  const demoLeaderboard = demoEnabled && !demoEmpty && !demoLoading && !demoError ? getDevDemoLeaderboardData() : null;
 
   const cacheKey = `leaderboard_?semester=${encodeURIComponent(selectedSemester)}&branch=${encodeURIComponent(selectedBranch)}&limit=50`;
   const initialCache = demoLeaderboard || apiCache.peek<LeaderboardResponse>(cacheKey);
 
-  const [data, setData] = useState<LeaderboardResponse | null>(initialCache || null);
-  const [loading, setLoading] = useState(!initialCache);
+  const [data, setData] = useState<LeaderboardResponse | null>(
+    demoLoading || demoError || demoEmpty ? null : initialCache || null
+  );
+  const [loading, setLoading] = useState(demoLoading || (!demoError && !demoEmpty && !initialCache));
+  const [error, setError] = useState<string | null>(
+    demoError ? "Couldn't load leaderboard." : null
+  );
 
   useEffect(() => {
     if (user?.active_semester) {
@@ -53,12 +70,13 @@ export default function Leaderboard() {
   }, [user?.branch]);
 
   useEffect(() => {
-    if (demoEnabled) return;
+    if (demoEnabled || demoLoading || demoError || demoEmpty) return;
     loadLeaderboard();
-  }, [selectedSemester, selectedBranch, demoEnabled]);
+  }, [selectedSemester, selectedBranch, demoEnabled, demoLoading, demoError, demoEmpty]);
 
   async function loadLeaderboard() {
     const qKey = `leaderboard_?semester=${encodeURIComponent(selectedSemester)}&branch=${encodeURIComponent(selectedBranch)}&limit=50`;
+    setError(null);
     if (!apiCache.peek(qKey)) {
       setLoading(true);
     }
@@ -70,7 +88,7 @@ export default function Leaderboard() {
       });
       setData(res);
     } catch {
-      // Graceful fallback
+      setError("Couldn't load leaderboard.");
     } finally {
       setLoading(false);
     }
@@ -165,14 +183,19 @@ export default function Leaderboard() {
         <div className="lb-table-card" aria-busy="true">
           {[1, 2, 3, 4, 5].map((n) => (
             <div key={n} className="lb-skeleton-row">
-              <div className="skeleton-block" style={{ height: 18, width: '100%' }} />
+              <Skeleton width="100%" height={18} />
             </div>
           ))}
         </div>
+      ) : error ? (
+        <ErrorState thing="leaderboard" onRetry={loadLeaderboard} />
       ) : topTen.length === 0 ? (
-        <div className="lb-empty-card">
-          <p>No rankings yet. Complete a practice session to appear here.</p>
-        </div>
+        <EmptyState
+          title="No rankings yet"
+          description="Complete a practice session to appear on your cohort leaderboard."
+          actionText="Start practice"
+          actionTo="/practice"
+        />
       ) : (
         <div className="lb-table-card">
           <table className="lb-table">

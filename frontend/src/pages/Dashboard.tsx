@@ -7,7 +7,12 @@ import SubjectProgressRow from '../components/SubjectProgressRow';
 import { api, apiCache } from '../services/api';
 import { readStoredExamDate } from '../utils/examDateStorage';
 import { syllabusCovered, practiceAccuracy, studyStreak } from '../utils/metrics';
-import { isDevDemoMode, getDevDemoData } from '../mocks/demoDashboard';
+import {
+  isDevDemoMode,
+  getDevDemoData,
+  isDevDemoLoadingState,
+  isDevDemoErrorState,
+} from '../mocks/demoDashboard';
 import type {
   ProgressOverview,
   SubjectProgressItem,
@@ -39,11 +44,15 @@ export default function Dashboard() {
   const navigate = useNavigate();
 
   const demoMode = import.meta.env.DEV && isDevDemoMode();
+  const demoLoading = import.meta.env.DEV && isDevDemoLoadingState();
+  const demoError = import.meta.env.DEV && isDevDemoErrorState();
   const demoData = useMemo(() => (import.meta.env.DEV && demoMode ? getDevDemoData() : null), [demoMode]);
   const initialSummary = demoData?.summary ?? apiCache.peek<DashboardSummaryResponse>('dashboard_summary');
 
-  const [loading, setLoading] = useState(!initialSummary);
-  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(demoLoading || (!demoError && !initialSummary));
+  const [error, setError] = useState<string | null>(
+    demoError ? "Couldn't load your study dashboard." : null
+  );
   const [overview, setOverview] = useState<ProgressOverview | null>(initialSummary?.overview || null);
   const [subjects, setSubjects] = useState<SubjectProgressItem[]>(initialSummary?.active_subjects || []);
   const [recentActivity, setRecentActivity] = useState<RecentActivityItem | null>(() => {
@@ -84,6 +93,16 @@ export default function Dashboard() {
   }, []);
 
   useEffect(() => {
+    if (demoLoading) {
+      setLoading(true);
+      setError(null);
+      return;
+    }
+    if (demoError) {
+      setLoading(false);
+      setError("Couldn't load your study dashboard.");
+      return;
+    }
     if (demoData) {
       setOverview(demoData.overview);
       setSubjects(demoData.subjects);
@@ -95,7 +114,7 @@ export default function Dashboard() {
       return;
     }
     loadDashboardData();
-  }, [semester, demoData]);
+  }, [semester, demoData, demoLoading, demoError]);
 
   async function loadDashboardData() {
     if (!apiCache.peek('dashboard_summary')) {

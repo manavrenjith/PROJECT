@@ -17,7 +17,12 @@ import {
   getDevDemoData,
   getDevDemoSessionParam,
   getDevDemoPracticeData,
+  isDevDemoEmptyState,
+  isDevDemoLoadingState,
+  isDevDemoErrorState,
 } from '../mocks/demoDashboard';
+import Skeleton from '../components/Skeleton';
+import ErrorState from '../components/ErrorState';
 import type {
   Quiz,
   QuizSubmitResult,
@@ -330,8 +335,14 @@ export default function Practice() {
   });
 
   // History Feed
+  const demoHistoryLoading = import.meta.env.DEV && isDevDemoLoadingState();
+  const demoHistoryError = import.meta.env.DEV && isDevDemoErrorState();
+  const demoHistoryEmpty = import.meta.env.DEV && isDevDemoEmptyState();
   const [historyItems, setHistoryItems] = useState<ExamPracticeHistoryItem[]>([]);
-  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [loadingHistory, setLoadingHistory] = useState(demoHistoryLoading);
+  const [historyError, setHistoryError] = useState<string | null>(
+    demoHistoryError ? "Couldn't load practice history." : null
+  );
 
   // Background answer staging deduplication caches
   const stagedExamKeys = useRef<Set<string>>(new Set());
@@ -618,11 +629,29 @@ export default function Practice() {
   }
 
   async function loadExamHistory() {
+    if (demoHistoryLoading) {
+      setLoadingHistory(true);
+      setHistoryError(null);
+      return;
+    }
+    if (demoHistoryError) {
+      setLoadingHistory(false);
+      setHistoryError("Couldn't load practice history.");
+      return;
+    }
+    if (demoHistoryEmpty) {
+      setLoadingHistory(false);
+      setHistoryError(null);
+      setHistoryItems([]);
+      return;
+    }
     setLoadingHistory(true);
+    setHistoryError(null);
     try {
       const hist = await api.examPractice.history(20, 0);
       setHistoryItems(hist.items || []);
     } catch {
+      setHistoryError("Couldn't load practice history.");
       setHistoryItems([]);
     } finally {
       setLoadingHistory(false);
@@ -1601,8 +1630,14 @@ export default function Practice() {
             </div>
 
             {loadingHistory ? (
-              <div style={{ padding: '40px', textAlign: 'center', color: 'var(--muted)' }}>
-                <p style={{ margin: 0, fontSize: '14px' }}>Loading your practice history...</p>
+              <div style={{ padding: '16px 20px', display: 'grid', gap: 14 }} aria-busy="true">
+                {[1, 2, 3].map((n) => (
+                  <Skeleton key={n} width="100%" height={48} />
+                ))}
+              </div>
+            ) : historyError ? (
+              <div style={{ padding: '16px 20px' }}>
+                <ErrorState thing="practice history" onRetry={loadExamHistory} />
               </div>
             ) : historyItems.length > 0 ? (
               historyItems.map((item) => {

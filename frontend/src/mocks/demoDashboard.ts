@@ -77,6 +77,16 @@ export function isDevDemoEmptyState(): boolean {
   return new URLSearchParams(window.location.search).get('empty') === '1';
 }
 
+export function isDevDemoLoadingState(): boolean {
+  if (!import.meta.env.DEV || typeof window === 'undefined') return false;
+  return new URLSearchParams(window.location.search).get('loading') === '1';
+}
+
+export function isDevDemoErrorState(): boolean {
+  if (!import.meta.env.DEV || typeof window === 'undefined') return false;
+  return new URLSearchParams(window.location.search).get('error') === '1';
+}
+
 export function getDevDemoChatParam(): string | null {
   if (!import.meta.env.DEV || typeof window === 'undefined') return null;
   return new URLSearchParams(window.location.search).get('chat');

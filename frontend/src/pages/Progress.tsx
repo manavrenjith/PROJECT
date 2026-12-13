@@ -10,6 +10,8 @@ import { syllabusCovered, practiceAccuracy, studyStreak } from '../utils/metrics
 import {
   isDevDemoMode,
   getDevDemoData,
+  isDevDemoLoadingState,
+  isDevDemoErrorState,
   type DailyActivityPoint,
 } from '../mocks/demoDashboard';
 import type {
@@ -34,6 +36,8 @@ type FocusItem = {
 
 export default function Progress() {
   const { user, semester } = useApp();
+  const demoLoading = import.meta.env.DEV && isDevDemoLoadingState();
+  const demoError = import.meta.env.DEV && isDevDemoErrorState();
   const demoData = useMemo(
     () => (import.meta.env.DEV && isDevDemoMode() ? getDevDemoData() : null),
     []
@@ -45,8 +49,10 @@ export default function Progress() {
     : apiCache.peek<{ items: SubjectProgressItem[]; total: number }>('progress_subjects');
   const cachedSummary = demoData?.summary ?? apiCache.peek<DashboardSummaryResponse>('dashboard_summary');
 
-  const [loading, setLoading] = useState(!cachedOverview && !cachedSubjects);
-  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(demoLoading || (!demoError && !cachedOverview && !cachedSubjects));
+  const [error, setError] = useState<string | null>(
+    demoError ? "Couldn't load your progress." : null
+  );
   const [overview, setOverview] = useState<ProgressOverview | null>(cachedOverview || null);
   const [subjects, setSubjects] = useState<SubjectProgressItem[]>(cachedSubjects?.items || []);
   const [weakTopics, setWeakTopics] = useState<WeakTopicItem[]>([]);
@@ -71,6 +77,16 @@ export default function Progress() {
   }, []);
 
   useEffect(() => {
+    if (demoLoading) {
+      setLoading(true);
+      setError(null);
+      return;
+    }
+    if (demoError) {
+      setLoading(false);
+      setError("Couldn't load your progress.");
+      return;
+    }
     if (demoData) {
       setOverview(demoData.overview);
       setSubjects(demoData.subjects);
@@ -81,7 +97,7 @@ export default function Progress() {
       return;
     }
     loadProgress();
-  }, [demoData]);
+  }, [demoData, demoLoading, demoError]);
 
   useEffect(() => {
     if (demoData || subjects.length === 0) return;

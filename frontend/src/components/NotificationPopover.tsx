@@ -4,6 +4,7 @@ import { useApp } from '../store/AppContext';
 import { api, apiCache } from '../services/api';
 import { Icon } from './Icons';
 import Chip from './Chip';
+import Skeleton from './Skeleton';
 import { isDevDemoMode, getDevDemoNotifications } from '../mocks/demoDashboard';
 import type { NotificationItem, NotificationListResponse } from '../types';
 
@@ -197,29 +198,9 @@ export default function NotificationPopover() {
             }}
           >
             {loading ? (
-              <div
-                style={{
-                  padding: '30px 20px',
-                  textAlign: 'center',
-                  color: 'var(--muted)',
-                  fontSize: 13,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 8,
-                }}
-              >
-                <div
-                  style={{
-                    width: 16,
-                    height: 16,
-                    borderRadius: '50%',
-                    border: '2px solid var(--line)',
-                    borderTopColor: 'var(--accent)',
-                    animation: 'spin 0.8s linear infinite',
-                  }}
-                />
-                <span>Loading notifications...</span>
+              <div style={{ padding: 16, display: 'grid', gap: 12 }} aria-busy="true">
+                <Skeleton width="100%" height={44} />
+                <Skeleton width="100%" height={44} />
               </div>
             ) : notifications.length === 0 ? (
               <div

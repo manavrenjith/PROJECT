@@ -13,7 +13,7 @@ interface EmptyStateProps {
 }
 
 export default function EmptyState({
-  icon = 'sparkles',
+  icon = 'book',
   title,
   description,
   actionText,

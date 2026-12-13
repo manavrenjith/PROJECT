@@ -6,33 +6,49 @@ import Page from '../components/Page';
 import PageHeader from '../components/PageHeader';
 import StatMetricCard from '../components/StatMetricCard';
 import { api, apiCache } from '../services/api';
-import { isDevDemoMode, getDevDemoData, getDevDemoBadgesData } from '../mocks/demoDashboard';
+import {
+  isDevDemoMode,
+  getDevDemoData,
+  getDevDemoBadgesData,
+  isDevDemoEmptyState,
+  isDevDemoLoadingState,
+  isDevDemoErrorState,
+} from '../mocks/demoDashboard';
+import ErrorState from '../components/ErrorState';
+import EmptyState from '../components/EmptyState';
+import Skeleton from '../components/Skeleton';
 import type { BadgeItem, BadgesListResponse, ProgressOverview } from '../types';
 
 export default function Achievements() {
   const { points, setPointHistoryOpen } = useApp();
   const demoEnabled = import.meta.env.DEV && isDevDemoMode();
-  const demoBadges = demoEnabled ? getDevDemoBadgesData() : null;
-  const demoOverview = demoEnabled ? getDevDemoData().overview : null;
+  const demoLoading = import.meta.env.DEV && isDevDemoLoadingState();
+  const demoError = import.meta.env.DEV && isDevDemoErrorState();
+  const demoEmpty = import.meta.env.DEV && isDevDemoEmptyState();
+  const demoBadges = demoEnabled && !demoEmpty && !demoLoading && !demoError ? getDevDemoBadgesData() : null;
+  const demoOverview = demoEnabled && !demoEmpty && !demoLoading && !demoError ? getDevDemoData().overview : null;
 
   const cachedBadges = apiCache.peek<BadgesListResponse>('gamification_badges');
   const cachedOverview = apiCache.peek<ProgressOverview>('progress_overview');
 
   const [badges, setBadges] = useState<BadgeItem[]>(
-    demoBadges?.badges || cachedBadges?.badges || []
+    demoLoading || demoError || demoEmpty ? [] : demoBadges?.badges || cachedBadges?.badges || []
   );
   const [totalUnlocked, setTotalUnlocked] = useState(
-    demoBadges?.total_unlocked ?? cachedBadges?.total_unlocked ?? 0
+    demoLoading || demoError || demoEmpty ? 0 : demoBadges?.total_unlocked ?? cachedBadges?.total_unlocked ?? 0
   );
   const [overview, setOverview] = useState<ProgressOverview | null>(
-    demoOverview || cachedOverview || null
+    demoLoading || demoError || demoEmpty ? null : demoOverview || cachedOverview || null
   );
-  const [loading, setLoading] = useState(!demoBadges && !cachedBadges);
+  const [loading, setLoading] = useState(demoLoading || (!demoError && !demoEmpty && !demoBadges && !cachedBadges));
+  const [error, setError] = useState<string | null>(
+    demoError ? "Couldn't load achievements." : null
+  );
 
   useEffect(() => {
-    if (demoEnabled) return;
+    if (demoEnabled || demoLoading || demoError || demoEmpty) return;
     loadData();
-  }, [demoEnabled]);
+  }, [demoEnabled, demoLoading, demoError, demoEmpty]);
 
   async function loadData() {
     if (!apiCache.peek('gamification_badges')) {
@@ -95,11 +111,20 @@ export default function Achievements() {
         <section className="home-stats-grid" aria-label="Loading achievements">
           {[0, 1, 2].map((i) => (
             <div key={i} className="home-stat-card">
-              <div className="skeleton-block" style={{ width: 100, height: 12 }} />
-              <div className="skeleton-block" style={{ width: 64, height: 32 }} />
+              <Skeleton width={100} height={12} />
+              <Skeleton width={64} height={32} />
             </div>
           ))}
         </section>
+      ) : error ? (
+        <ErrorState thing="achievements" onRetry={loadData} />
+      ) : badges.length === 0 ? (
+        <EmptyState
+          title="No badges yet"
+          description="Complete a practice session or study streak to unlock milestone badges."
+          actionText="Start practice"
+          actionTo="/practice"
+        />
       ) : (
         <section className="home-stats-grid" aria-label="Achievement summary">
           <StatMetricCard
