@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../../services/api';
 import { Icon } from '../../components/Icons';
 import Page from '../../components/Page';
+import Segmented from '../../components/Segmented';
 import type {
   RAGOverview,
   RAGQueryItem,
@@ -131,11 +132,11 @@ export default function AdminRagAnalytics() {
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'GROUNDED':
-        return <span style={{ background: 'var(--tint)', color: 'var(--green)', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700 }}>GROUNDED</span>;
+        return <span style={{ background: 'var(--tint)', color: 'var(--success)', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}><Icon name="check" size={12} /> GROUNDED</span>;
       case 'INSUFFICIENT_CONTEXT':
-        return <span style={{ background: 'var(--warning-subtle)', color: 'var(--warning)', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700 }}>INSUFFICIENT</span>;
+        return <span style={{ background: 'var(--warning-subtle)', color: 'var(--warning)', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}><Icon name="alert" size={12} /> INSUFFICIENT</span>;
       case 'REJECTED':
-        return <span style={{ background: 'var(--danger-subtle)', color: 'var(--danger)', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700 }}>REJECTED</span>;
+        return <span style={{ background: 'var(--danger-subtle)', color: 'var(--danger)', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}><Icon name="close" size={12} /> REJECTED</span>;
       default:
         return <span style={{ background: 'var(--tint)', color: 'var(--ink)', padding: '3px 8px', borderRadius: 6, fontSize: 12, fontWeight: 700 }}>{status}</span>;
     }
@@ -155,7 +156,7 @@ export default function AdminRagAnalytics() {
             <span>Admin Console</span>
           </button>
           <button className="primary-btn" onClick={loadAllData} disabled={loading}>
-            <Icon name="zap" size={16} />
+            <Icon name="refresh" size={16} />
             <span>{loading ? 'Refreshing...' : 'Refresh Metrics'}</span>
           </button>
         </div>
@@ -168,38 +169,20 @@ export default function AdminRagAnalytics() {
       )}
 
       {/* Navigation Tabs */}
-      <div style={{ display: 'flex', gap: 8, marginBottom: 24, overflowX: 'auto', paddingBottom: 4 }}>
-        {[
-          ['overview', 'Overview & Latency', 'brain'],
-          ['queries', 'Query History', 'messageSquare'],
-          ['failures', 'Failure Diagnostics', 'target'],
-          ['coverage', 'Subject & Topic Coverage', 'subjects'],
-          ['documents', 'Document Utilization', 'file'],
-          ['benchmarks', 'Controlled Benchmarks', 'award'],
-        ].map(([key, label, iconName]) => (
-          <button
-            key={key}
-            onClick={() => setActiveTab(key as TabKey)}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              padding: '8px 16px',
-              borderRadius: 10,
-              fontSize: 13,
-              fontWeight: 600,
-              cursor: 'pointer',
-              border: activeTab === key ? '1px solid var(--ink)' : '1px solid var(--line)',
-              background: activeTab === key ? 'var(--tint)' : 'var(--surface)',
-              color: activeTab === key ? 'var(--ink)' : 'var(--muted)',
-              transition: 'all 0.15s ease',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            <Icon name={iconName} size={15} />
-            <span>{label}</span>
-          </button>
-        ))}
+      <div style={{ marginBottom: 24 }}>
+        <Segmented<TabKey>
+          ariaLabel="RAG analytics sections"
+          value={activeTab}
+          onChange={setActiveTab}
+          options={[
+            { value: 'overview', label: 'Overview & Latency' },
+            { value: 'queries', label: 'Query History' },
+            { value: 'failures', label: 'Failure Diagnostics' },
+            { value: 'coverage', label: 'Subject & Topic Coverage' },
+            { value: 'documents', label: 'Document Utilization' },
+            { value: 'benchmarks', label: 'Controlled Benchmarks' },
+          ]}
+        />
       </div>
 
       {/* 1. OVERVIEW & LATENCY TAB */}
@@ -217,11 +200,12 @@ export default function AdminRagAnalytics() {
 
             <div className="metric-card">
               <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600 }}>Grounded Queries</span>
-              <b style={{ fontSize: 32, margin: '8px 0 4px', color: 'var(--green)' }}>
+              <b style={{ fontSize: 32, margin: '8px 0 4px', color: 'var(--success)' }}>
                 {overview?.grounded_queries ?? 0}
               </b>
-              <small style={{ color: 'var(--green)' }}>
-                {overview?.total_evaluated_queries ? ((overview.grounded_queries / overview.total_evaluated_queries) * 100).toFixed(1) : 0}% grounded rate
+              <small style={{ color: 'var(--success)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <Icon name="check" size={13} />
+                <span>{overview?.total_evaluated_queries ? ((overview.grounded_queries / overview.total_evaluated_queries) * 100).toFixed(1) : 0}% grounded rate</span>
               </small>
             </div>
 
@@ -285,7 +269,7 @@ export default function AdminRagAnalytics() {
                       <td style={{ padding: '10px 12px' }}>{latency.retrieval_latency.average.toFixed(1)} ms</td>
                       <td style={{ padding: '10px 12px' }}>{latency.retrieval_latency.min.toFixed(1)} ms</td>
                       <td style={{ padding: '10px 12px', color: 'var(--ink)', fontWeight: 600 }}>{latency.retrieval_latency.p50.toFixed(1)} ms</td>
-                      <td style={{ padding: '10px 12px', color: 'var(--warning)' }}>{latency.retrieval_latency.p95.toFixed(1)} ms</td>
+                      <td style={{ padding: '10px 12px', color: 'var(--warning)' }}>{latency.retrieval_latency.p95.toFixed(1)} ms (Slow tail)</td>
                       <td style={{ padding: '10px 12px' }}>{latency.retrieval_latency.max.toFixed(1)} ms</td>
                     </tr>
                     <tr style={{ borderBottom: '1px solid var(--line)' }}>
@@ -293,15 +277,15 @@ export default function AdminRagAnalytics() {
                       <td style={{ padding: '10px 12px' }}>{latency.llm_latency.average.toFixed(1)} ms</td>
                       <td style={{ padding: '10px 12px' }}>{latency.llm_latency.min.toFixed(1)} ms</td>
                       <td style={{ padding: '10px 12px', color: 'var(--ink)', fontWeight: 600 }}>{latency.llm_latency.p50.toFixed(1)} ms</td>
-                      <td style={{ padding: '10px 12px', color: 'var(--warning)' }}>{latency.llm_latency.p95.toFixed(1)} ms</td>
+                      <td style={{ padding: '10px 12px', color: 'var(--warning)' }}>{latency.llm_latency.p95.toFixed(1)} ms (Slow tail)</td>
                       <td style={{ padding: '10px 12px' }}>{latency.llm_latency.max.toFixed(1)} ms</td>
                     </tr>
                     <tr>
                       <td style={{ padding: '10px 12px', fontWeight: 700 }}>Total Request End-to-End</td>
                       <td style={{ padding: '10px 12px', fontWeight: 700 }}>{latency.total_latency.average.toFixed(1)} ms</td>
                       <td style={{ padding: '10px 12px' }}>{latency.total_latency.min.toFixed(1)} ms</td>
-                      <td style={{ padding: '10px 12px', color: 'var(--green)', fontWeight: 700 }}>{latency.total_latency.p50.toFixed(1)} ms</td>
-                      <td style={{ padding: '10px 12px', color: 'var(--warning)', fontWeight: 700 }}>{latency.total_latency.p95.toFixed(1)} ms</td>
+                      <td style={{ padding: '10px 12px', color: 'var(--success)', fontWeight: 700 }}>{latency.total_latency.p50.toFixed(1)} ms (Fast)</td>
+                      <td style={{ padding: '10px 12px', color: 'var(--warning)', fontWeight: 700 }}>{latency.total_latency.p95.toFixed(1)} ms (Slow)</td>
                       <td style={{ padding: '10px 12px' }}>{latency.total_latency.max.toFixed(1)} ms</td>
                     </tr>
                   </tbody>
@@ -509,7 +493,7 @@ export default function AdminRagAnalytics() {
                       <td style={{ padding: '10px 12px', fontWeight: 700, color: 'var(--ink)' }}>{s.subject_code}</td>
                       <td style={{ padding: '10px 12px', fontWeight: 500 }}>{s.subject_name}</td>
                       <td style={{ padding: '10px 12px' }}>
-                        <span style={{ color: 'var(--green)', fontWeight: 600 }}>{s.ready_documents}</span>
+                        <span style={{ color: 'var(--success)', fontWeight: 600 }}>{s.ready_documents}</span>
                         <span style={{ color: 'var(--muted)' }}> / {s.total_documents}</span>
                       </td>
                       <td style={{ padding: '10px 12px' }}>{s.total_chunks}</td>
@@ -517,7 +501,7 @@ export default function AdminRagAnalytics() {
                       <td style={{ padding: '10px 12px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                           <div style={{ flex: 1, height: 6, background: 'var(--line)', borderRadius: 3, overflow: 'hidden' }}>
-                            <div style={{ width: `${s.grounding_rate * 100}%`, height: '100%', background: s.grounding_rate > 0.6 ? 'var(--green)' : 'var(--warning)' }} />
+                            <div style={{ width: `${s.grounding_rate * 100}%`, height: '100%', background: s.grounding_rate > 0.6 ? 'var(--success)' : 'var(--warning)' }} />
                           </div>
                           <span style={{ fontSize: 12, fontWeight: 600, minWidth: 40 }}>
                             {(s.grounding_rate * 100).toFixed(0)}%
@@ -552,7 +536,7 @@ export default function AdminRagAnalytics() {
                         <td style={{ padding: '10px 12px', fontWeight: 600 }}>{t.module || '—'}</td>
                         <td style={{ padding: '10px 12px' }}>{t.topic || '—'}</td>
                         <td style={{ padding: '10px 12px' }}>{t.query_count}</td>
-                        <td style={{ padding: '10px 12px', color: 'var(--green)', fontWeight: 600 }}>{t.grounded_count}</td>
+                        <td style={{ padding: '10px 12px', color: 'var(--success)', fontWeight: 600 }}>{t.grounded_count}</td>
                         <td style={{ padding: '10px 12px', color: 'var(--warning)', fontWeight: 600 }}>{t.insufficient_count}</td>
                       </tr>
                     ))}
@@ -656,7 +640,7 @@ export default function AdminRagAnalytics() {
                 </div>
                 <div style={{ background: 'var(--panel)', padding: 12, borderRadius: 10, border: '1px solid var(--line)' }}>
                   <small style={{ color: 'var(--muted)' }}>Sufficient Retrieval</small>
-                  <b style={{ display: 'block', fontSize: 22, marginTop: 4, color: 'var(--green)' }}>{benchmarkRun.sufficient_retrieval_count}</b>
+                  <b style={{ display: 'block', fontSize: 22, marginTop: 4, color: 'var(--success)' }}>{benchmarkRun.sufficient_retrieval_count}</b>
                 </div>
                 <div style={{ background: 'var(--panel)', padding: 12, borderRadius: 10, border: '1px solid var(--line)' }}>
                   <small style={{ color: 'var(--muted)' }}>Subject Matches</small>

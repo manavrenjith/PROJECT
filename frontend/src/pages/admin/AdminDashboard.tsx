@@ -186,7 +186,7 @@ export default function AdminDashboard() {
                 <b style={{ fontSize: 28, color: 'var(--ink)' }}>{health.subjects.with_content}</b>
                 <span style={{ fontSize: 13, color: 'var(--muted)' }}>with content</span>
               </div>
-              <small style={{ color: health.subjects.without_content > 0 ? 'var(--muted)' : 'var(--green)' }}>
+              <small style={{ color: health.subjects.without_content > 0 ? 'var(--muted)' : 'var(--success)' }}>
                 {health.subjects.without_content} empty subjects
               </small>
             </div>
@@ -212,10 +212,12 @@ export default function AdminDashboard() {
                 )}
               </div>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, margin: '8px 0 4px' }}>
-                <b style={{ fontSize: 28, color: totalIssues > 0 ? 'var(--warning)' : 'var(--green)' }}>
+                <b style={{ fontSize: 28, color: totalIssues > 0 ? 'var(--warning)' : 'var(--success)' }}>
                   {totalIssues}
                 </b>
-                <span style={{ fontSize: 13, color: 'var(--muted)' }}>flagged items</span>
+                <span style={{ fontSize: 13, color: 'var(--muted)' }}>
+                  {totalIssues === 0 ? 'Healthy · 0 flagged' : 'flagged items'}
+                </span>
               </div>
               <div style={{ fontSize: 12, display: 'flex', gap: 10, marginTop: 4 }}>
                 <span style={{ color: 'var(--muted)' }}>{health.issues.duplicate_candidates} duplicates</span>
@@ -342,7 +344,10 @@ export default function AdminDashboard() {
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0' }}>
               <span>Storage Provider:</span>
-              <strong style={{ color: 'var(--green)' }}>Cloud Storage Ready</strong>
+              <strong style={{ color: 'var(--success)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <Icon name="check" size={14} />
+                <span>Cloud Storage Ready</span>
+              </strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0' }}>
               <span>Allowed Upload Format:</span>
@@ -357,7 +362,7 @@ export default function AdminDashboard() {
 
         <section className="settings-card">
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-            <div style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--tint)', display: 'grid', placeItems: 'center', color: 'var(--green)' }}>
+            <div style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--tint)', display: 'grid', placeItems: 'center', color: 'var(--ink)' }}>
               <Icon name="graduation" size={20} />
             </div>
             <div>

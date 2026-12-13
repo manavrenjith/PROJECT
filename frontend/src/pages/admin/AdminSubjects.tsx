@@ -148,16 +148,17 @@ export default function AdminSubjects() {
 
       {/* Filter and Search Bar */}
       <div className="filterbar">
-        <button style={{ cursor: 'default' }}>
-          <Icon name="search" size={16} />
+        <div className="admin-search-wrap">
+          <Icon name="search" size={16} className="admin-search-icon" />
           <input
             type="text"
+            aria-label="Search subjects by code or name"
             placeholder="Search by code or subject name..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            style={{ background: 'transparent', border: 0, outline: 0, color: 'var(--text)', width: '100%', fontSize: 13 }}
+            className="admin-search-input"
           />
-        </button>
+        </div>
         <select value={selectedSemester} onChange={(e) => setSelectedSemester(e.target.value)}>
           <option value="S7">Semester S7</option>
           <option value="S8">Semester S8</option>
