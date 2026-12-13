@@ -222,6 +222,7 @@ class QdrantService:
                 return []
 
             must_conditions: List[FieldCondition] = []
+            must_not_conditions: List[FieldCondition] = []
             if filters:
                 branch = filters.get("branch")
                 if branch:
@@ -271,7 +272,23 @@ class QdrantService:
                         FieldCondition(key="subject", match=MatchValue(value=str(subject).strip()))
                     )
 
-            q_filter = Filter(must=must_conditions) if must_conditions else None
+                exclude_doc_types = filters.get("exclude_document_types")
+                if exclude_doc_types:
+                    for dt in exclude_doc_types:
+                        dt_clean = str(dt).strip().lower()
+                        if dt_clean:
+                            must_not_conditions.append(
+                                FieldCondition(key="document_type", match=MatchValue(value=dt_clean))
+                            )
+
+            q_filter = (
+                Filter(
+                    must=must_conditions or None,
+                    must_not=must_not_conditions or None,
+                )
+                if (must_conditions or must_not_conditions)
+                else None
+            )
 
             # Support modern query_points API or fallback to search if present
             if hasattr(self.client, "query_points"):

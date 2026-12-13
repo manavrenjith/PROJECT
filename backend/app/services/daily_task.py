@@ -347,6 +347,7 @@ class DailyTaskService:
             branch=branch,
             semester=semester,
             subject_code=subject_code or None,
+            exclude_document_types=self.settings.excluded_grounding_document_types,
             top_k=4,
             db_session=db,
         )
@@ -598,11 +599,13 @@ class DailyTaskService:
         semester = user.profile.active_semester if user.profile else "S7"
         search_query = f"{subject_code} {task.topic or ''} {task.module or ''} {task.title}".strip()
 
+        excluded_doc_types = self.settings.excluded_grounding_document_types
         retrieved_chunks = await self.retrieval.search(
             query=search_query,
             branch=branch,
             semester=semester,
             subject_code=subject_code or None,
+            exclude_document_types=excluded_doc_types,
             top_k=4,
             db_session=db,
         )
@@ -622,9 +625,14 @@ class DailyTaskService:
         if not accepted_chunks and task.document_id:
             chunk_stmt = (
                 select(DocumentChunk)
+                .join(AcademicDocument, DocumentChunk.document_id == AcademicDocument.id)
                 .where(DocumentChunk.document_id == task.document_id)
-                .limit(4)
             )
+            if excluded_doc_types:
+                chunk_stmt = chunk_stmt.where(
+                    func.lower(AcademicDocument.document_type).notin_(excluded_doc_types)
+                )
+            chunk_stmt = chunk_stmt.limit(4)
             chunks_rows = (await db.execute(chunk_stmt)).scalars().all()
             accepted_chunks = [
                 {"content": c.content, "chunk_id": str(c.id)}

@@ -626,6 +626,7 @@ class QuizService:
                 branch=branch,
                 semester=semester,
                 subject_code=subject_code,
+                exclude_document_types=self.settings.excluded_grounding_document_types,
                 top_k=4,
                 db_session=db,
             )

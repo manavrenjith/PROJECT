@@ -175,6 +175,12 @@ class BM25Service:
         for key, val in filters.items():
             if val is None or val == "":
                 continue
+            if key == "exclude_document_types":
+                excluded = {str(x).strip().lower() for x in val if str(x).strip()}
+                doc_type = str(metadata.get("document_type", "")).strip().lower()
+                if doc_type and doc_type in excluded:
+                    return False
+                continue
             meta_val = metadata.get(key)
             if meta_val is None:
                 if key == "subject":

@@ -318,12 +318,16 @@ class ChatService:
             else None
         )
 
+        from app.core.config import get_settings
+
+        excluded_doc_types = get_settings().excluded_grounding_document_types
         t0 = time.perf_counter()
         retrieved_chunks = await self.retrieval.search(
             query=search_query,
             branch=branch,
             semester=semester,
             subject_code=subject_code,
+            exclude_document_types=excluded_doc_types,
             top_k=4,
             db_session=db,
         )
@@ -545,12 +549,16 @@ class ChatService:
                 else None
             )
 
+            from app.core.config import get_settings
+
+            excluded_doc_types = get_settings().excluded_grounding_document_types
             t0 = time.perf_counter()
             retrieved_chunks = await self.retrieval.search(
                 query=search_query,
                 branch=branch,
                 semester=semester,
                 subject_code=subject_code,
+                exclude_document_types=excluded_doc_types,
                 top_k=4,
                 db_session=db,
             )

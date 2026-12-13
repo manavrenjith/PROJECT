@@ -496,6 +496,11 @@ class ExamPracticeService:
                 if mode == "PYQ_PRACTICE"
                 else f"{subject.code} {subject.name} {concept_terms} {target_module or ''}".strip()
             )
+            excluded_doc_types = (
+                active_settings.excluded_grounding_document_types
+                if mode != "PYQ_PRACTICE"
+                else None
+            )
             concept_chunks = await self.retrieval.search(
                 query=concept_query,
                 subject_code=subject.code,
@@ -503,6 +508,7 @@ class ExamPracticeService:
                 branch=branch,
                 semester=semester,
                 document_type="pyq" if mode == "PYQ_PRACTICE" else None,
+                exclude_document_types=excluded_doc_types,
                 top_k=6,
                 db_session=db,
             )
@@ -553,6 +559,11 @@ class ExamPracticeService:
             if cached_entry and (now_ts - cached_entry[0] < 300):
                 retrieved_chunks = cached_entry[1]
             else:
+                excluded_doc_types = (
+                    active_settings.excluded_grounding_document_types
+                    if mode != "PYQ_PRACTICE"
+                    else None
+                )
                 retrieved_chunks = await self.retrieval.search(
                     query=search_query,
                     subject_code=subject.code,
@@ -560,6 +571,7 @@ class ExamPracticeService:
                     branch=branch,
                     semester=semester,
                     document_type="pyq" if mode == "PYQ_PRACTICE" else None,
+                    exclude_document_types=excluded_doc_types,
                     top_k=6,
                     db_session=db,
                 )
@@ -577,7 +589,12 @@ class ExamPracticeService:
                         if pyq_doc_used:
                             dc_stmt = dc_stmt.where(DocumentChunk.document_id == pyq_doc_used.id)
                     else:
-                        dc_stmt = dc_stmt.where(AcademicDocument.document_type.notin_(["pyq", "question_paper"]))
+                        if excluded_doc_types:
+                            dc_stmt = dc_stmt.where(
+                                func.lower(AcademicDocument.document_type).notin_(excluded_doc_types)
+                            )
+                        else:
+                            dc_stmt = dc_stmt.where(AcademicDocument.document_type.notin_(["pyq", "question_paper"]))
                         if target_module:
                             mod_match = re.search(r"\b([1-5])\b", target_module)
                             if mod_match:

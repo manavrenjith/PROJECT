@@ -457,6 +457,7 @@ class HintTutorService:
             branch=branch,
             subject_code=subj.code if subj else None,
             subject=subj.name if subj else None,
+            exclude_document_types=cfg.excluded_grounding_document_types,
             db_session=db,
         )
         val_res = self.validator.validate(

@@ -125,6 +125,7 @@ class HybridRetrievalService:
         subject_code: Optional[str] = None,
         subject: Optional[str] = None,
         document_type: Optional[str] = None,
+        exclude_document_types: Optional[List[str]] = None,
         module: Optional[str] = None,
         top_k: Optional[int] = None,
         vector_weight: Optional[float] = None,
@@ -177,6 +178,10 @@ class HybridRetrievalService:
             filters["subject"] = subject.strip()
         if document_type:
             filters["document_type"] = document_type.strip().lower()
+        if exclude_document_types:
+            cleaned_excl = [str(dt).strip().lower() for dt in exclude_document_types if str(dt).strip()]
+            if cleaned_excl:
+                filters["exclude_document_types"] = cleaned_excl
         if module:
             filters["module"] = module.strip()
 
