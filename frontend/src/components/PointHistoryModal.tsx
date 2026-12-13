@@ -79,7 +79,7 @@ export default function PointHistoryModal() {
         alignItems: 'center',
         justifyContent: 'center',
         padding: '16px',
-        backgroundColor: 'rgba(0, 0, 0, 0.65)',
+        backgroundColor: 'var(--scrim)',
         backdropFilter: 'blur(8px)',
         WebkitBackdropFilter: 'blur(8px)',
       }}
@@ -90,11 +90,11 @@ export default function PointHistoryModal() {
           width: '100%',
           maxWidth: '560px',
           maxHeight: '85vh',
-          backgroundColor: 'var(--color-bg-surface, #1e1e24)',
-          color: 'var(--color-text-primary, #ffffff)',
+          backgroundColor: 'var(--surface)',
+          color: 'var(--ink)',
           borderRadius: '20px',
-          border: '1px solid var(--color-border-subtle, rgba(255, 255, 255, 0.1))',
-          boxShadow: '0 24px 60px rgba(0, 0, 0, 0.45)',
+          border: '1px solid var(--line)',
+          boxShadow: 'none',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
@@ -106,7 +106,7 @@ export default function PointHistoryModal() {
         <div
           style={{
             padding: '24px 24px 16px 24px',
-            borderBottom: '1px solid var(--color-border-subtle, rgba(255, 255, 255, 0.08))',
+            borderBottom: '1px solid var(--line)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -114,12 +114,12 @@ export default function PointHistoryModal() {
         >
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span style={{ fontSize: '20px', color: '#f59e0b' }}>✦</span>
+              <span style={{ fontSize: '20px', color: 'var(--warning)' }}>✦</span>
               <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 600, letterSpacing: '-0.02em' }}>
                 Point History
               </h2>
             </div>
-            <p style={{ margin: '4px 0 0 0', fontSize: '0.85rem', color: 'var(--color-text-secondary, #9ca3af)' }}>
+            <p style={{ margin: '4px 0 0 0', fontSize: '0.85rem', color: 'var(--muted)' }}>
               Server-authoritative transaction record
             </p>
           </div>
@@ -130,7 +130,7 @@ export default function PointHistoryModal() {
               background: 'transparent',
               border: 'none',
               cursor: 'pointer',
-              color: 'var(--color-text-secondary, #9ca3af)',
+              color: 'var(--muted)',
               padding: '6px',
               borderRadius: '8px',
               fontSize: '18px',
@@ -149,23 +149,23 @@ export default function PointHistoryModal() {
             margin: '16px 24px 12px 24px',
             padding: '16px 20px',
             borderRadius: '14px',
-            background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(234, 88, 12, 0.06))',
-            border: '1px solid rgba(245, 158, 11, 0.25)',
+            background: 'var(--bg)',
+            border: '1px solid var(--line)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
           }}
         >
           <div>
-            <span style={{ fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#f59e0b', fontWeight: 600 }}>
+            <span style={{ fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--warning)', fontWeight: 600 }}>
               Current Points
             </span>
-            <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--color-text-primary, #ffffff)', marginTop: '2px', letterSpacing: '-0.02em' }}>
-              <span style={{ color: '#f59e0b', marginRight: '6px' }}>✦</span>
+            <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--ink)', marginTop: '2px', letterSpacing: '-0.02em' }}>
+              <span style={{ color: 'var(--warning)', marginRight: '6px' }}>✦</span>
               {currentPoints.toLocaleString()}
             </div>
           </div>
-          <div style={{ textAlign: 'right', fontSize: '0.8rem', color: 'var(--color-text-secondary, #9ca3af)' }}>
+          <div style={{ textAlign: 'right', fontSize: '0.8rem', color: 'var(--muted)' }}>
             <div>{totalCount} total events</div>
             <div style={{ marginTop: '2px' }}>Currency: ✦</div>
           </div>
@@ -180,12 +180,12 @@ export default function PointHistoryModal() {
           }}
         >
           {loading ? (
-            <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--color-text-secondary, #9ca3af)' }}>
-              <div style={{ display: 'inline-block', width: '24px', height: '24px', border: '3px solid rgba(245, 158, 11, 0.3)', borderTopColor: '#f59e0b', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
+            <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--muted)' }}>
+              <div style={{ display: 'inline-block', width: '24px', height: '24px', border: '3px solid var(--line)', borderTopColor: 'var(--warning)', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
               <div style={{ marginTop: '10px', fontSize: '0.85rem' }}>Loading transactions...</div>
             </div>
           ) : error ? (
-            <div style={{ textAlign: 'center', padding: '30px 0', color: '#ef4444', fontSize: '0.9rem' }}>
+            <div style={{ textAlign: 'center', padding: '30px 0', color: 'var(--danger)', fontSize: '0.9rem' }}>
               {error}
               <div style={{ marginTop: '12px' }}>
                 <button
@@ -193,9 +193,9 @@ export default function PointHistoryModal() {
                   style={{
                     padding: '6px 14px',
                     borderRadius: '8px',
-                    border: '1px solid #ef4444',
+                    border: '1px solid var(--danger)',
                     background: 'transparent',
-                    color: '#ef4444',
+                    color: 'var(--danger)',
                     cursor: 'pointer',
                     fontSize: '0.85rem',
                   }}
@@ -205,8 +205,8 @@ export default function PointHistoryModal() {
               </div>
             </div>
           ) : transactions.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--color-text-secondary, #9ca3af)' }}>
-              <div style={{ fontSize: '28px', marginBottom: '8px', color: '#f59e0b' }}>✦</div>
+            <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--muted)' }}>
+              <div style={{ fontSize: '28px', marginBottom: '8px', color: 'var(--warning)' }}>✦</div>
               <div style={{ fontWeight: 500, fontSize: '0.95rem' }}>No point transactions yet</div>
               <div style={{ fontSize: '0.8rem', marginTop: '4px' }}>
                 Complete Daily Tasks, Knowledge Checks, or Exam Practice to earn ✦ points.
@@ -221,7 +221,7 @@ export default function PointHistoryModal() {
                     fontWeight: 600,
                     textTransform: 'uppercase',
                     letterSpacing: '0.06em',
-                    color: 'var(--color-text-tertiary, #6b7280)',
+                    color: 'var(--muted)',
                     marginBottom: '8px',
                     paddingLeft: '4px',
                   }}
@@ -244,8 +244,8 @@ export default function PointHistoryModal() {
                         justifyContent: 'space-between',
                         padding: '10px 14px',
                         borderRadius: '12px',
-                        backgroundColor: 'var(--color-bg-card, rgba(255, 255, 255, 0.03))',
-                        border: '1px solid var(--color-border-subtle, rgba(255, 255, 255, 0.05))',
+                        backgroundColor: 'var(--bg)',
+                        border: '1px solid var(--line)',
                       }}
                     >
                       <div style={{ flex: 1, minWidth: 0, paddingRight: '12px' }}>
@@ -254,7 +254,7 @@ export default function PointHistoryModal() {
                             style={{
                               fontWeight: 600,
                               fontSize: '0.9rem',
-                              color: 'var(--color-text-primary, #ffffff)',
+                              color: 'var(--ink)',
                             }}
                           >
                             {tx.activity_label}
@@ -263,7 +263,7 @@ export default function PointHistoryModal() {
                         <div
                           style={{
                             fontSize: '0.8rem',
-                            color: 'var(--color-text-secondary, #9ca3af)',
+                            color: 'var(--muted)',
                             marginTop: '2px',
                             whiteSpace: 'nowrap',
                             overflow: 'hidden',
@@ -277,7 +277,7 @@ export default function PointHistoryModal() {
                           <div
                             style={{
                               fontSize: '0.72rem',
-                              color: 'var(--color-text-tertiary, #6b7280)',
+                              color: 'var(--muted)',
                               marginTop: '2px',
                             }}
                           >
@@ -290,7 +290,7 @@ export default function PointHistoryModal() {
                           style={{
                             fontSize: '0.95rem',
                             fontWeight: 700,
-                            color: tx.points >= 0 ? '#10b981' : '#ef4444',
+                            color: tx.points >= 0 ? 'var(--success)' : 'var(--danger)',
                             letterSpacing: '-0.01em',
                           }}
                         >
@@ -299,7 +299,7 @@ export default function PointHistoryModal() {
                         <div
                           style={{
                             fontSize: '0.7rem',
-                            color: 'var(--color-text-tertiary, #6b7280)',
+                            color: 'var(--muted)',
                             marginTop: '2px',
                           }}
                         >
@@ -319,14 +319,14 @@ export default function PointHistoryModal() {
           <div
             style={{
               padding: '12px 24px',
-              borderTop: '1px solid var(--color-border-subtle, rgba(255, 255, 255, 0.08))',
+              borderTop: '1px solid var(--line)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
               fontSize: '0.85rem',
             }}
           >
-            <div style={{ color: 'var(--color-text-secondary, #9ca3af)' }}>
+            <div style={{ color: 'var(--muted)' }}>
               Page {page} of {totalPages}
             </div>
             <div style={{ display: 'flex', gap: '8px' }}>
@@ -336,9 +336,9 @@ export default function PointHistoryModal() {
                 style={{
                   padding: '6px 12px',
                   borderRadius: '8px',
-                  border: '1px solid var(--color-border-subtle, rgba(255, 255, 255, 0.15))',
+                  border: '1px solid var(--line)',
                   background: 'transparent',
-                  color: page <= 1 ? 'var(--color-text-disabled, #4b5563)' : 'var(--color-text-primary, #ffffff)',
+                  color: page <= 1 ? 'var(--muted)' : 'var(--ink)',
                   cursor: page <= 1 ? 'not-allowed' : 'pointer',
                   fontSize: '0.8rem',
                 }}
@@ -351,9 +351,9 @@ export default function PointHistoryModal() {
                 style={{
                   padding: '6px 12px',
                   borderRadius: '8px',
-                  border: '1px solid var(--color-border-subtle, rgba(255, 255, 255, 0.15))',
+                  border: '1px solid var(--line)',
                   background: 'transparent',
-                  color: page >= totalPages ? 'var(--color-text-disabled, #4b5563)' : 'var(--color-text-primary, #ffffff)',
+                  color: page >= totalPages ? 'var(--muted)' : 'var(--ink)',
                   cursor: page >= totalPages ? 'not-allowed' : 'pointer',
                   fontSize: '0.8rem',
                 }}

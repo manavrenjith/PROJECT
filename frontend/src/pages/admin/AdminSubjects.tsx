@@ -140,7 +140,7 @@ export default function AdminSubjects() {
       </div>
 
       {error && (
-        <div style={{ padding: '12px 16px', background: 'rgba(255, 69, 58, 0.12)', border: '1px solid var(--danger)', borderRadius: 12, color: 'var(--danger)', marginBottom: 20, fontSize: 13 }}>
+        <div style={{ padding: '12px 16px', background: 'var(--danger-subtle)', border: '1px solid var(--danger)', borderRadius: 12, color: 'var(--danger)', marginBottom: 20, fontSize: 13 }}>
           {error}
         </div>
       )}
@@ -188,7 +188,7 @@ export default function AdminSubjects() {
             >
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                  <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1, color: 'var(--blue)', background: 'rgba(22, 131, 255, 0.12)', padding: '3px 8px', borderRadius: 6 }}>
+                  <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1, color: 'var(--accent)', background: 'var(--accent-subtle)', padding: '3px 8px', borderRadius: 6 }}>
                     {s.code}
                   </span>
                   <span style={{ fontSize: 11, color: 'var(--muted)', background: 'var(--panel3)', padding: '3px 8px', borderRadius: 6 }}>
@@ -216,7 +216,7 @@ export default function AdminSubjects() {
                   <button
                     className="outline-btn"
                     onClick={() => handleDelete(s.id, `${s.code} - ${s.name}`)}
-                    style={{ padding: '6px 12px', fontSize: 12, color: 'var(--danger)', borderColor: 'rgba(255, 69, 58, 0.3)' }}
+                    style={{ padding: '6px 12px', fontSize: 12, color: 'var(--danger)', borderColor: 'var(--danger)' }}
                   >
                     Delete
                   </button>
@@ -236,7 +236,7 @@ export default function AdminSubjects() {
             zIndex: 999,
             display: 'grid',
             placeItems: 'center',
-            background: 'rgba(0, 0, 0, 0.65)',
+            background: 'var(--scrim)',
             backdropFilter: 'blur(16px)',
             padding: 20,
           }}
@@ -250,7 +250,7 @@ export default function AdminSubjects() {
               border: '1px solid var(--line)',
               borderRadius: 22,
               padding: 28,
-              boxShadow: '0 25px 60px rgba(0,0,0,0.5)',
+              boxShadow: 'none',
             }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -265,7 +265,7 @@ export default function AdminSubjects() {
             </div>
 
             {modalError && (
-              <div style={{ padding: '10px 14px', background: 'rgba(255, 69, 58, 0.12)', border: '1px solid var(--danger)', borderRadius: 10, color: 'var(--danger)', marginBottom: 16, fontSize: 12 }}>
+              <div style={{ padding: '10px 14px', background: 'var(--danger-subtle)', border: '1px solid var(--danger)', borderRadius: 10, color: 'var(--danger)', marginBottom: 16, fontSize: 12 }}>
                 {modalError}
               </div>
             )}

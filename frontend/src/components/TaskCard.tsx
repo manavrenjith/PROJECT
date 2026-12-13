@@ -247,8 +247,8 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
             {needsReview && (
               <div
                 style={{
-                  background: 'rgba(234, 153, 34, 0.1)',
-                  border: '1px solid rgba(234, 153, 34, 0.3)',
+                  background: 'var(--warning-subtle)',
+                  border: '1px solid var(--warning)',
                   borderRadius: 10,
                   padding: '10px 14px',
                   marginBottom: 14,
@@ -271,8 +271,8 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
             {isCompleted && (
               <div
                 style={{
-                  background: 'rgba(34, 197, 94, 0.1)',
-                  border: '1px solid rgba(34, 197, 94, 0.3)',
+                  background: 'var(--green-subtle)',
+                  border: '1px solid var(--success)',
                   borderRadius: 10,
                   padding: '10px 14px',
                   marginBottom: 14,
@@ -400,7 +400,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
             zIndex: 1000,
             display: 'grid',
             placeItems: 'center',
-            background: 'rgba(0, 0, 0, 0.7)',
+            background: 'var(--scrim)',
             backdropFilter: 'blur(16px)',
             padding: 20,
           }}
@@ -414,7 +414,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
               border: '1px solid var(--line)',
               borderRadius: 22,
               padding: '24px 28px',
-              boxShadow: '0 25px 60px rgba(0,0,0,0.5)',
+              boxShadow: 'none',
               position: 'relative',
               maxHeight: '90vh',
               overflowY: 'auto',
@@ -477,8 +477,8 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
 
             <div
               style={{
-                background: 'rgba(59, 130, 246, 0.08)',
-                border: '1px solid rgba(59, 130, 246, 0.2)',
+                background: 'var(--accent-subtle)',
+                border: '1px solid var(--line)',
                 borderRadius: 12,
                 padding: '12px 16px',
                 fontSize: 12,
@@ -540,7 +540,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
             zIndex: 1100,
             display: 'grid',
             placeItems: 'center',
-            background: 'rgba(0, 0, 0, 0.75)',
+            background: 'var(--scrim)',
             backdropFilter: 'blur(16px)',
             padding: 20,
           }}
@@ -558,7 +558,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
               border: '1px solid var(--line)',
               borderRadius: 22,
               padding: '24px 28px',
-              boxShadow: '0 25px 60px rgba(0,0,0,0.5)',
+              boxShadow: 'none',
               position: 'relative',
               maxHeight: '92vh',
               overflowY: 'auto',
@@ -702,7 +702,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                                       ? '1.5px solid var(--accent)'
                                       : '1px solid var(--line)',
                                     background: isSelected
-                                      ? 'rgba(59, 130, 246, 0.12)'
+                                      ? 'var(--accent-subtle)'
                                       : 'var(--panel2)',
                                     color: isSelected ? 'var(--text)' : 'var(--text-secondary, var(--text))',
                                     cursor: 'pointer',
@@ -836,8 +836,8 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                 {testResult.passed ? (
                   <div
                     style={{
-                      background: 'rgba(34, 197, 94, 0.1)',
-                      border: '1px solid rgba(34, 197, 94, 0.3)',
+                      background: 'var(--green-subtle)',
+                      border: '1px solid var(--success)',
                       borderRadius: 16,
                       padding: '20px 22px',
                       marginBottom: 20,
@@ -849,7 +849,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                         width: 44,
                         height: 44,
                         borderRadius: '50%',
-                        background: 'rgba(34, 197, 94, 0.2)',
+                        background: 'var(--green-subtle)',
                         color: 'var(--green)',
                         display: 'grid',
                         placeItems: 'center',
@@ -873,7 +873,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                           display: 'inline-flex',
                           alignItems: 'center',
                           gap: 6,
-                          background: 'rgba(34, 197, 94, 0.15)',
+                          background: 'var(--green-subtle)',
                           color: 'var(--green)',
                           padding: '4px 12px',
                           borderRadius: 20,
@@ -889,8 +889,8 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                 ) : (
                   <div
                     style={{
-                      background: 'rgba(234, 153, 34, 0.1)',
-                      border: '1px solid rgba(234, 153, 34, 0.3)',
+                      background: 'var(--warning-subtle)',
+                      border: '1px solid var(--warning)',
                       borderRadius: 16,
                       padding: '20px 22px',
                       marginBottom: 20,
@@ -902,7 +902,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                         width: 44,
                         height: 44,
                         borderRadius: '50%',
-                        background: 'rgba(234, 153, 34, 0.2)',
+                        background: 'var(--warning-subtle)',
                         color: 'var(--warning)',
                         display: 'grid',
                         placeItems: 'center',
@@ -945,7 +945,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                           style={{
                             fontSize: 11,
                             padding: '3px 8px',
-                            background: 'rgba(234, 153, 34, 0.15)',
+                            background: 'var(--warning-subtle)',
                             color: 'var(--text)',
                             borderRadius: 6,
                           }}
@@ -967,7 +967,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                       key={r.question_id || i}
                       style={{
                         background: 'var(--panel3, var(--panel))',
-                        border: `1px solid ${r.is_correct ? 'rgba(34, 197, 94, 0.3)' : 'rgba(239, 68, 68, 0.3)'}`,
+                        border: `1px solid ${r.is_correct ? 'var(--success)' : 'var(--danger)'}`,
                         borderRadius: 12,
                         padding: '14px 16px',
                       }}
@@ -980,7 +980,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                           style={{
                             fontSize: 11,
                             fontWeight: 700,
-                            color: r.is_correct ? 'var(--green)' : 'var(--red, #ef4444)',
+                            color: r.is_correct ? 'var(--green)' : 'var(--danger)',
                           }}
                         >
                           {r.is_correct ? '✓ Correct' : '✕ Incorrect'}
@@ -991,7 +991,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                       </p>
                       <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>
                         Your Answer:{' '}
-                        <strong style={{ color: r.is_correct ? 'var(--green)' : 'var(--red, #ef4444)' }}>
+                        <strong style={{ color: r.is_correct ? 'var(--green)' : 'var(--danger)' }}>
                           {r.student_answer || 'No answer'}
                         </strong>
                       </div>

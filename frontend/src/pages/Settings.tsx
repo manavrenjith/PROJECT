@@ -31,7 +31,7 @@ export default function Settings() {
                     className="outline-btn"
                     style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '12px', padding: '5px 12px', cursor: 'pointer' }}
                   >
-                    <span style={{ color: '#f59e0b' }}>✦</span>
+                    <span style={{ color: 'var(--warning)' }}>✦</span>
                     <span>Point History: ✦ {points.toLocaleString()}</span>
                   </button>
                 </div>

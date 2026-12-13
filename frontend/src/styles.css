@@ -6,6 +6,7 @@
 /* --------------------------------------------------------------------------
    1. Design Tokens & Theme Variables
    -------------------------------------------------------------------------- */
+/* tokens:start */
 :root,
 :root[data-theme="light"] {
   --font-serif: "Fraunces", Georgia, "Times New Roman", serif;
@@ -29,6 +30,10 @@
   --hero-muted: #CFC4AE;
   --hero-accent: #E5535D;
   --on-hero-accent: #17130F;
+  --success: #2F6B3F;
+  --warning: #8A5A00;
+  --danger: #8A2B1F;
+  --scrim: rgba(31, 27, 22, 0.45);
 
   /* Shape, Borders & Shadows */
   --radius: 14px;
@@ -41,7 +46,7 @@
   --shadow-menu: 0 1px 2px rgba(31, 27, 22, 0.06);
   --glass-backdrop: none;
 
-  /* Compatibility Aliases for Existing Pages (Phase 2/3) */
+  /* Compatibility Aliases for Existing Pages */
   --bg-subtle: var(--surface);
   --panel: var(--surface);
   --panel-solid: var(--surface);
@@ -54,15 +59,15 @@
   --fg: var(--ink);
   --muted2: var(--muted);
   --accent-hover: color-mix(in srgb, var(--accent) 88%, var(--ink));
-  --accent-subtle: color-mix(in srgb, var(--accent) 10%, transparent);
-  --green: #1E7A4B;
-  --green-subtle: color-mix(in srgb, var(--green) 10%, transparent);
-  --warning: #A66314;
-  --warning-subtle: color-mix(in srgb, var(--warning) 10%, transparent);
-  --danger: #8A2B1F;
-  --danger-subtle: color-mix(in srgb, var(--danger) 10%, transparent);
+  --accent-subtle: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  --green: var(--success);
+  --green-subtle: color-mix(in srgb, var(--success) 12%, var(--surface));
+  --warning-subtle: color-mix(in srgb, var(--warning) 12%, var(--surface));
+  --danger-subtle: color-mix(in srgb, var(--danger) 12%, var(--surface));
 }
+/* tokens:end */
 
+/* tokens:start */
 :root[data-theme="dark"] {
   color-scheme: dark;
 
@@ -79,6 +84,10 @@
   --hero-muted: #5E5445;
   --hero-accent: #B3202A;
   --on-hero-accent: #FFFFFF;
+  --success: #7FC08F;
+  --warning: #E3B04B;
+  --danger: #E58A7B;
+  --scrim: rgba(0, 0, 0, 0.6);
 
   /* Compatibility Aliases */
   --bg-subtle: var(--surface);
@@ -93,14 +102,13 @@
   --fg: var(--ink);
   --muted2: var(--muted);
   --accent-hover: color-mix(in srgb, var(--accent) 88%, var(--ink));
-  --accent-subtle: color-mix(in srgb, var(--accent) 12%, transparent);
-  --green: #4E9F72;
-  --green-subtle: color-mix(in srgb, var(--green) 12%, transparent);
-  --warning: #D4943A;
-  --warning-subtle: color-mix(in srgb, var(--warning) 12%, transparent);
-  --danger: #E58A7B;
-  --danger-subtle: color-mix(in srgb, var(--danger) 12%, transparent);
+  --accent-subtle: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  --green: var(--success);
+  --green-subtle: color-mix(in srgb, var(--success) 12%, var(--surface));
+  --warning-subtle: color-mix(in srgb, var(--warning) 12%, var(--surface));
+  --danger-subtle: color-mix(in srgb, var(--danger) 12%, var(--surface));
 }
+/* tokens:end */
 
 /* --------------------------------------------------------------------------
    2. Base & Reset
@@ -1002,8 +1010,7 @@ summary:focus-visible {
   position: relative;
   overflow: hidden;
   border: 1px solid var(--line);
-  background: radial-gradient(circle at 90% 15%, rgba(26, 140, 255, 0.08), transparent 35%),
-              linear-gradient(145deg, var(--panel2), var(--panel));
+  background: var(--surface);
   border-radius: var(--radius-lg);
   padding: 26px 28px;
   box-shadow: var(--shadow);
@@ -1016,7 +1023,7 @@ summary:focus-visible {
   right: -130px;
   bottom: -130px;
   border-radius: 50%;
-  background: rgba(26, 140, 255, 0.1);
+  background: var(--accent-subtle);
   filter: blur(20px);
   pointer-events: none;
 }
@@ -1108,7 +1115,7 @@ summary:focus-visible {
   height: 38px;
   border-radius: 50%;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   display: grid;
   place-items: center;
 }
@@ -1387,7 +1394,7 @@ summary:focus-visible {
 
 .subject-card:hover {
   transform: translateY(-2px);
-  border-color: rgba(26, 140, 255, 0.35);
+  border-color: var(--accent);
   box-shadow: var(--shadow);
 }
 
@@ -1605,7 +1612,7 @@ summary:focus-visible {
   padding: 10px 14px;
   border-radius: var(--radius-md);
   background: var(--accent-subtle);
-  border: 1px solid rgba(26, 140, 255, 0.25);
+  border: 1px solid var(--line);
   color: var(--accent);
   font-size: 12px;
   font-weight: 600;
@@ -1616,7 +1623,7 @@ summary:focus-visible {
 
 .new-chat-btn:hover {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .chat-sidebar-section {
@@ -1701,7 +1708,7 @@ summary:focus-visible {
 .chat-session-item.active {
   background: var(--panel2);
   color: var(--accent);
-  border-color: rgba(26, 140, 255, 0.25);
+  border-color: var(--accent);
   font-weight: 600;
 }
 
@@ -1735,7 +1742,7 @@ summary:focus-visible {
   padding: 12px;
   border-radius: var(--radius-md);
   background: var(--accent-subtle);
-  border: 1px solid rgba(26, 140, 255, 0.15);
+  border: 1px solid var(--line);
   flex-shrink: 0;
 }
 
@@ -1796,7 +1803,7 @@ summary:focus-visible {
 
 .message.user .message-avatar {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .message-bubble {
@@ -1811,7 +1818,7 @@ summary:focus-visible {
 
 .message.user .message-bubble {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   border: 0;
 }
 
@@ -1822,7 +1829,7 @@ summary:focus-visible {
 }
 
 .message.user .markdown-content {
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .markdown-content p {
@@ -1873,7 +1880,7 @@ summary:focus-visible {
   margin: 12px 0;
   border-radius: 10px;
   border: 1px solid var(--line);
-  background: var(--bg-card, rgba(0, 0, 0, 0.15));
+  background: var(--bg);
   -webkit-overflow-scrolling: touch;
 }
 
@@ -1886,12 +1893,12 @@ summary:focus-visible {
 }
 
 .markdown-table th {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--bg);
   color: var(--text);
   font-weight: 700;
   padding: 10px 14px;
   border-bottom: 1px solid var(--line);
-  border-right: 1px solid var(--line-light, rgba(255, 255, 255, 0.06));
+  border-right: 1px solid var(--line);
 }
 
 .markdown-table th:last-child {
@@ -1900,8 +1907,8 @@ summary:focus-visible {
 
 .markdown-table td {
   padding: 10px 14px;
-  border-bottom: 1px solid var(--line-light, rgba(255, 255, 255, 0.06));
-  border-right: 1px solid var(--line-light, rgba(255, 255, 255, 0.04));
+  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--line);
   color: var(--text);
   vertical-align: top;
 }
@@ -1915,7 +1922,7 @@ summary:focus-visible {
 }
 
 .markdown-table tr:nth-child(even) {
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--bg);
 }
 
 .markdown-inline-code {
@@ -1923,20 +1930,20 @@ summary:focus-visible {
   font-size: 11.5px;
   padding: 2px 6px;
   border-radius: 4px;
-  background: rgba(255, 255, 255, 0.09);
+  background: var(--surface);
   color: var(--text);
 }
 
 .message.user .markdown-inline-code {
-  background: rgba(255, 255, 255, 0.2);
-  color: #fff;
+  background: var(--line);
+  color: var(--on-accent);
 }
 
 .markdown-content pre {
   margin: 10px 0;
   padding: 12px 14px;
   border-radius: 8px;
-  background: rgba(0, 0, 0, 0.35);
+  background: var(--bg);
   border: 1px solid var(--line);
   overflow-x: auto;
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
@@ -1952,7 +1959,7 @@ summary:focus-visible {
 }
 
 .markdown-link {
-  color: var(--blue, #2487ff);
+  color: var(--accent);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -1968,7 +1975,7 @@ summary:focus-visible {
   font-size: 10px;
   color: var(--accent);
   background: var(--accent-subtle);
-  border: 1px solid rgba(26, 140, 255, 0.2);
+  border: 1px solid var(--line);
   padding: 3px 8px;
   border-radius: var(--radius-pill);
 }
@@ -2153,21 +2160,21 @@ summary:focus-visible {
 }
 
 .quiz-source-badge.ai {
-  background: rgba(22, 131, 255, 0.12);
-  color: #1683ff;
-  border: 1px solid rgba(22, 131, 255, 0.3);
+  background: var(--accent-subtle);
+  color: var(--accent);
+  border: 1px solid var(--accent);
 }
 
 .quiz-source-badge.pyq {
-  background: rgba(43, 212, 119, 0.12);
-  color: #2bd477;
-  border: 1px solid rgba(43, 212, 119, 0.3);
+  background: var(--green-subtle);
+  color: var(--success);
+  border: 1px solid var(--success);
 }
 
 .quiz-source-badge.reviewed-bank {
-  background: rgba(148, 163, 184, 0.14);
-  color: var(--text-secondary, #cbd5e1);
-  border: 1px solid rgba(148, 163, 184, 0.32);
+  background: var(--bg);
+  color: var(--muted);
+  border: 1px solid var(--line);
 }
 
 .quiz-meta {
@@ -2230,7 +2237,7 @@ summary:focus-visible {
 }
 
 .options button:hover {
-  border-color: rgba(26, 140, 255, 0.4);
+  border-color: var(--accent);
 }
 
 .options button.selected {
@@ -2253,7 +2260,7 @@ summary:focus-visible {
   padding: 14px 18px;
   border-radius: var(--radius-md);
   background: var(--accent-subtle);
-  border: 1px solid rgba(26, 140, 255, 0.2);
+  border: 1px solid var(--line);
 }
 
 .explanation b {
@@ -2394,7 +2401,7 @@ summary:focus-visible {
   width: 36px;
   height: 36px;
   border-radius: var(--radius-sm);
-  color: #fff;
+  color: var(--on-accent);
   display: grid;
   place-items: center;
   font-size: 10px;
@@ -2439,8 +2446,8 @@ summary:focus-visible {
 }
 
 .progress-topic-card.needs-review {
-  border-color: rgba(255, 159, 10, 0.3);
-  background: rgba(255, 159, 10, 0.05);
+  border-color: var(--warning);
+  background: var(--warning-subtle);
 }
 
 .recent-activity-list {
@@ -2869,7 +2876,7 @@ summary:focus-visible {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--surface);
   top: 2px;
   left: 2px;
   transition: left 0.18s ease;
@@ -3105,7 +3112,7 @@ summary:focus-visible {
 .pyq-nav-home-btn:hover {
   background: var(--panel2);
   color: var(--text);
-  border-color: rgba(139, 92, 246, 0.35);
+  border-color: var(--accent);
   transform: translateX(-2px);
 }
 
@@ -3138,9 +3145,9 @@ summary:focus-visible {
   font-weight: 700;
   letter-spacing: 0.6px;
   text-transform: uppercase;
-  color: #a78bfa;
-  background: rgba(139, 92, 246, 0.12);
-  border: 1px solid rgba(139, 92, 246, 0.28);
+  color: var(--accent);
+  background: var(--accent-subtle);
+  border: 1px solid var(--accent);
   padding: 3px 9px;
   border-radius: 6px;
 }
@@ -3171,14 +3178,14 @@ summary:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: rgba(139, 92, 246, 0.1);
-  border: 1px solid rgba(139, 92, 246, 0.25);
-  color: #c4b5fd;
+  background: var(--accent-subtle);
+  border: 1px solid var(--line);
+  color: var(--accent);
   padding: 8px 16px;
   border-radius: 12px;
   font-size: 13px;
   font-weight: 600;
-  box-shadow: 0 4px 16px rgba(139, 92, 246, 0.08);
+  box-shadow: none;
 }
 
 /* Search Container */
@@ -3199,8 +3206,8 @@ summary:focus-visible {
 }
 
 .pyq-search-box:focus-within {
-  border-color: #8b5cf6;
-  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.15);
+  border-color: var(--accent);
+  box-shadow: none;
   background: var(--panel-solid);
 }
 
@@ -3259,14 +3266,14 @@ summary:focus-visible {
 
 .pyq-subject-card:hover {
   transform: translateY(-3px);
-  border-color: rgba(139, 92, 246, 0.45);
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(139, 92, 246, 0.2);
+  border-color: var(--accent);
+  box-shadow: none;
   background: var(--panel2);
 }
 
 .pyq-subject-card:focus-visible {
-  border-color: #8b5cf6;
-  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.25);
+  border-color: var(--accent);
+  box-shadow: none;
 }
 
 .pyq-card-top {
@@ -3277,9 +3284,9 @@ summary:focus-visible {
 }
 
 .pyq-card-code-badge {
-  background: rgba(139, 92, 246, 0.14);
-  color: #c4b5fd;
-  border: 1px solid rgba(139, 92, 246, 0.3);
+  background: var(--accent-subtle);
+  color: var(--accent);
+  border: 1px solid var(--accent);
   font-weight: 700;
   font-size: 11px;
   letter-spacing: 0.6px;
@@ -3290,9 +3297,9 @@ summary:focus-visible {
 
 .pyq-card-active-sem-tag {
   font-size: 11px;
-  color: #34d399;
-  background: rgba(52, 211, 153, 0.12);
-  border: 1px solid rgba(52, 211, 153, 0.25);
+  color: var(--success);
+  background: var(--green-subtle);
+  border: 1px solid var(--success);
   padding: 3px 8px;
   border-radius: 6px;
   font-weight: 600;
@@ -3323,8 +3330,8 @@ summary:focus-visible {
 }
 
 .pyq-card-stats-box {
-  background: rgba(0, 0, 0, 0.25);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: var(--bg);
+  border: 1px solid var(--line);
   border-radius: 12px;
   padding: 12px 14px;
   margin-bottom: 16px;
@@ -3336,7 +3343,7 @@ summary:focus-visible {
   gap: 6px;
   font-size: 12.5px;
   font-weight: 600;
-  color: #e2e8f0;
+  color: var(--ink);
 }
 
 .pyq-card-paper-count.empty {
@@ -3347,7 +3354,7 @@ summary:focus-visible {
 
 .pyq-card-availability {
   font-size: 11px;
-  color: #94a3b8;
+  color: var(--muted);
   margin-top: 4px;
 }
 
@@ -3362,7 +3369,7 @@ summary:focus-visible {
   margin-top: auto;
   padding-top: 14px;
   border-top: 1px solid var(--line);
-  color: #a78bfa;
+  color: var(--accent);
   font-size: 13px;
   font-weight: 600;
 }
@@ -3397,7 +3404,7 @@ summary:focus-visible {
   left: 0;
   width: 4px;
   height: 100%;
-  background: linear-gradient(180deg, #8b5cf6 0%, #a855f7 100%);
+  background: var(--accent);
 }
 
 .pyq-subject-hero-main {
@@ -3424,8 +3431,8 @@ summary:focus-visible {
   flex-direction: column;
   align-items: flex-end;
   justify-content: center;
-  background: rgba(139, 92, 246, 0.1);
-  border: 1px solid rgba(139, 92, 246, 0.25);
+  background: var(--accent-subtle);
+  border: 1px solid var(--line);
   border-radius: 14px;
   padding: 10px 18px;
   flex-shrink: 0;
@@ -3434,7 +3441,7 @@ summary:focus-visible {
 .pyq-count-number {
   font-size: 24px;
   font-weight: 800;
-  color: #c4b5fd;
+  color: var(--accent);
   line-height: 1;
 }
 
@@ -3464,7 +3471,7 @@ summary:focus-visible {
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.6px;
-  color: #94a3b8;
+  color: var(--muted);
   text-transform: uppercase;
 }
 
@@ -3475,7 +3482,7 @@ summary:focus-visible {
 }
 
 .pyq-filter-chip {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 999px;
   padding: 6px 14px;
@@ -3488,17 +3495,17 @@ summary:focus-visible {
 }
 
 .pyq-filter-chip:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--surface);
   color: var(--text);
-  border-color: rgba(255, 255, 255, 0.18);
+  border-color: var(--muted);
 }
 
 .pyq-filter-chip.active {
-  background: rgba(139, 92, 246, 0.2);
-  border-color: #8b5cf6;
-  color: #ffffff;
+  background: var(--accent-subtle);
+  border-color: var(--accent);
+  color: var(--ink);
   font-weight: 600;
-  box-shadow: 0 0 12px rgba(139, 92, 246, 0.25);
+  box-shadow: none;
 }
 
 /* Year Groups List */
@@ -3520,7 +3527,7 @@ summary:focus-visible {
   justify-content: space-between;
   align-items: center;
   padding: 16px 22px;
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--bg);
   border-bottom: 1px solid var(--line);
 }
 
@@ -3534,13 +3541,13 @@ summary:focus-visible {
 }
 
 .pyq-calendar-icon {
-  color: #a78bfa;
+  color: var(--accent);
 }
 
 .pyq-year-session-count {
   font-size: 12px;
   color: var(--muted);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--bg);
   padding: 3px 10px;
   border-radius: 999px;
   font-weight: 500;
@@ -3566,7 +3573,7 @@ summary:focus-visible {
 }
 
 .pyq-paper-item-row:hover {
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--bg);
 }
 
 .pyq-paper-info {
@@ -3588,21 +3595,21 @@ summary:focus-visible {
 }
 
 .pyq-exam-type-badge.regular {
-  background: rgba(16, 185, 129, 0.12);
-  color: #34d399;
-  border: 1px solid rgba(16, 185, 129, 0.25);
+  background: var(--green-subtle);
+  color: var(--success);
+  border: 1px solid var(--success);
 }
 
 .pyq-exam-type-badge.supplementary {
-  background: rgba(245, 158, 11, 0.12);
-  color: #fbbf24;
-  border: 1px solid rgba(245, 158, 11, 0.25);
+  background: var(--warning-subtle);
+  color: var(--warning);
+  border: 1px solid var(--warning);
 }
 
 .pyq-exam-type-badge.general {
-  background: rgba(139, 92, 246, 0.12);
-  color: #c4b5fd;
-  border: 1px solid rgba(139, 92, 246, 0.25);
+  background: var(--accent-subtle);
+  color: var(--accent);
+  border: 1px solid var(--line);
 }
 
 .pyq-paper-title {
@@ -3645,26 +3652,26 @@ summary:focus-visible {
 }
 
 .pyq-action-btn.view {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: var(--surface);
+  border: 1px solid var(--line);
   color: var(--text);
 }
 
 .pyq-action-btn.view:hover {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(255, 255, 255, 0.24);
+  background: var(--bg);
+  border-color: var(--muted);
 }
 
 .pyq-action-btn.download {
-  background: #8b5cf6;
-  border: 1px solid rgba(139, 92, 246, 0.5);
-  color: #ffffff;
-  box-shadow: 0 2px 10px rgba(139, 92, 246, 0.3);
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  color: var(--on-accent);
+  box-shadow: none;
 }
 
 .pyq-action-btn.download:hover {
-  background: #7c3aed;
-  box-shadow: 0 4px 14px rgba(139, 92, 246, 0.45);
+  background: var(--accent-hover);
+  box-shadow: none;
 }
 
 /* Empty filter state */
@@ -3680,8 +3687,8 @@ summary:focus-visible {
   width: 48px;
   height: 48px;
   border-radius: 12px;
-  background: rgba(139, 92, 246, 0.1);
-  color: #a78bfa;
+  background: var(--accent-subtle);
+  color: var(--accent);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3906,21 +3913,21 @@ summary:focus-visible {
 }
 
 .adaptive-pill.accent {
-  background: rgba(10, 132, 255, 0.14);
+  background: var(--accent-subtle);
   color: var(--accent);
-  border: 1px solid rgba(10, 132, 255, 0.3);
+  border: 1px solid var(--accent);
 }
 
 .adaptive-pill.green {
-  background: rgba(48, 209, 88, 0.14);
-  color: var(--green);
-  border: 1px solid rgba(48, 209, 88, 0.3);
+  background: var(--green-subtle);
+  color: var(--success);
+  border: 1px solid var(--success);
 }
 
 .adaptive-pill.warning {
-  background: rgba(255, 159, 10, 0.14);
+  background: var(--warning-subtle);
   color: var(--warning);
-  border: 1px solid rgba(255, 159, 10, 0.3);
+  border: 1px solid var(--warning);
 }
 
 .adaptive-budget-group {
@@ -3952,7 +3959,7 @@ summary:focus-visible {
 
 .adaptive-chip-btn.active {
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
   border-color: var(--accent);
 }
 
@@ -3967,8 +3974,8 @@ summary:focus-visible {
   gap: 10px;
   padding: 12px 14px;
   border-radius: var(--radius-md);
-  background: rgba(10, 132, 255, 0.1);
-  border: 1px solid rgba(10, 132, 255, 0.28);
+  background: var(--accent-subtle);
+  border: 1px solid var(--accent);
   font-size: 13px;
   line-height: 1.45;
   color: var(--text);
@@ -3982,8 +3989,8 @@ summary:focus-visible {
   flex-wrap: wrap;
   padding: 12px 16px;
   border-radius: var(--radius-md);
-  background: rgba(255, 159, 10, 0.12);
-  border: 1px solid rgba(255, 159, 10, 0.35);
+  background: var(--warning-subtle);
+  border: 1px solid var(--warning);
   font-size: 12px;
 }
 
@@ -4004,9 +4011,9 @@ summary:focus-visible {
   align-items: center;
   padding: 4px 10px;
   border-radius: var(--radius-pill);
-  background: rgba(48, 209, 88, 0.14);
-  color: var(--green);
-  border: 1px solid rgba(48, 209, 88, 0.3);
+  background: var(--green-subtle);
+  color: var(--success);
+  border: 1px solid var(--success);
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
@@ -4078,7 +4085,7 @@ summary:focus-visible {
 
 .concept-tile.selected {
   border-color: var(--accent);
-  background: rgba(10, 132, 255, 0.1);
+  background: var(--accent-subtle);
 }
 
 .concept-detail-panel {
@@ -4136,8 +4143,8 @@ summary:focus-visible {
 .tutor-notice-box {
   padding: 9px 12px;
   border-radius: var(--radius-sm);
-  background: rgba(255, 159, 10, 0.1);
-  border: 1px solid rgba(255, 159, 10, 0.3);
+  background: var(--warning-subtle);
+  border: 1px solid var(--warning);
   font-size: 12px;
   line-height: 1.45;
   color: var(--text);
@@ -4157,8 +4164,8 @@ summary:focus-visible {
 }
 
 .tutor-hint-card.full-solution {
-  border-color: rgba(255, 159, 10, 0.45);
-  background: rgba(255, 159, 10, 0.08);
+  border-color: var(--warning);
+  background: var(--warning-subtle);
 }
 
 .confidence-section {
@@ -4193,7 +4200,7 @@ summary:focus-visible {
 .confidence-pill.active {
   background: var(--accent);
   border-color: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .confidence-pill:disabled {

@@ -29,7 +29,7 @@ const AdminRagAnalytics = lazy(() => import('./pages/admin/AdminRagAnalytics'));
 function PageFallback() {
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '40vh', color: 'var(--muted)', fontSize: 13, gap: 8 }}>
-      <div style={{ width: 18, height: 18, borderRadius: '50%', border: '2px solid rgba(255,255,255,0.15)', borderTopColor: 'var(--blue)', animation: 'spin 0.8s linear infinite' }} />
+      <div style={{ width: 18, height: 18, borderRadius: '50%', border: '2px solid var(--line)', borderTopColor: 'var(--accent)', animation: 'spin 0.8s linear infinite' }} />
       <span>Loading view...</span>
     </div>
   );

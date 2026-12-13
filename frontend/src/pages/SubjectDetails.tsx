@@ -136,7 +136,7 @@ export default function SubjectDetails() {
 
       <div className="detail-hero">
         <div className="detail-title">
-          <div className="subject-icon" style={{ background: 'rgba(22, 131, 255, 0.15)', color: 'var(--accent)' }}>
+          <div className="subject-icon" style={{ background: 'var(--surface)', border: '1px solid var(--line)', color: 'var(--ink)' }}>
             <Icon name="subjects" size={28} />
           </div>
           <div>
@@ -258,7 +258,7 @@ export default function SubjectDetails() {
             ))
           ) : loading ? (
             <div style={{ padding: '24px 0', textAlign: 'center', color: 'var(--muted)', fontSize: 12 }}>
-              <div style={{ width: 16, height: 16, borderRadius: '50%', border: '2px solid rgba(255,255,255,0.15)', borderTopColor: 'var(--blue)', animation: 'spin 0.8s linear infinite', margin: '0 auto 8px' }} />
+              <div style={{ width: 16, height: 16, borderRadius: '50%', border: '2px solid var(--line)', borderTopColor: 'var(--accent)', animation: 'spin 0.8s linear infinite', margin: '0 auto 8px' }} />
               <p style={{ margin: 0 }}>Loading study materials...</p>
             </div>
           ) : (

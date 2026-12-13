@@ -69,7 +69,7 @@ export default function TodaysPlanPanel({
         </div>
       ) : error ? (
         <div className="adaptive-card">
-          <div className="explanation" style={{ borderColor: 'rgba(255, 69, 58, 0.3)', background: 'var(--danger-subtle)' }}>
+          <div className="explanation" style={{ borderColor: 'var(--danger)', background: 'var(--danger-subtle)' }}>
             <b style={{ color: 'var(--danger)' }}>Unable to load plan</b>
             <p>{error}</p>
           </div>

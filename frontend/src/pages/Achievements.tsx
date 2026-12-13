@@ -48,11 +48,10 @@ export default function Achievements() {
 
   function getBadgeColor(b: BadgeItem) {
     if (!b.unlocked) return 'var(--muted)';
-    if (b.category === 'STREAK') return '#ff9f0a';
-    if (b.category === 'MASTERY') return '#bf5af2';
-    if (b.category === 'COHORT') return '#ffd700';
-    if (b.category === 'CURRICULUM') return '#30d158';
-    return '#1683ff';
+    if (b.category === 'STREAK') return 'var(--warning)';
+    if (b.category === 'COHORT') return 'var(--warning)';
+    if (b.category === 'CURRICULUM') return 'var(--success)';
+    return 'var(--accent)';
   }
 
   function getBadgeIconName(iconStr: string): string {
@@ -78,7 +77,7 @@ export default function Achievements() {
             className="outline-btn"
             style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}
           >
-            <span style={{ color: '#f59e0b' }}>✦</span>
+            <span style={{ color: 'var(--warning)' }}>✦</span>
             <span>Point History</span>
           </button>
           <Link to="/leaderboard" className="outline-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -145,7 +144,8 @@ export default function Achievements() {
                         borderRadius: '4px',
                         fontWeight: 700,
                         textTransform: 'uppercase',
-                        background: b.unlocked ? `${badgeColor}22` : 'rgba(255,255,255,0.06)',
+                        background: 'var(--surface)',
+                    border: '1px solid var(--line)',
                         color: badgeColor,
                       }}
                     >
@@ -160,7 +160,7 @@ export default function Achievements() {
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11, color: 'var(--muted)', marginBottom: 6 }}>
                     <span>{b.unlocked ? '✓ Unlocked' : `${Math.round(b.progress_pct)}% Complete`}</span>
                     {b.bonus_points > 0 && (
-                      <span style={{ color: b.unlocked ? '#ffd700' : 'var(--muted)', fontWeight: 600 }}>
+                      <span style={{ color: b.unlocked ? 'var(--warning)' : 'var(--muted)', fontWeight: 600 }}>
                         ✦ +{b.bonus_points}
                       </span>
                     )}

@@ -56,7 +56,7 @@ export default function AuthModal() {
         zIndex: 999,
         display: 'grid',
         placeItems: 'center',
-        background: 'rgba(0, 0, 0, 0.65)',
+        background: 'var(--scrim)',
         backdropFilter: 'blur(16px)',
         padding: 20,
       }}
@@ -98,12 +98,9 @@ export default function AuthModal() {
         </button>
 
         <div style={{ textAlign: 'center', marginBottom: 24 }}>
-          <div
-            className="brand-mark"
-            style={{ margin: '0 auto 14px', width: 44, height: 44, borderRadius: 14 }}
-          >
-            ◆
-          </div>
+          <span className="brand-wordmark" style={{ display: 'block', marginBottom: 10 }}>
+            KTU·AI
+          </span>
           <h2 style={{ margin: '0 0 6px', fontSize: 22, letterSpacing: '-0.5px' }}>
             {mode === 'signin' ? 'Welcome Back' : 'Create Student Account'}
           </h2>
@@ -144,8 +141,8 @@ export default function AuthModal() {
             style={{
               padding: '10px 14px',
               borderRadius: 12,
-              background: 'rgba(255, 69, 58, 0.12)',
-              border: '1px solid rgba(255, 69, 58, 0.3)',
+              background: 'var(--danger-subtle)',
+              border: '1px solid var(--danger)',
               color: 'var(--danger)',
               fontSize: 12,
               marginBottom: 16,

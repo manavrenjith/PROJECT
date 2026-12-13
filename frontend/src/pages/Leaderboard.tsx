@@ -82,7 +82,7 @@ export default function Leaderboard() {
             className="outline-btn"
             style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}
           >
-            <span style={{ color: '#f59e0b' }}>✦</span>
+            <span style={{ color: 'var(--warning)' }}>✦</span>
             <span>Point History</span>
           </button>
           <Link to="/practice" className="primary-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -113,7 +113,7 @@ export default function Leaderboard() {
             style={{
               padding: '4px 10px',
               borderRadius: 6,
-              background: 'rgba(22, 131, 255, 0.1)',
+              background: 'var(--accent-subtle)',
               color: 'var(--accent)',
               fontSize: 12,
               fontWeight: 700,
@@ -188,8 +188,8 @@ export default function Leaderboard() {
                 marginBottom: 24,
                 borderRadius: 16,
                 border: '1px solid var(--accent)',
-                background: 'linear-gradient(135deg, rgba(22, 131, 255, 0.12) 0%, var(--panel) 100%)',
-                boxShadow: '0 4px 20px rgba(0, 0, 0, 0.15)',
+                background: 'var(--surface)',
+                boxShadow: 'none',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16 }}>
@@ -200,7 +200,7 @@ export default function Leaderboard() {
                       height: 48,
                       borderRadius: '50%',
                       background: 'var(--accent)',
-                      color: '#fff',
+                      color: 'var(--on-accent)',
                       display: 'grid',
                       placeItems: 'center',
                       fontSize: 18,
@@ -273,13 +273,13 @@ export default function Leaderboard() {
                 }}
               >
                 {/* 2nd Place */}
-                {topThree[1] && <PodiumCard entry={topThree[1]} medal="🥈" rank={2} color="#A0AEC0" height={190} />}
+                {topThree[1] && <PodiumCard entry={topThree[1]} medal="🥈" rank={2} color="var(--muted)" height={190} />}
 
                 {/* 1st Place */}
-                {topThree[0] && <PodiumCard entry={topThree[0]} medal="🥇" rank={1} color="#ECC94B" height={220} isFirst />}
+                {topThree[0] && <PodiumCard entry={topThree[0]} medal="🥇" rank={1} color="var(--warning)" height={220} isFirst />}
 
                 {/* 3rd Place */}
-                {topThree[2] && <PodiumCard entry={topThree[2]} medal="🥉" rank={3} color="#ED8936" height={175} />}
+                {topThree[2] && <PodiumCard entry={topThree[2]} medal="🥉" rank={3} color="var(--accent)" height={175} />}
               </div>
             </div>
           )}
@@ -324,7 +324,7 @@ export default function Leaderboard() {
                     display: 'grid',
                     gridTemplateColumns: '60px 1fr 100px 100px 120px',
                     alignItems: 'center',
-                    background: entry.is_current_user ? 'rgba(22, 131, 255, 0.08)' : 'transparent',
+                    background: entry.is_current_user ? 'var(--accent-subtle)' : 'transparent',
                     fontWeight: entry.is_current_user ? 700 : 400,
                   }}
                 >
@@ -355,7 +355,7 @@ export default function Leaderboard() {
                             padding: '2px 6px',
                             borderRadius: 4,
                             background: 'var(--accent)',
-                            color: '#fff',
+                            color: 'var(--on-accent)',
                             fontSize: 10,
                             fontWeight: 700,
                           }}
@@ -443,7 +443,7 @@ function PodiumCard({
     <div
       style={{
         background: isFirst
-          ? 'radial-gradient(circle at 50% 0%, rgba(236, 201, 75, 0.12), transparent 70%), var(--panel)'
+          ? 'var(--surface)'
           : 'var(--panel)',
         borderRadius: 18,
         border: `2px solid ${isFirst ? color : 'var(--line)'}`,
@@ -454,7 +454,7 @@ function PodiumCard({
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between',
-        boxShadow: isFirst ? '0 8px 30px rgba(236, 201, 75, 0.15)' : 'none',
+        boxShadow: isFirst ? 'none' : 'none',
       }}
     >
       <div>

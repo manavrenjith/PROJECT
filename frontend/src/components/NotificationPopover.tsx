@@ -165,7 +165,7 @@ export default function NotificationPopover() {
                     padding: '2px 7px',
                     borderRadius: 10,
                     background: 'var(--accent)',
-                    color: '#fff',
+                    color: 'var(--on-accent)',
                   }}
                 >
                   {unreadCount} new
@@ -268,19 +268,19 @@ export default function NotificationPopover() {
                       alignItems: 'flex-start',
                       gap: 12,
                       cursor: 'pointer',
-                      borderBottom: '1px solid var(--line-light, rgba(255,255,255,0.04))',
+                      borderBottom: '1px solid var(--line)',
                       background: item.is_read
                         ? 'transparent'
-                        : 'var(--accent-glow, rgba(0, 113, 227, 0.06))',
+                        : 'var(--accent-subtle)',
                       transition: 'background 0.15s ease',
                     }}
                     onMouseEnter={(e) => {
-                      e.currentTarget.style.background = 'var(--line-light, rgba(255,255,255,0.06))';
+                      e.currentTarget.style.background = 'var(--bg)';
                     }}
                     onMouseLeave={(e) => {
                       e.currentTarget.style.background = item.is_read
                         ? 'transparent'
-                        : 'var(--accent-glow, rgba(0, 113, 227, 0.06))';
+                        : 'var(--accent-subtle)';
                     }}
                   >
                     {/* Icon */}
@@ -293,11 +293,11 @@ export default function NotificationPopover() {
                         placeItems: 'center',
                         flexShrink: 0,
                         background: isBadge
-                          ? 'rgba(245, 158, 11, 0.15)'
+                          ? 'var(--warning-subtle)'
                           : isDaily
-                          ? 'rgba(0, 113, 227, 0.15)'
-                          : 'rgba(255, 255, 255, 0.08)',
-                        color: isBadge ? '#f59e0b' : isDaily ? 'var(--blue)' : 'var(--text)',
+                          ? 'var(--accent-subtle)'
+                          : 'var(--bg)',
+                        color: isBadge ? 'var(--warning)' : isDaily ? 'var(--accent)' : 'var(--ink)',
                       }}
                     >
                       <Icon

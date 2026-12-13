@@ -360,7 +360,7 @@ export default function Assistant() {
           <div className="messages">
             {isSessionLoading ? (
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 180, color: 'var(--muted)', fontSize: 13, gap: 8 }}>
-                <div style={{ width: 16, height: 16, borderRadius: '50%', border: '2px solid rgba(255,255,255,0.15)', borderTopColor: 'var(--blue)', animation: 'spin 0.8s linear infinite' }} />
+                <div style={{ width: 16, height: 16, borderRadius: '50%', border: '2px solid var(--line)', borderTopColor: 'var(--accent)', animation: 'spin 0.8s linear infinite' }} />
                 <span>Loading conversation...</span>
               </div>
             ) : (

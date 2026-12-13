@@ -320,11 +320,11 @@ export default function AdminDocuments() {
   const getTypeBadgeStyle = (type: string) => {
     switch (type.toLowerCase()) {
       case 'notes':
-        return { background: 'rgba(22, 131, 255, 0.12)', color: 'var(--blue)' };
+        return { background: 'var(--accent-subtle)', color: 'var(--accent)' };
       case 'syllabus':
-        return { background: 'rgba(43, 212, 119, 0.12)', color: 'var(--green)' };
+        return { background: 'var(--green-subtle)', color: 'var(--green)' };
       case 'pyq':
-        return { background: 'rgba(255, 159, 10, 0.12)', color: '#ff9f0a' };
+        return { background: 'var(--warning-subtle)', color: 'var(--warning)' };
       default:
         return { background: 'var(--panel3)', color: 'var(--text)' };
     }
@@ -334,19 +334,19 @@ export default function AdminDocuments() {
     const s = (status || '').toUpperCase();
     switch (s) {
       case 'READY':
-        return { background: 'rgba(43, 212, 119, 0.14)', color: 'var(--green)', label: 'READY' };
+        return { background: 'var(--green-subtle)', color: 'var(--green)', label: 'READY' };
       case 'PROCESSING':
-        return { background: 'rgba(22, 131, 255, 0.14)', color: 'var(--blue)', label: 'PROCESSING' };
+        return { background: 'var(--accent-subtle)', color: 'var(--accent)', label: 'PROCESSING' };
       case 'FAILED':
-        return { background: 'rgba(255, 69, 58, 0.14)', color: 'var(--danger)', label: 'FAILED' };
+        return { background: 'var(--danger-subtle)', color: 'var(--danger)', label: 'FAILED' };
       case 'EMPTY':
-        return { background: 'rgba(168, 85, 247, 0.14)', color: '#a855f7', label: 'EMPTY' };
+        return { background: 'var(--surface)', color: 'var(--ink)', label: 'EMPTY' };
       case 'OUTDATED':
-        return { background: 'rgba(255, 159, 10, 0.14)', color: '#ff9f0a', label: 'OUTDATED' };
+        return { background: 'var(--warning-subtle)', color: 'var(--warning)', label: 'OUTDATED' };
       case 'DUPLICATE_CANDIDATE':
-        return { background: 'rgba(255, 159, 10, 0.14)', color: '#ff9f0a', label: 'DUPLICATE' };
+        return { background: 'var(--warning-subtle)', color: 'var(--warning)', label: 'DUPLICATE' };
       default:
-        return { background: 'rgba(142, 142, 147, 0.14)', color: 'var(--muted)', label: s || 'UPLOADED' };
+        return { background: 'var(--bg)', color: 'var(--muted)', label: s || 'UPLOADED' };
     }
   };
 
@@ -371,7 +371,7 @@ export default function AdminDocuments() {
       </div>
 
       {error && (
-        <div style={{ padding: '12px 16px', background: 'rgba(255, 69, 58, 0.12)', border: '1px solid var(--danger)', borderRadius: 12, color: 'var(--danger)', marginBottom: 20, fontSize: 13 }}>
+        <div style={{ padding: '12px 16px', background: 'var(--danger-subtle)', border: '1px solid var(--danger)', borderRadius: 12, color: 'var(--danger)', marginBottom: 20, fontSize: 13 }}>
           {error}
         </div>
       )}
@@ -410,7 +410,7 @@ export default function AdminDocuments() {
                 width: 7,
                 height: 7,
                 borderRadius: '50%',
-                background: 'var(--blue)',
+                background: 'var(--accent)',
                 boxShadow: '0 0 8px var(--blue)',
               }}
             />
@@ -499,8 +499,8 @@ export default function AdminDocuments() {
                         borderRadius: 999,
                         fontSize: 10,
                         fontWeight: 700,
-                        background: 'rgba(255, 159, 10, 0.15)',
-                        color: '#ff9f0a',
+                        background: 'var(--warning-subtle)',
+                        color: 'var(--warning)',
                       }}
                       title={`${issueCount} quality issues detected`}
                     >
@@ -524,8 +524,8 @@ export default function AdminDocuments() {
                     style={{
                       padding: '6px 12px',
                       fontSize: 12,
-                      color: isProcessing ? 'var(--muted)' : (doc.readiness_status === 'READY' ? 'var(--text)' : 'var(--blue)'),
-                      borderColor: doc.readiness_status === 'READY' ? 'var(--line)' : 'rgba(22, 131, 255, 0.4)',
+                      color: isProcessing ? 'var(--muted)' : (doc.readiness_status === 'READY' ? 'var(--text)' : 'var(--accent)'),
+                      borderColor: doc.readiness_status === 'READY' ? 'var(--line)' : 'var(--accent)',
                       cursor: isProcessing ? 'not-allowed' : 'pointer',
                     }}
                   >
@@ -547,7 +547,7 @@ export default function AdminDocuments() {
                   <button
                     className="outline-btn"
                     onClick={() => handleDelete(doc.id, doc.title)}
-                    style={{ padding: '6px 12px', fontSize: 12, color: 'var(--danger)', borderColor: 'rgba(255, 69, 58, 0.3)' }}
+                    style={{ padding: '6px 12px', fontSize: 12, color: 'var(--danger)', borderColor: 'var(--danger)' }}
                   >
                     Delete
                   </button>
@@ -564,7 +564,7 @@ export default function AdminDocuments() {
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(0, 0, 0, 0.6)',
+            background: 'var(--scrim)',
             backdropFilter: 'blur(10px)',
             display: 'flex',
             alignItems: 'center',
@@ -587,12 +587,12 @@ export default function AdminDocuments() {
               border: '1px solid var(--line)',
               borderRadius: 20,
               padding: 28,
-              boxShadow: '0 24px 48px rgba(0, 0, 0, 0.3)',
+              boxShadow: 'none',
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
               <div>
-                <span className="eyebrow" style={{ color: 'var(--blue)' }}>ACADEMIC QUALITY INSPECTION</span>
+                <span className="eyebrow" style={{ color: 'var(--accent)' }}>ACADEMIC QUALITY INSPECTION</span>
                 <h2 style={{ fontSize: 20, fontWeight: 700, margin: '4px 0 0' }}>
                   {qualityData?.title || 'Document Quality'}
                 </h2>
@@ -609,7 +609,7 @@ export default function AdminDocuments() {
             {qualityLoading ? (
               <div style={{ padding: 40, textAlign: 'center', color: 'var(--muted)' }}>Analyzing quality and STAIR integrity...</div>
             ) : qualityError ? (
-              <div style={{ padding: 16, background: 'rgba(255, 69, 58, 0.12)', color: 'var(--danger)', borderRadius: 12 }}>
+              <div style={{ padding: 16, background: 'var(--danger-subtle)', color: 'var(--danger)', borderRadius: 12 }}>
                 {qualityError}
               </div>
             ) : qualityData ? (
@@ -700,7 +700,7 @@ export default function AdminDocuments() {
                       <span>Embeddings complete in Qdrant ({qualityData.embedded_chunks} / {qualityData.chunks})</span>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ color: qualityData.readiness ? 'var(--green)' : '#ff9f0a', fontWeight: 700 }}>
+                      <span style={{ color: qualityData.readiness ? 'var(--green)' : 'var(--warning)', fontWeight: 700 }}>
                         {qualityData.readiness ? '✓' : '!'}
                       </span>
                       <span>Overall student-facing knowledge base readiness: <strong>{qualityData.readiness ? 'READY' : 'NOT READY'}</strong></span>
@@ -711,7 +711,7 @@ export default function AdminDocuments() {
                 {/* Quality Issues Section */}
                 {qualityData.issues.length > 0 && (
                   <div style={{ marginBottom: 20 }}>
-                    <div style={{ fontSize: 12, fontWeight: 700, color: '#ff9f0a', textTransform: 'uppercase', marginBottom: 8 }}>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--warning)', textTransform: 'uppercase', marginBottom: 8 }}>
                       Detected Issues ({qualityData.issues.length})
                     </div>
                     <div style={{ display: 'grid', gap: 8 }}>
@@ -720,14 +720,14 @@ export default function AdminDocuments() {
                           key={idx}
                           style={{
                             padding: '10px 14px',
-                            background: issue.severity === 'HIGH' ? 'rgba(255, 69, 58, 0.1)' : 'rgba(255, 159, 10, 0.1)',
-                            border: `1px solid ${issue.severity === 'HIGH' ? 'rgba(255, 69, 58, 0.3)' : 'rgba(255, 159, 10, 0.3)'}`,
+                            background: issue.severity === 'HIGH' ? 'var(--danger-subtle)' : 'var(--warning-subtle)',
+                            border: `1px solid ${issue.severity === 'HIGH' ? 'var(--danger)' : 'var(--warning)'}`,
                             borderRadius: 10,
                             fontSize: 12,
                           }}
                         >
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                            <strong style={{ color: issue.severity === 'HIGH' ? 'var(--danger)' : '#ff9f0a' }}>
+                            <strong style={{ color: issue.severity === 'HIGH' ? 'var(--danger)' : 'var(--warning)' }}>
                               {issue.code}
                             </strong>
                             <span style={{ fontSize: 10, fontWeight: 700, opacity: 0.8 }}>{issue.severity}</span>
@@ -747,7 +747,7 @@ export default function AdminDocuments() {
                     </div>
                     <div>PostgreSQL DB Chunks: <strong>{consistencyData.db_chunks}</strong></div>
                     <div>Qdrant Index Points: <strong>{consistencyData.qdrant_points}</strong></div>
-                    <div style={{ marginTop: 4, color: consistencyData.is_consistent ? 'var(--green)' : '#ff9f0a', fontWeight: 600 }}>
+                    <div style={{ marginTop: 4, color: consistencyData.is_consistent ? 'var(--green)' : 'var(--warning)', fontWeight: 600 }}>
                       {consistencyData.is_consistent ? '✓ Exact 1:1 vector synchronization' : '! Vector count discrepancy detected'}
                     </div>
                   </div>
@@ -788,7 +788,7 @@ export default function AdminDocuments() {
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(0, 0, 0, 0.6)',
+            background: 'var(--scrim)',
             backdropFilter: 'blur(8px)',
             display: 'flex',
             alignItems: 'center',
@@ -809,7 +809,7 @@ export default function AdminDocuments() {
               border: '1px solid var(--line)',
               borderRadius: 20,
               padding: 28,
-              boxShadow: '0 20px 40px rgba(0, 0, 0, 0.3)',
+              boxShadow: 'none',
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
@@ -828,7 +828,7 @@ export default function AdminDocuments() {
             </div>
 
             {uploadError && (
-              <div style={{ padding: '10px 14px', background: 'rgba(255, 69, 58, 0.12)', border: '1px solid var(--danger)', borderRadius: 10, color: 'var(--danger)', marginBottom: 16, fontSize: 13 }}>
+              <div style={{ padding: '10px 14px', background: 'var(--danger-subtle)', border: '1px solid var(--danger)', borderRadius: 10, color: 'var(--danger)', marginBottom: 16, fontSize: 13 }}>
                 {uploadError}
               </div>
             )}
@@ -882,8 +882,8 @@ export default function AdminDocuments() {
                         padding: '8px 12px',
                         borderRadius: 10,
                         border: uploadType === t ? '2px solid var(--blue)' : '1px solid var(--line)',
-                        background: uploadType === t ? 'rgba(22, 131, 255, 0.12)' : 'var(--panel2)',
-                        color: uploadType === t ? 'var(--blue)' : 'var(--text)',
+                        background: uploadType === t ? 'var(--accent-subtle)' : 'var(--panel2)',
+                        color: uploadType === t ? 'var(--accent)' : 'var(--text)',
                         fontWeight: 600,
                         fontSize: 12,
                         cursor: 'pointer',

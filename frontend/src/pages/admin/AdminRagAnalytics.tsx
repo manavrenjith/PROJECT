@@ -130,13 +130,13 @@ export default function AdminRagAnalytics() {
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'GROUNDED':
-        return <span style={{ background: 'rgba(43, 212, 119, 0.15)', color: 'var(--green)', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700 }}>GROUNDED</span>;
+        return <span style={{ background: 'var(--green-subtle)', color: 'var(--green)', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700 }}>GROUNDED</span>;
       case 'INSUFFICIENT_CONTEXT':
-        return <span style={{ background: 'rgba(255, 159, 10, 0.15)', color: '#ff9f0a', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700 }}>INSUFFICIENT</span>;
+        return <span style={{ background: 'var(--warning-subtle)', color: 'var(--warning)', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700 }}>INSUFFICIENT</span>;
       case 'REJECTED':
-        return <span style={{ background: 'rgba(255, 69, 58, 0.15)', color: 'var(--danger)', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700 }}>REJECTED</span>;
+        return <span style={{ background: 'var(--danger-subtle)', color: 'var(--danger)', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700 }}>REJECTED</span>;
       default:
-        return <span style={{ background: 'rgba(22, 131, 255, 0.15)', color: 'var(--blue)', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700 }}>{status}</span>;
+        return <span style={{ background: 'var(--accent-subtle)', color: 'var(--accent)', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700 }}>{status}</span>;
     }
   };
 
@@ -161,7 +161,7 @@ export default function AdminRagAnalytics() {
       </div>
 
       {error && (
-        <div style={{ padding: '12px 16px', background: 'rgba(255, 69, 58, 0.12)', border: '1px solid var(--danger)', borderRadius: 12, color: 'var(--danger)', marginBottom: 20, fontSize: 13 }}>
+        <div style={{ padding: '12px 16px', background: 'var(--danger-subtle)', border: '1px solid var(--danger)', borderRadius: 12, color: 'var(--danger)', marginBottom: 20, fontSize: 13 }}>
           {error}
         </div>
       )}
@@ -189,8 +189,8 @@ export default function AdminRagAnalytics() {
               fontWeight: 600,
               cursor: 'pointer',
               border: activeTab === key ? '1px solid var(--blue)' : '1px solid var(--line)',
-              background: activeTab === key ? 'rgba(22, 131, 255, 0.12)' : 'var(--panel)',
-              color: activeTab === key ? 'var(--blue)' : 'var(--text)',
+              background: activeTab === key ? 'var(--accent-subtle)' : 'var(--panel)',
+              color: activeTab === key ? 'var(--accent)' : 'var(--text)',
               transition: 'all 0.15s ease',
               whiteSpace: 'nowrap',
             }}
@@ -211,7 +211,7 @@ export default function AdminRagAnalytics() {
               <b style={{ fontSize: 32, margin: '8px 0 4px', color: 'var(--text)' }}>
                 {overview?.total_evaluated_queries ?? 0}
               </b>
-              <small style={{ color: 'var(--blue)' }}>Deterministic audit logs</small>
+              <small style={{ color: 'var(--accent)' }}>Deterministic audit logs</small>
             </div>
 
             <div className="metric-card">
@@ -226,7 +226,7 @@ export default function AdminRagAnalytics() {
 
             <div className="metric-card">
               <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600 }}>Insufficient Context</span>
-              <b style={{ fontSize: 32, margin: '8px 0 4px', color: '#ff9f0a' }}>
+              <b style={{ fontSize: 32, margin: '8px 0 4px', color: 'var(--warning)' }}>
                 {overview?.insufficient_context_queries ?? 0}
               </b>
               <small style={{ color: 'var(--muted)' }}>Sub-threshold relevance</small>
@@ -234,7 +234,7 @@ export default function AdminRagAnalytics() {
 
             <div className="metric-card">
               <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600 }}>Avg Top Retrieval Score</span>
-              <b style={{ fontSize: 32, margin: '8px 0 4px', color: '#a855f7' }}>
+              <b style={{ fontSize: 32, margin: '8px 0 4px', color: 'var(--ink)' }}>
                 {(overview?.average_top_retrieval_score ?? 0).toFixed(3)}
               </b>
               <small style={{ color: 'var(--muted)' }}>Hybrid fused confidence</small>
@@ -242,7 +242,7 @@ export default function AdminRagAnalytics() {
 
             <div className="metric-card">
               <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600 }}>Avg Retrieval Latency</span>
-              <b style={{ fontSize: 32, margin: '8px 0 4px', color: 'var(--blue)' }}>
+              <b style={{ fontSize: 32, margin: '8px 0 4px', color: 'var(--accent)' }}>
                 {(overview?.average_retrieval_latency_ms ?? 0).toFixed(1)} <span style={{ fontSize: 14 }}>ms</span>
               </b>
               <small style={{ color: 'var(--muted)' }}>Dense + BM25 search</small>
@@ -283,16 +283,16 @@ export default function AdminRagAnalytics() {
                       <td style={{ padding: '10px 12px', fontWeight: 600 }}>Hybrid Retrieval</td>
                       <td style={{ padding: '10px 12px' }}>{latency.retrieval_latency.average.toFixed(1)} ms</td>
                       <td style={{ padding: '10px 12px' }}>{latency.retrieval_latency.min.toFixed(1)} ms</td>
-                      <td style={{ padding: '10px 12px', color: 'var(--blue)', fontWeight: 600 }}>{latency.retrieval_latency.p50.toFixed(1)} ms</td>
-                      <td style={{ padding: '10px 12px', color: '#ff9f0a' }}>{latency.retrieval_latency.p95.toFixed(1)} ms</td>
+                      <td style={{ padding: '10px 12px', color: 'var(--accent)', fontWeight: 600 }}>{latency.retrieval_latency.p50.toFixed(1)} ms</td>
+                      <td style={{ padding: '10px 12px', color: 'var(--warning)' }}>{latency.retrieval_latency.p95.toFixed(1)} ms</td>
                       <td style={{ padding: '10px 12px' }}>{latency.retrieval_latency.max.toFixed(1)} ms</td>
                     </tr>
                     <tr style={{ borderBottom: '1px solid var(--line)' }}>
                       <td style={{ padding: '10px 12px', fontWeight: 600 }}>LLM Generation</td>
                       <td style={{ padding: '10px 12px' }}>{latency.llm_latency.average.toFixed(1)} ms</td>
                       <td style={{ padding: '10px 12px' }}>{latency.llm_latency.min.toFixed(1)} ms</td>
-                      <td style={{ padding: '10px 12px', color: 'var(--blue)', fontWeight: 600 }}>{latency.llm_latency.p50.toFixed(1)} ms</td>
-                      <td style={{ padding: '10px 12px', color: '#ff9f0a' }}>{latency.llm_latency.p95.toFixed(1)} ms</td>
+                      <td style={{ padding: '10px 12px', color: 'var(--accent)', fontWeight: 600 }}>{latency.llm_latency.p50.toFixed(1)} ms</td>
+                      <td style={{ padding: '10px 12px', color: 'var(--warning)' }}>{latency.llm_latency.p95.toFixed(1)} ms</td>
                       <td style={{ padding: '10px 12px' }}>{latency.llm_latency.max.toFixed(1)} ms</td>
                     </tr>
                     <tr>
@@ -300,7 +300,7 @@ export default function AdminRagAnalytics() {
                       <td style={{ padding: '10px 12px', fontWeight: 700 }}>{latency.total_latency.average.toFixed(1)} ms</td>
                       <td style={{ padding: '10px 12px' }}>{latency.total_latency.min.toFixed(1)} ms</td>
                       <td style={{ padding: '10px 12px', color: 'var(--green)', fontWeight: 700 }}>{latency.total_latency.p50.toFixed(1)} ms</td>
-                      <td style={{ padding: '10px 12px', color: '#ff9f0a', fontWeight: 700 }}>{latency.total_latency.p95.toFixed(1)} ms</td>
+                      <td style={{ padding: '10px 12px', color: 'var(--warning)', fontWeight: 700 }}>{latency.total_latency.p95.toFixed(1)} ms</td>
                       <td style={{ padding: '10px 12px' }}>{latency.total_latency.max.toFixed(1)} ms</td>
                     </tr>
                   </tbody>
@@ -331,8 +331,8 @@ export default function AdminRagAnalytics() {
                     fontWeight: 600,
                     cursor: 'pointer',
                     border: queryFilter === st ? '1px solid var(--blue)' : '1px solid var(--line)',
-                    background: queryFilter === st ? 'rgba(22, 131, 255, 0.14)' : 'transparent',
-                    color: queryFilter === st ? 'var(--blue)' : 'var(--muted)',
+                    background: queryFilter === st ? 'var(--accent-subtle)' : 'transparent',
+                    color: queryFilter === st ? 'var(--accent)' : 'var(--muted)',
                   }}
                 >
                   {st}
@@ -407,7 +407,7 @@ export default function AdminRagAnalytics() {
                 {failures.frequently_rejected_queries.map((item, idx) => (
                   <div key={idx} style={{ padding: '8px 12px', background: 'var(--background)', borderRadius: 8, border: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span style={{ fontSize: 13, fontWeight: 500 }}>{item.query}</span>
-                    <span style={{ fontSize: 11, background: 'rgba(255, 69, 58, 0.15)', color: 'var(--danger)', padding: '2px 8px', borderRadius: 999, fontWeight: 700 }}>
+                    <span style={{ fontSize: 11, background: 'var(--danger-subtle)', color: 'var(--danger)', padding: '2px 8px', borderRadius: 999, fontWeight: 700 }}>
                       {item.count}x
                     </span>
                   </div>
@@ -429,7 +429,7 @@ export default function AdminRagAnalytics() {
                 {failures.insufficient_context_queries.map((item, idx) => (
                   <div key={idx} style={{ padding: '8px 12px', background: 'var(--background)', borderRadius: 8, border: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span style={{ fontSize: 13, fontWeight: 500 }}>{item.query}</span>
-                    <span style={{ fontSize: 11, background: 'rgba(255, 159, 10, 0.15)', color: '#ff9f0a', padding: '2px 8px', borderRadius: 999, fontWeight: 700 }}>
+                    <span style={{ fontSize: 11, background: 'var(--warning-subtle)', color: 'var(--warning)', padding: '2px 8px', borderRadius: 999, fontWeight: 700 }}>
                       {item.count}x
                     </span>
                   </div>
@@ -505,7 +505,7 @@ export default function AdminRagAnalytics() {
                 <tbody>
                   {coverage.subjects.map((s) => (
                     <tr key={s.subject_id} style={{ borderBottom: '1px solid var(--line)' }}>
-                      <td style={{ padding: '10px 12px', fontWeight: 700, color: 'var(--blue)' }}>{s.subject_code}</td>
+                      <td style={{ padding: '10px 12px', fontWeight: 700, color: 'var(--accent)' }}>{s.subject_code}</td>
                       <td style={{ padding: '10px 12px', fontWeight: 500 }}>{s.subject_name}</td>
                       <td style={{ padding: '10px 12px' }}>
                         <span style={{ color: 'var(--green)', fontWeight: 600 }}>{s.ready_documents}</span>
@@ -516,7 +516,7 @@ export default function AdminRagAnalytics() {
                       <td style={{ padding: '10px 12px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                           <div style={{ flex: 1, height: 6, background: 'var(--line)', borderRadius: 3, overflow: 'hidden' }}>
-                            <div style={{ width: `${s.grounding_rate * 100}%`, height: '100%', background: s.grounding_rate > 0.6 ? 'var(--green)' : '#ff9f0a' }} />
+                            <div style={{ width: `${s.grounding_rate * 100}%`, height: '100%', background: s.grounding_rate > 0.6 ? 'var(--green)' : 'var(--warning)' }} />
                           </div>
                           <span style={{ fontSize: 12, fontWeight: 600, minWidth: 40 }}>
                             {(s.grounding_rate * 100).toFixed(0)}%
@@ -552,7 +552,7 @@ export default function AdminRagAnalytics() {
                         <td style={{ padding: '10px 12px' }}>{t.topic || '—'}</td>
                         <td style={{ padding: '10px 12px' }}>{t.query_count}</td>
                         <td style={{ padding: '10px 12px', color: 'var(--green)', fontWeight: 600 }}>{t.grounded_count}</td>
-                        <td style={{ padding: '10px 12px', color: '#ff9f0a', fontWeight: 600 }}>{t.insufficient_count}</td>
+                        <td style={{ padding: '10px 12px', color: 'var(--warning)', fontWeight: 600 }}>{t.insufficient_count}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -579,7 +579,7 @@ export default function AdminRagAnalytics() {
                       <b style={{ fontSize: 13 }}>{d.title}</b>
                       <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>{d.subject_code || 'General'}</div>
                     </div>
-                    <span style={{ fontSize: 12, background: 'rgba(22, 131, 255, 0.15)', color: 'var(--blue)', padding: '3px 8px', borderRadius: 999, fontWeight: 700 }}>
+                    <span style={{ fontSize: 12, background: 'var(--accent-subtle)', color: 'var(--accent)', padding: '3px 8px', borderRadius: 999, fontWeight: 700 }}>
                       {d.retrieval_count} hits
                     </span>
                   </div>
@@ -639,7 +639,7 @@ export default function AdminRagAnalytics() {
 
           {/* Live Run Results */}
           {benchmarkRun && (
-            <div style={{ background: 'rgba(22, 131, 255, 0.06)', border: '1px solid rgba(22, 131, 255, 0.3)', borderRadius: 16, padding: 20, marginBottom: 24 }}>
+            <div style={{ background: 'var(--accent-subtle)', border: '1px solid var(--line)', borderRadius: 16, padding: 20, marginBottom: 24 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Icon name="check" size={18} />
@@ -659,7 +659,7 @@ export default function AdminRagAnalytics() {
                 </div>
                 <div style={{ background: 'var(--panel)', padding: 12, borderRadius: 10, border: '1px solid var(--line)' }}>
                   <small style={{ color: 'var(--muted)' }}>Subject Matches</small>
-                  <b style={{ display: 'block', fontSize: 22, marginTop: 4, color: 'var(--blue)' }}>{benchmarkRun.subject_match_count}</b>
+                  <b style={{ display: 'block', fontSize: 22, marginTop: 4, color: 'var(--accent)' }}>{benchmarkRun.subject_match_count}</b>
                 </div>
                 <div style={{ background: 'var(--panel)', padding: 12, borderRadius: 10, border: '1px solid var(--line)' }}>
                   <small style={{ color: 'var(--muted)' }}>Avg Top Score</small>

@@ -489,7 +489,7 @@ export default function Practice() {
             className="outline-btn"
             style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}
           >
-            <span style={{ color: '#f59e0b' }}>✦</span>
+            <span style={{ color: 'var(--warning)' }}>✦</span>
             <span>Point History</span>
           </button>
           <Link to="/leaderboard" className="outline-btn">
@@ -514,7 +514,7 @@ export default function Practice() {
                     </span>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
                       {currentExamQuestion.possible_points != null && (
-                        <span style={{ color: 'var(--primary, #1683ff)', fontWeight: 700, fontSize: '13px' }}>
+                        <span style={{ color: 'var(--accent)', fontWeight: 700, fontSize: '13px' }}>
                           Possible: ✦ {currentExamQuestion.possible_points}
                         </span>
                       )}
@@ -663,9 +663,9 @@ export default function Practice() {
                   {examError && (
                     <div
                       className="explanation"
-                      style={{ marginTop: '16px', borderColor: '#ff453a44', background: '#ff453a12' }}
+                      style={{ marginTop: '16px', borderColor: 'var(--danger)', background: 'var(--danger-subtle)' }}
                     >
-                      <b style={{ color: '#ff453a' }}>Error</b>
+                      <b style={{ color: 'var(--danger)' }}>Error</b>
                       <p>{examError}</p>
                     </div>
                   )}
@@ -717,8 +717,8 @@ export default function Practice() {
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '20px',
-                    background: 'linear-gradient(135deg, rgba(22, 131, 255, 0.12), rgba(43, 212, 119, 0.12))',
-                    border: '1px solid rgba(22, 131, 255, 0.25)',
+                    background: 'var(--surface)',
+                    border: '1px solid var(--line)',
                     borderRadius: '12px',
                     padding: '12px 24px',
                     margin: '14px 0 16px',
@@ -728,7 +728,7 @@ export default function Practice() {
                     <div style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)', fontWeight: 700 }}>
                       POINTS EARNED
                     </div>
-                    <div style={{ fontSize: '20px', fontWeight: 800, color: 'var(--primary, #1683ff)' }}>
+                    <div style={{ fontSize: '20px', fontWeight: 800, color: 'var(--accent)' }}>
                       ✦ +{examResult.earned_points ?? 0}
                     </div>
                   </div>
@@ -737,7 +737,7 @@ export default function Practice() {
                       <div style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)', fontWeight: 700 }}>
                         STREAK BONUS
                       </div>
-                      <div style={{ fontSize: '20px', fontWeight: 800, color: '#ff9f0a' }}>
+                      <div style={{ fontSize: '20px', fontWeight: 800, color: 'var(--warning)' }}>
                         ✦ +{examResult.streak_bonus}
                       </div>
                     </div>
@@ -796,15 +796,15 @@ export default function Practice() {
                     <div
                       key={r.question_id}
                       style={{
-                        background: 'var(--panel2, rgba(255,255,255,0.03))',
-                        border: `1px solid ${r.is_correct ? 'rgba(43, 212, 119, 0.25)' : r.score > 0 ? 'rgba(255, 159, 10, 0.25)' : 'rgba(255, 69, 58, 0.25)'}`,
+                        background: 'var(--surface)',
+                        border: `1px solid ${r.is_correct ? 'var(--success)' : r.score > 0 ? 'var(--warning)' : 'var(--danger)'}`,
                         borderRadius: '12px',
                         padding: '20px',
                         textAlign: 'left',
                       }}
                     >
                       {/* Top Header */}
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px', borderBottom: '1px solid var(--line, rgba(255,255,255,0.08))', paddingBottom: '12px', marginBottom: '14px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px', borderBottom: '1px solid var(--line)', paddingBottom: '12px', marginBottom: '14px' }}>
                         <div>
                           <div style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)', fontWeight: 700 }}>
                             QUESTION {r.question_order}
@@ -823,8 +823,8 @@ export default function Practice() {
                               fontWeight: 700,
                               padding: '3px 8px',
                               borderRadius: '6px',
-                              background: r.is_correct ? 'rgba(43, 212, 119, 0.15)' : r.score > 0 ? 'rgba(255, 159, 10, 0.15)' : 'rgba(255, 69, 58, 0.15)',
-                              color: r.is_correct ? '#2bd477' : r.score > 0 ? '#ff9f0a' : '#ff453a',
+                              background: r.is_correct ? 'var(--green-subtle)' : r.score > 0 ? 'var(--warning-subtle)' : 'var(--danger-subtle)',
+                              color: r.is_correct ? 'var(--success)' : r.score > 0 ? 'var(--warning)' : 'var(--danger)',
                             }}
                           >
                             {r.is_correct ? '✓ CORRECT' : r.score > 0 ? '⚠ PARTIAL' : '✗ INCORRECT'}
@@ -847,10 +847,10 @@ export default function Practice() {
                       {/* Answers Comparison */}
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '12px', marginBottom: '16px' }}>
                         <div style={{
-                          background: 'rgba(0,0,0,0.18)',
+                          background: 'var(--bg)',
                           borderRadius: '8px',
                           padding: '12px 14px',
-                          borderLeft: `3px solid ${r.is_correct ? '#2bd477' : '#ff453a'}`,
+                          borderLeft: `3px solid ${r.is_correct ? 'var(--success)' : 'var(--danger)'}`,
                         }}>
                           <div style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)', fontWeight: 700, marginBottom: '4px' }}>
                             YOUR ANSWER
@@ -861,12 +861,12 @@ export default function Practice() {
                         </div>
 
                         <div style={{
-                          background: 'rgba(43, 212, 119, 0.06)',
+                          background: 'var(--green-subtle)',
                           borderRadius: '8px',
                           padding: '12px 14px',
-                          borderLeft: '3px solid #2bd477',
+                          borderLeft: '3px solid var(--success)',
                         }}>
-                          <div style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#2bd477', fontWeight: 700, marginBottom: '4px' }}>
+                          <div style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--success)', fontWeight: 700, marginBottom: '4px' }}>
                             CORRECT ANSWER
                           </div>
                           <div style={{ fontSize: '13px', color: 'var(--text)', fontWeight: 500, wordBreak: 'break-word' }}>
@@ -877,11 +877,11 @@ export default function Practice() {
 
                       {/* Authoritative Explanation */}
                       {(r.explanation || r.feedback) && (
-                        <div style={{ background: 'var(--panel3, rgba(255,255,255,0.02))', borderRadius: '8px', padding: '12px 14px', marginBottom: '12px', border: '1px solid var(--line, rgba(255,255,255,0.06))' }}>
+                        <div style={{ background: 'var(--bg)', borderRadius: '8px', padding: '12px 14px', marginBottom: '12px', border: '1px solid var(--line)' }}>
                           <div style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)', fontWeight: 700, marginBottom: '4px' }}>
                             EXPLANATION
                           </div>
-                          <div style={{ fontSize: '12.5px', color: 'var(--text-secondary, #a0aec0)', lineHeight: 1.5 }}>
+                          <div style={{ fontSize: '12.5px', color: 'var(--muted)', lineHeight: 1.5 }}>
                             {r.explanation || r.feedback}
                           </div>
                         </div>
@@ -889,18 +889,18 @@ export default function Practice() {
 
                       {/* Why This Matters */}
                       {r.why_it_matters && (
-                        <div style={{ background: 'rgba(22, 131, 255, 0.05)', borderRadius: '8px', padding: '10px 14px', marginBottom: '12px', border: '1px solid rgba(22, 131, 255, 0.15)' }}>
-                          <div style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#1683ff', fontWeight: 700, marginBottom: '3px' }}>
+                        <div style={{ background: 'var(--accent-subtle)', borderRadius: '8px', padding: '10px 14px', marginBottom: '12px', border: '1px solid var(--line)' }}>
+                          <div style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--accent)', fontWeight: 700, marginBottom: '3px' }}>
                             WHY THIS MATTERS
                           </div>
-                          <div style={{ fontSize: '12px', color: 'var(--text-secondary, #a0aec0)', lineHeight: 1.4 }}>
+                          <div style={{ fontSize: '12px', color: 'var(--muted)', lineHeight: 1.4 }}>
                             {r.why_it_matters}
                           </div>
                         </div>
                       )}
 
                       {/* KTU Grounding & Action Footer */}
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--line, rgba(255,255,255,0.06))' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--line)' }}>
                         <div style={{ fontSize: '11px', color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                           <span style={{ fontWeight: 600, color: 'var(--text)' }}>KTU GROUNDING:</span>
                           <span>{[r.subject_code, r.module, r.source_document || r.topic].filter(Boolean).join(' · ')}</span>
@@ -941,10 +941,10 @@ export default function Practice() {
                       width: '42px',
                       height: '42px',
                       borderRadius: '12px',
-                      background: 'linear-gradient(135deg, #1683ff22, #1683ff44)',
+                      background: 'var(--accent-subtle)',
                       display: 'grid',
                       placeItems: 'center',
-                      color: '#1683ff',
+                      color: 'var(--accent)',
                     }}
                   >
                     <Icon name="target" size={22} />
@@ -962,12 +962,12 @@ export default function Practice() {
                     className="explanation"
                     style={{
                       marginBottom: '18px',
-                      borderColor: '#ff453a44',
-                      background: '#ff453a12',
+                      borderColor: 'var(--danger)',
+                      background: 'var(--danger-subtle)',
                       textAlign: 'left',
                     }}
                   >
-                    <b style={{ color: '#ff453a' }}>Notice</b>
+                    <b style={{ color: 'var(--danger)' }}>Notice</b>
                     <p>{examError}</p>
                   </div>
                 )}
@@ -1050,7 +1050,7 @@ export default function Practice() {
                             padding: '14px',
                             borderRadius: '13px',
                             background: isSelected ? 'var(--panel2)' : 'var(--panel3)',
-                            border: `1px solid ${isSelected ? '#1683ff' : 'var(--line)'}`,
+                            border: `1px solid ${isSelected ? 'var(--accent)' : 'var(--line)'}`,
                             cursor: 'pointer',
                             display: 'flex',
                             alignItems: 'flex-start',
@@ -1063,7 +1063,7 @@ export default function Practice() {
                               width: '16px',
                               height: '16px',
                               borderRadius: '50%',
-                              border: `2px solid ${isSelected ? '#1683ff' : 'var(--muted2)'}`,
+                              border: `2px solid ${isSelected ? 'var(--accent)' : 'var(--muted2)'}`,
                               display: 'grid',
                               placeItems: 'center',
                               marginTop: '2px',
@@ -1076,7 +1076,7 @@ export default function Practice() {
                                   width: '8px',
                                   height: '8px',
                                   borderRadius: '50%',
-                                  background: '#1683ff',
+                                  background: 'var(--accent)',
                                 }}
                               />
                             )}
@@ -1128,9 +1128,9 @@ export default function Practice() {
                               style={{
                                 padding: '6px 12px',
                                 borderRadius: '8px',
-                                background: selectedYear === yr ? '#2bd47722' : 'var(--panel3)',
-                                border: `1px solid ${selectedYear === yr ? '#2bd477' : 'var(--line)'}`,
-                                color: selectedYear === yr ? '#2bd477' : 'var(--text)',
+                                background: selectedYear === yr ? 'var(--green-subtle)' : 'var(--panel3)',
+                                border: `1px solid ${selectedYear === yr ? 'var(--success)' : 'var(--line)'}`,
+                                color: selectedYear === yr ? 'var(--success)' : 'var(--text)',
                                 fontSize: '12px',
                                 fontWeight: 600,
                                 cursor: 'pointer',
@@ -1249,9 +1249,9 @@ export default function Practice() {
                           flex: 1,
                           padding: '10px 0',
                           borderRadius: '10px',
-                          background: questionCount === cnt ? '#1683ff' : 'var(--panel3)',
-                          color: questionCount === cnt ? '#fff' : 'var(--text)',
-                          border: `1px solid ${questionCount === cnt ? '#1683ff' : 'var(--line)'}`,
+                          background: questionCount === cnt ? 'var(--accent)' : 'var(--panel3)',
+                          color: questionCount === cnt ? 'var(--on-accent)' : 'var(--text)',
+                          border: `1px solid ${questionCount === cnt ? 'var(--accent)' : 'var(--line)'}`,
                           fontWeight: 600,
                           fontSize: '13px',
                           cursor: 'pointer',
@@ -1338,8 +1338,8 @@ export default function Practice() {
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '20px',
-                    background: 'linear-gradient(135deg, rgba(22, 131, 255, 0.12), rgba(43, 212, 119, 0.12))',
-                    border: '1px solid rgba(22, 131, 255, 0.25)',
+                    background: 'var(--surface)',
+                    border: '1px solid var(--line)',
                     borderRadius: '12px',
                     padding: '12px 24px',
                     margin: '14px 0 16px',
@@ -1349,7 +1349,7 @@ export default function Practice() {
                     <div style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)', fontWeight: 700 }}>
                       POINTS EARNED
                     </div>
-                    <div style={{ fontSize: '20px', fontWeight: 800, color: 'var(--primary, #1683ff)' }}>
+                    <div style={{ fontSize: '20px', fontWeight: 800, color: 'var(--accent)' }}>
                       ✦ +{quizResult.earned_points ?? (quizResult.score * 4)}
                     </div>
                   </div>
@@ -1358,7 +1358,7 @@ export default function Practice() {
                       <div style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)', fontWeight: 700 }}>
                         STREAK BONUS
                       </div>
-                      <div style={{ fontSize: '20px', fontWeight: 800, color: '#ff9f0a' }}>
+                      <div style={{ fontSize: '20px', fontWeight: 800, color: 'var(--warning)' }}>
                         ✦ +{quizResult.streak_bonus}
                       </div>
                     </div>
@@ -1390,7 +1390,7 @@ export default function Practice() {
                         </span>
                         <strong
                           style={{
-                            color: r.is_correct ? '#2bd477' : r.score > 0 ? '#ff9f0a' : '#ff453a',
+                            color: r.is_correct ? 'var(--success)' : r.score > 0 ? 'var(--warning)' : 'var(--danger)',
                           }}
                         >
                           {r.is_correct
@@ -1407,7 +1407,7 @@ export default function Practice() {
                         Your Answer: <span style={{ color: 'var(--text)' }}>{r.student_answer || '(No answer provided)'}</span>
                       </div>
                       {!r.is_correct && (
-                        <div style={{ fontSize: '12px', color: '#2bd477', marginBottom: '8px' }}>
+                        <div style={{ fontSize: '12px', color: 'var(--success)', marginBottom: '8px' }}>
                           Correct Answer: <span>{r.correct_answer}</span>
                         </div>
                       )}
@@ -1455,7 +1455,7 @@ export default function Practice() {
                   </span>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
                     {currentQuizQuestion.possible_points != null && (
-                      <span style={{ color: 'var(--primary, #1683ff)', fontWeight: 700, fontSize: '13px' }}>
+                      <span style={{ color: 'var(--accent)', fontWeight: 700, fontSize: '13px' }}>
                         Possible: ✦ {currentQuizQuestion.possible_points}
                       </span>
                     )}
@@ -1580,9 +1580,9 @@ export default function Practice() {
                 {quizError && (
                   <div
                     className="explanation"
-                    style={{ marginTop: '16px', borderColor: '#ff453a44', background: '#ff453a12' }}
+                    style={{ marginTop: '16px', borderColor: 'var(--danger)', background: 'var(--danger-subtle)' }}
                   >
-                    <b style={{ color: '#ff453a' }}>Error</b>
+                    <b style={{ color: 'var(--danger)' }}>Error</b>
                     <p>{quizError}</p>
                   </div>
                 )}
@@ -1632,12 +1632,12 @@ export default function Practice() {
                     className="explanation"
                     style={{
                       marginBottom: '18px',
-                      borderColor: '#ff453a44',
-                      background: '#ff453a12',
+                      borderColor: 'var(--danger)',
+                      background: 'var(--danger-subtle)',
                       textAlign: 'left',
                     }}
                   >
-                    <b style={{ color: '#ff453a' }}>Notice</b>
+                    <b style={{ color: 'var(--danger)' }}>Notice</b>
                     <p>{quizError}</p>
                   </div>
                 )}
@@ -1717,8 +1717,8 @@ export default function Practice() {
                   <div
                     className="paper-icon"
                     style={{
-                      background: item.source_type === 'PYQ' ? '#2bd47718' : '#1683ff16',
-                      color: item.source_type === 'PYQ' ? '#2bd477' : '#1683ff',
+                      background: item.source_type === 'PYQ' ? 'var(--green-subtle)' : 'var(--accent-subtle)',
+                      color: item.source_type === 'PYQ' ? 'var(--success)' : 'var(--accent)',
                     }}
                   >
                     <Icon name={item.source_type === 'PYQ' ? 'file' : 'target'} size={18} />
@@ -1743,7 +1743,7 @@ export default function Practice() {
                         style={{
                           fontWeight: 700,
                           fontSize: '14px',
-                          color: item.percentage >= 70 ? '#2bd477' : '#ff9f0a',
+                          color: item.percentage >= 70 ? 'var(--success)' : 'var(--warning)',
                           display: 'block',
                         }}
                       >
@@ -1757,8 +1757,8 @@ export default function Practice() {
                         fontSize: '10px',
                         padding: '2px 6px',
                         borderRadius: '6px',
-                        background: item.source_type === 'PYQ' ? '#2bd47718' : '#1683ff14',
-                        color: item.source_type === 'PYQ' ? '#2bd477' : '#1683ff',
+                        background: item.source_type === 'PYQ' ? 'var(--green-subtle)' : 'var(--accent-subtle)',
+                        color: item.source_type === 'PYQ' ? 'var(--success)' : 'var(--accent)',
                       }}
                     >
                       {item.source_type === 'PYQ'
@@ -1796,7 +1796,7 @@ export default function Practice() {
           left: 0,
           right: 0,
           bottom: 0,
-          background: 'rgba(0, 0, 0, 0.75)',
+          background: 'var(--scrim)',
           backdropFilter: 'blur(8px)',
           display: 'flex',
           alignItems: 'center',
@@ -1805,9 +1805,9 @@ export default function Practice() {
           padding: '20px',
         }}>
           <div style={{
-            background: 'linear-gradient(180deg, var(--card-bg, #1a1e28) 0%, #10131b 100%)',
-            border: '1px solid rgba(255, 215, 0, 0.45)',
-            boxShadow: '0 20px 50px rgba(0, 0, 0, 0.7), 0 0 35px rgba(255, 215, 0, 0.2)',
+            background: 'var(--surface)',
+            border: '1px solid var(--line)',
+            boxShadow: 'none',
             borderRadius: '20px',
             maxWidth: '400px',
             width: '100%',
@@ -1818,7 +1818,7 @@ export default function Practice() {
               fontSize: '11px',
               fontWeight: 800,
               letterSpacing: '0.14em',
-              color: '#ffd700',
+              color: 'var(--warning)',
               textTransform: 'uppercase',
               marginBottom: '16px',
             }}>
@@ -1830,21 +1830,21 @@ export default function Practice() {
               height: '84px',
               margin: '0 auto 18px',
               borderRadius: '50%',
-              background: 'radial-gradient(circle, rgba(255, 215, 0, 0.22) 0%, rgba(255, 215, 0, 0.04) 70%, transparent 100%)',
-              border: '2px solid rgba(255, 215, 0, 0.6)',
+              background: 'var(--warning-subtle)',
+              border: '2px solid var(--warning)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              boxShadow: '0 0 25px rgba(255, 215, 0, 0.25)',
-              color: '#ffd700',
+              boxShadow: 'none',
+              color: 'var(--warning)',
             }}>
               <Icon name="award" size={42} />
             </div>
 
-            <h3 style={{ fontSize: '20px', fontWeight: 800, margin: '0 0 8px', color: '#fff' }}>
+            <h3 style={{ fontSize: '20px', fontWeight: 800, margin: '0 0 8px', color: 'var(--on-accent)' }}>
               {unlockedBadgeModal.name}
             </h3>
-            <p style={{ fontSize: '13px', color: 'var(--text-secondary, #a0aec0)', lineHeight: 1.5, margin: '0 0 16px' }}>
+            <p style={{ fontSize: '13px', color: 'var(--muted)', lineHeight: 1.5, margin: '0 0 16px' }}>
               "{unlockedBadgeModal.description}"
             </p>
 
@@ -1852,10 +1852,10 @@ export default function Practice() {
               <div style={{
                 display: 'inline-block',
                 padding: '6px 16px',
-                background: 'rgba(255, 215, 0, 0.12)',
-                border: '1px solid rgba(255, 215, 0, 0.35)',
+                background: 'var(--warning-subtle)',
+                border: '1px solid var(--warning)',
                 borderRadius: '20px',
-                color: '#ffd700',
+                color: 'var(--warning)',
                 fontWeight: 700,
                 fontSize: '13px',
                 marginBottom: '22px',
