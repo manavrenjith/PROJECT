@@ -68,7 +68,7 @@ export default function AdminRagAnalytics() {
       setFailures(failRes);
       setCoverage(covRes);
       setDocCoverage(docRes);
-      setBenchmarks(benchRes || []);
+      setBenchmarks(Array.isArray(benchRes) ? benchRes : []);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load RAG analytics');
     } finally {

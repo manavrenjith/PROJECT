@@ -256,7 +256,6 @@ summary:focus-visible {
 .sidebar {
   width: 270px;
   flex: none;
-  border-right: 1px solid var(--line);
   padding: 24px 18px 20px;
   display: flex;
   flex-direction: column;
@@ -267,6 +266,10 @@ summary:focus-visible {
   z-index: 30;
   background: var(--bg);
   transition: width 0.25s ease, padding 0.25s ease;
+}
+
+.sidebar.mobile-open {
+  border-right: 1px solid var(--line);
 }
 
 .sidebar.collapsed {
@@ -495,6 +498,7 @@ summary:focus-visible {
   margin-left: 270px;
   width: calc(100% - 270px);
   min-width: 0;
+  border-left: 1px solid var(--line);
   transition: margin-left 0.25s ease, width 0.25s ease;
 }
 
@@ -3476,6 +3480,7 @@ summary:focus-visible {
   .main.sidebar-hidden {
     margin-left: 0;
     width: 100%;
+    border-left: 0;
   }
 }
 
@@ -5237,6 +5242,7 @@ summary:focus-visible {
   .main.sidebar-hidden {
     margin-left: 0;
     width: 100%;
+    border-left: 0;
   }
 
   .home-hero {
@@ -6012,6 +6018,7 @@ summary:focus-visible {
   .main.sidebar-hidden {
     margin-left: 0;
     width: 100%;
+    border-left: 0;
   }
 
   .drawer-scrim {
