@@ -18,7 +18,7 @@ export default function Assistant() {
   const { user } = useApp();
   const demoChatParam = import.meta.env.DEV && isDevDemoMode() ? getDevDemoChatParam() : null;
   const demoChatData = useMemo(() => {
-    if (demoChatParam === '1' || demoChatParam === 'streaming') {
+    if (demoChatParam === '1' || demoChatParam === 'streaming' || demoChatParam === 'partial') {
       return getDevDemoChatData(demoChatParam);
     }
     return null;
@@ -26,7 +26,9 @@ export default function Assistant() {
 
   const [messages, setMessages] = useState<ChatMessage[]>(() => demoChatData?.messages || []);
   const [input, setInput] = useState('');
-  const [loading, setLoading] = useState(demoChatParam === 'streaming');
+  const [loading, setLoading] = useState(
+    demoChatParam === 'streaming' || demoChatParam === 'partial'
+  );
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const [isNearBottom, setIsNearBottom] = useState(true);
   const [isOffline, setIsOffline] = useState(() =>
@@ -571,8 +573,12 @@ export default function Assistant() {
                   {m.role === 'assistant' ? (
                     <div className="assistant-msg-col">
                       {m.isGenerating && !m.content ? (
-                        <div className="assistant-thinking" role="status" aria-live="polite">
-                          <span>Thinking…</span>
+                        <div
+                          className="assistant-thinking"
+                          role="status"
+                          aria-live="polite"
+                          aria-label="Assistant is thinking"
+                        >
                           <span className="assistant-thinking-dots" aria-hidden="true">
                             <i />
                             <i />

@@ -352,6 +352,27 @@ export function getDevDemoChatData(mode?: string | null): {
       ],
     };
   }
+  if (mode === 'partial') {
+    return {
+      sessions,
+      messages: [
+        {
+          id: 'demo-m1',
+          role: 'user',
+          content: 'Explain arc consistency with an example',
+          createdAt: now,
+        },
+        {
+          id: 'demo-m2-partial',
+          role: 'assistant',
+          content:
+            'Arc consistency ensures every value in a variable\'s domain has at least one valid partner in each connected variable\'s domain.\n\n### AC-3 Steps\n1. Initialize a queue with all directed arcs in the constraint graph.',
+          isGenerating: true,
+          createdAt: now,
+        },
+      ],
+    };
+  }
   const messages: ChatMessage[] = [
     {
       id: 'demo-m1',

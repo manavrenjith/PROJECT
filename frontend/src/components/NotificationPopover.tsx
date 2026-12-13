@@ -138,7 +138,7 @@ export default function NotificationPopover() {
           className="notification-popover"
           style={{
             position: 'absolute',
-            top: 'calc(100% + 10px)',
+            top: 'calc(100% + 27px)',
             right: 0,
             width: 360,
             maxWidth: '90vw',

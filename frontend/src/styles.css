@@ -1661,6 +1661,7 @@ summary:focus-visible {
 }
 
 .chat-sidebar-section {
+  margin-top: 16px;
   margin-bottom: 16px;
   flex: 1;
   display: flex;
@@ -1984,8 +1985,10 @@ summary:focus-visible {
   border: 1px solid var(--line);
   background: var(--tint);
   overflow: hidden;
+  width: 100%;
   max-width: 100%;
   min-width: 0;
+  box-sizing: border-box;
 }
 
 .markdown-code-header {
@@ -2136,11 +2139,16 @@ summary:focus-visible {
   cursor: not-allowed;
 }
 
+.round-send.is-stop {
+  background: var(--ink);
+  color: var(--bg);
+}
+
 .round-send.is-stop .stop-square {
   width: 12px;
   height: 12px;
   border-radius: 2px;
-  background: var(--on-accent);
+  background: var(--bg);
 }
 
 .composer-hint {
@@ -2259,8 +2267,9 @@ summary:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .assistant-thinking-dots {
-    display: none;
+  .assistant-thinking-dots i {
+    animation: none;
+    opacity: 0.7;
   }
 }
 
@@ -6760,7 +6769,14 @@ summary:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   flex-shrink: 0;
+}
+
+.unit-topic-status-label {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 .unit-topic-status.is-studied {

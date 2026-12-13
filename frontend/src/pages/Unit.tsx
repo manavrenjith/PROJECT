@@ -83,7 +83,7 @@ export default function Unit() {
         ]}
       />
       <PageHeader
-        eyebrow={`${subjectCode} · ${moduleName}`}
+        eyebrow={moduleName}
         title={moduleTitle}
         description={subjectName}
         actions={
@@ -111,7 +111,11 @@ export default function Unit() {
           {topics.map((t) => {
             const studied = (t.activity_count ?? 0) > 0;
             const subtitleParts: string[] = [];
-            if (t.activity_count > 0) subtitleParts.push(`${t.activity_count} studied`);
+            if (t.activity_count > 0) {
+              subtitleParts.push(
+                `${t.activity_count} ${t.activity_count === 1 ? 'activity' : 'activities'}`
+              );
+            }
             if (t.average_quiz_percentage != null) {
               subtitleParts.push(`${Math.round(t.average_quiz_percentage)}% accuracy`);
             }
@@ -125,7 +129,8 @@ export default function Unit() {
                   className={`unit-topic-status ${studied ? 'is-studied' : 'is-unstudied'}`}
                 >
                   <Icon name={studied ? 'checkMark' : 'circle'} size={16} />
-                  <span className="sr-only">{studied ? 'Studied' : 'Not studied'}</span>
+                  {!studied && <span className="unit-topic-status-label">Not started</span>}
+                  {studied && <span className="sr-only">Studied</span>}
                 </span>
                 <span className="unit-topic-info">
                   <span className="unit-topic-title">{t.topic}</span>

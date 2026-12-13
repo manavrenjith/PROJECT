@@ -137,10 +137,10 @@ export default function PointHistoryModal() {
         >
           <div>
             <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 600, letterSpacing: '-0.02em' }}>
-              Point History
+              Point history
             </h2>
             <p style={{ margin: '4px 0 0 0', fontSize: '0.85rem', color: 'var(--muted)' }}>
-              Server-authoritative transaction record
+              Every point you've earned
             </p>
           </div>
           <button
@@ -170,7 +170,7 @@ export default function PointHistoryModal() {
             <span style={{ fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', fontWeight: 600 }}>
               Current Points
             </span>
-            <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--ink)', marginTop: '2px', letterSpacing: '-0.02em' }}>
+            <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.75rem', fontWeight: 600, color: 'var(--ink)', marginTop: '2px', letterSpacing: '-0.02em' }}>
               {currentPoints.toLocaleString()} pts
             </div>
           </div>
