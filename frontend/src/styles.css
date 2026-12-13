@@ -592,6 +592,47 @@ summary:focus-visible {
   border-color: var(--muted);
 }
 
+.primary-btn,
+.outline-btn {
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+.ui-segmented-item {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.home-ask-input {
+  min-height: 44px;
+}
+
+.home-ask-box input {
+  min-height: 44px;
+}
+
+.view-all {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.pyq-search-input {
+  min-height: 44px;
+}
+
+.ui-switch {
+  position: relative;
+}
+
+.ui-switch::before {
+  content: '';
+  position: absolute;
+  inset: -9px 0;
+}
+
 .icon-btn {
   width: 40px;
   height: 40px;
@@ -3235,7 +3276,48 @@ summary:focus-visible {
     display: none;
   }
 
-  .top-actions .icon-btn {
+  .top-actions .primary-btn,
+.outline-btn {
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+.ui-segmented-item {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.home-ask-input {
+  min-height: 44px;
+}
+
+.home-ask-box input {
+  min-height: 44px;
+}
+
+.view-all {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.pyq-search-input {
+  min-height: 44px;
+}
+
+.ui-switch {
+  position: relative;
+}
+
+.ui-switch::before {
+  content: '';
+  position: absolute;
+  inset: -9px 0;
+}
+
+.icon-btn {
     display: grid;
   }
 
@@ -4778,8 +4860,8 @@ summary:focus-visible {
 }
 
 .home-ask-send {
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   border-radius: var(--radius-pill);
   background: var(--accent);
   color: var(--on-accent);
@@ -5103,6 +5185,8 @@ summary:focus-visible {
   .mobile-menu {
     display: grid;
     place-items: center;
+    min-width: 44px;
+    min-height: 44px;
     background: transparent;
     color: var(--ink);
   }
@@ -7250,6 +7334,47 @@ summary:focus-visible {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.primary-btn,
+.outline-btn {
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+.ui-segmented-item {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.home-ask-input {
+  min-height: 44px;
+}
+
+.home-ask-box input {
+  min-height: 44px;
+}
+
+.view-all {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.pyq-search-input {
+  min-height: 44px;
+}
+
+.ui-switch {
+  position: relative;
+}
+
+.ui-switch::before {
+  content: '';
+  position: absolute;
+  inset: -9px 0;
 }
 
 .icon-btn {

@@ -394,7 +394,7 @@ export function getDevDemoChatData(mode?: string | null): {
       id: 'demo-m2',
       role: 'assistant',
       content:
-        'Arc consistency ensures every value in a variable\'s domain has at least one valid partner in each connected variable\'s domain. In a binary CSP with domain size d (where |D_i| <= d), AC-3 reduces search space before backtracking begins.\n\n1. Initialize a queue with all directed arcs (X_i, X_j) from the constraint graph.\n2. Pop an arc (X_i, X_j) and remove values in D_i that have no consistent support in D_j.\n3. If any value is removed from D_i, re-enqueue all incoming neighbor arcs (X_k, X_i).\n\nFor example, if X in {1, 2, 3}, Y in {2, 4}, and the constraint is Y = 2 * X, then X = 3 has no support in Y and is pruned, leaving D_X = {1, 2}.\n\n```python\ndef ac3(csp):\n    queue = list(csp.arcs)\n    while queue:\n        xi, xj = queue.pop(0)\n        if revise(csp, xi, xj):\n            if not csp.domains[xi]:\n                return False\n            for xk in csp.neighbors[xi]:\n                if xk != xj:\n                    queue.append((xk, xi))\n    return True\n```',
+        '### Arc Consistency (AC-3)\n\nArc consistency ensures every value in a variable\'s domain has at least one valid partner in each connected variable\'s domain. In a binary CSP with domain size `d` (where `|D_i| <= d`), `AC-3` reduces the search space via `revise(csp, xi, xj)` before backtracking begins.\n\n1. Initialize a queue with all directed arcs `(X_i, X_j)` from the constraint graph.\n2. Pop an arc `(X_i, X_j)` and remove values in `D_i` that have no consistent support in `D_j`.\n3. If any value is removed from `D_i`, re-enqueue all incoming neighbor arcs `(X_k, X_i)`.\n\nFor example, if `X` in `{1, 2, 3}`, `Y` in `{2, 4}`, and `Y = 2 * X`, then `X = 3` is pruned, leaving `D_X = {1, 2}`.\n\n```python\ndef ac3(csp):\n    # AC-3 enforces binary arc consistency across every directed constraint pair (Xi, Xj) in O(e * d^3) worst-case time.\n    queue = list(csp.arcs)\n    while queue:\n        xi, xj = queue.pop(0)\n        if revise(csp, xi, xj):\n            if not csp.domains[xi]:\n                return False\n            for xk in csp.neighbors[xi]:\n                if xk != xj:\n                    queue.append((xk, xi))\n    return True\n```',
       sources: [
         { title: 'CST401 Module 3 Notes', module: 'Module 3', page: 14 },
         { title: 'KTU May 2024 Question Paper', module: 'Module 3', page: 3 },
@@ -518,6 +518,7 @@ export function getDevDemoPracticeData(mode: string | null): {
         feedback: 'Incomplete: mention 2-consistency and multi-variable cycles.',
         explanation: 'Higher-order cycles can remain inconsistent even when every arc is consistent.',
         source_type: 'SYLLABUS' as const,
+        source_document: 'KTU May 2024 Question Paper',
       },
     ];
 
