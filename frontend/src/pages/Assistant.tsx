@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useApp } from '../store/AppContext';
 import { Icon } from '../components/Icons';
+import Chip from '../components/Chip';
 import MarkdownContent from '../components/MarkdownContent';
 import PageHeader from '../components/PageHeader';
 import { api, apiCache } from '../services/api';
@@ -9,12 +10,12 @@ import {
   isDevDemoMode,
   getDevDemoChatParam,
   getDevDemoChatData,
+  getDevDemoData,
 } from '../mocks/demoDashboard';
 import type { ChatMessage, ChatSession, ChatSourceItem, DashboardSummaryResponse } from '../types';
 
 export default function Assistant() {
   const { user } = useApp();
-  const userInitials = (user?.username || 'ST').slice(0, 2).toUpperCase();
   const demoChatData = useMemo(() => {
     if (import.meta.env.DEV && isDevDemoMode() && getDevDemoChatParam() === '1') {
       return getDevDemoChatData();
@@ -25,11 +26,14 @@ export default function Assistant() {
   const [messages, setMessages] = useState<ChatMessage[]>(() => demoChatData?.messages || []);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
+  const [isNearBottom, setIsNearBottom] = useState(true);
   const [isOffline, setIsOffline] = useState(() =>
     typeof navigator !== 'undefined' ? !navigator.onLine : false
   );
   const [chatsSheetOpen, setChatsSheetOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
   const chatsSheetCloseRef = useRef<HTMLButtonElement>(null);
   const [sessions, setSessions] = useState<ChatSession[]>(() => {
     if (demoChatData) return demoChatData.sessions;
@@ -53,10 +57,36 @@ export default function Assistant() {
     currentSessionIdRef.current = currentSessionId;
   }, [currentSessionId]);
 
-  // Auto-scroll on new messages or streamed tokens
+  // Auto-scroll only when user is within 80px of bottom
   useEffect(() => {
+    if (!isNearBottom) return;
     bottom.current?.scrollIntoView({ behavior: loading ? 'auto' : 'smooth' });
-  }, [messages, loading]);
+  }, [messages, loading, isNearBottom]);
+
+  // Auto-grow composer textarea up to 6 lines (~144px)
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 144)}px`;
+  }, [input]);
+
+  const handleMessagesScroll = () => {
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setIsNearBottom(dist <= 80);
+  };
+
+  const handleCopyMessage = (msgId: string, content: string) => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(content).catch(() => {});
+    }
+    setCopiedMsgId(msgId);
+    setTimeout(() => {
+      setCopiedMsgId((cur) => (cur === msgId ? null : cur));
+    }, 1500);
+  };
 
   // Handle URL query parameters (e.g. ?mode=explain or ?topic=...)
   useEffect(() => {
@@ -344,7 +374,9 @@ export default function Assistant() {
   }, [chatsSheetOpen]);
 
   const starterChips = useMemo(() => {
-    const summary = apiCache.peek<DashboardSummaryResponse>('dashboard_summary');
+    const summary =
+      apiCache.peek<DashboardSummaryResponse>('dashboard_summary') ||
+      (import.meta.env.DEV && isDevDemoMode() ? getDevDemoData().summary : null);
     const subjects = summary?.active_subjects || [];
     if (subjects.length === 0) {
       return [
@@ -407,12 +439,11 @@ export default function Assistant() {
               <button
                 ref={chatsSheetCloseRef}
                 type="button"
-                className="drawer-close-btn"
-                style={{ display: 'grid' }}
+                className="ui-close-btn"
                 aria-label="Close chats"
                 onClick={() => setChatsSheetOpen(false)}
               >
-                ✕
+                <Icon name="close" size={18} />
               </button>
             </div>
             <button
@@ -505,10 +536,13 @@ export default function Assistant() {
         </aside>
 
         <section className="chat-panel">
-          <div className="messages">
+          <div
+            className="messages"
+            ref={messagesContainerRef}
+            onScroll={handleMessagesScroll}
+          >
             {isSessionLoading ? (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 180, color: 'var(--muted)', fontSize: 13, gap: 8 }}>
-                <div style={{ width: 16, height: 16, borderRadius: '50%', border: '2px solid var(--line)', borderTopColor: 'var(--accent)', animation: 'spin 0.8s linear infinite' }} />
+              <div className="assistant-loading-state">
                 <span>Loading conversation...</span>
               </div>
             ) : messages.length === 0 ? (
@@ -532,40 +566,102 @@ export default function Assistant() {
               </div>
             ) : (
               messages.map((m) => (
-              <div className={`message ${m.role}`} key={m.id}>
-                <div className="message-avatar">
-                  {m.role === 'assistant' ? '✦' : userInitials}
-                </div>
-                <div>
-                  {m.role === 'assistant' && m.isGenerating && !m.content ? (
-                    <div className="typing">
-                      <i />
-                      <i />
-                      <i />
+                <div className={`message ${m.role}`} key={m.id}>
+                  {m.role === 'assistant' ? (
+                    <div className="assistant-msg-col">
+                      {m.isGenerating && !m.content ? (
+                        <div className="assistant-thinking" role="status" aria-live="polite">
+                          <span>Thinking…</span>
+                          <span className="assistant-thinking-dots" aria-hidden="true">
+                            <i />
+                            <i />
+                            <i />
+                          </span>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="assistant-msg-body">
+                            <MarkdownContent content={m.content} />
+                          </div>
+
+                          {m.sources?.length ? (
+                            <div className="assistant-sources-row">
+                              <span className="assistant-sources-label">Sources</span>
+                              <div className="assistant-sources-chips">
+                                {m.sources.map((s, idx) => {
+                                  const label = [
+                                    s.title,
+                                    s.module ? s.module : null,
+                                    s.slide ? `slide ${s.slide}` : s.page ? `p.${s.page}` : null,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ');
+                                  const url = (s as { url?: string }).url;
+                                  return url ? (
+                                    <a
+                                      key={idx}
+                                      href={url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="assistant-source-link"
+                                    >
+                                      <Chip>
+                                        <Icon name="file" size={12} /> {label}
+                                      </Chip>
+                                    </a>
+                                  ) : (
+                                    <Chip key={idx}>
+                                      <Icon name="file" size={12} /> {label}
+                                    </Chip>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          ) : null}
+
+                          {!m.isGenerating && m.content && (
+                            <div className="assistant-msg-actions">
+                              <button
+                                type="button"
+                                className="assistant-copy-btn"
+                                onClick={() => handleCopyMessage(m.id, m.content)}
+                                aria-label="Copy response"
+                              >
+                                <Icon name={copiedMsgId === m.id ? 'checkMark' : 'copy'} size={13} />
+                                <span aria-live="polite">
+                                  {copiedMsgId === m.id ? 'Copied' : 'Copy'}
+                                </span>
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      )}
                     </div>
                   ) : (
-                    <>
-                      <div className="message-bubble">
-                        <MarkdownContent content={m.content} />
-                      </div>
-                      {m.sources?.length ? (
-                        <div className="sources">
-                          {m.sources.map((s, idx) => (
-                            <span key={idx}>
-                              ⌕ {s.title}
-                              {s.module ? ` · ${s.module}` : ''}
-                              {s.slide ? ` · slide ${s.slide}` : s.page ? ` · p.${s.page}` : ''}
-                            </span>
-                          ))}
-                        </div>
-                      ) : null}
-                    </>
+                    <div className="message-bubble">
+                      <MarkdownContent content={m.content} />
+                    </div>
                   )}
                 </div>
-              </div>
-            )))}
+              ))
+            )}
             <div ref={bottom} />
           </div>
+
+          {!isNearBottom && messages.length > 0 && (
+            <div className="assistant-jump-wrap">
+              <button
+                type="button"
+                className="outline-btn assistant-jump-btn"
+                onClick={() => {
+                  setIsNearBottom(true);
+                  bottom.current?.scrollIntoView({ behavior: 'smooth' });
+                }}
+              >
+                Jump to latest
+              </button>
+            </div>
+          )}
 
           <div className="composer">
             <textarea
@@ -575,21 +671,32 @@ export default function Assistant() {
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
-                  send();
+                  if (!loading) send();
                 }
               }}
               placeholder="Ask anything about your KTU subjects..."
               rows={1}
             />
-            <button
-              type="button"
-              className="round-send"
-              onClick={send}
-              disabled={loading || !input.trim()}
-              aria-label="Send message"
-            >
-              <Icon name="send" size={19} />
-            </button>
+            {loading ? (
+              <button
+                type="button"
+                className="round-send is-stop"
+                onClick={() => abortControllerRef.current?.abort()}
+                aria-label="Stop generating"
+              >
+                <span className="stop-square" aria-hidden="true" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="round-send"
+                onClick={send}
+                disabled={!input.trim()}
+                aria-label="Send message"
+              >
+                <Icon name="send" size={18} />
+              </button>
+            )}
           </div>
           <div className="composer-hint">
             Enter to send · Shift + Enter for a new line
