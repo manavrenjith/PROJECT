@@ -65,7 +65,7 @@ function MarkdownContent({ content, className = '' }: MarkdownContentProps) {
             const match = /language-([\w-]+)/.exec(codeClass || '');
             if (inline || (!match && !raw.includes('\n'))) {
               return (
-                <code className="markdown-inline-code" {...props}>
+                <code className={`markdown-inline-code${raw.length > 24 ? ' is-long' : ''}`} {...props}>
                   {children}
                 </code>
               );
