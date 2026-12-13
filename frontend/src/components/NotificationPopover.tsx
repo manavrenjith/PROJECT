@@ -16,19 +16,29 @@ export default function NotificationPopover() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const popoverRef = useRef<HTMLDivElement>(null);
+  const bellBtnRef = useRef<HTMLButtonElement>(null);
 
-  // Close on outside click
+  // Close on outside click or Escape
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (popoverRef.current && !popoverRef.current.contains(event.target as Node)) {
         setOpen(false);
       }
     }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setOpen(false);
+        bellBtnRef.current?.focus();
+      }
+    }
     if (open) {
       document.addEventListener('mousedown', handleClickOutside);
+      document.addEventListener('keydown', handleKeyDown);
     }
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
     };
   }, [open]);
 
@@ -121,6 +131,7 @@ export default function NotificationPopover() {
   return (
     <div className="notification-wrapper" ref={popoverRef} style={{ position: 'relative' }}>
       <button
+        ref={bellBtnRef}
         type="button"
         className="icon-btn"
         aria-label={unreadCount > 0 ? `Alerts (${unreadCount} unread)` : 'Alerts'}

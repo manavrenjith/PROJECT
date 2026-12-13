@@ -96,6 +96,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
   }, [sidebarOpen, setSidebarOpen]);
 
   return <div className="app-shell">
+    <a href="#main-content" className="skip-link">
+      Skip to content
+    </a>
     <div
       className={`drawer-scrim ${sidebarOpen ? 'is-open' : ''}`}
       aria-hidden="true"
@@ -233,7 +236,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           )}
         </div>
       </header>
-      <div className={`page-content ${isAssistant ? 'page-content-assistant' : ''}`}>{children}</div>
+      <div id="main-content" tabIndex={-1} className={`page-content ${isAssistant ? 'page-content-assistant' : ''}`}>{children}</div>
     </main>
     <AuthModal />
     <PointHistoryModal />

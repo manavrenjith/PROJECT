@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '../store/AppContext';
 import { Icon } from './Icons';
 import Skeleton from './Skeleton';
@@ -24,6 +24,27 @@ export default function PointHistoryModal() {
   const [transactions, setTransactions] = useState<PointHistoryItem[]>([]);
   const [currentPoints, setCurrentPoints] = useState<number>(fallbackPoints);
   const [totalCount, setTotalCount] = useState(0);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!pointHistoryOpen) return;
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
+    const timer = setTimeout(() => closeBtnRef.current?.focus(), 10);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setPointHistoryOpen(false);
+        previousFocusRef.current?.focus();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('keydown', onKeyDown);
+      previousFocusRef.current?.focus();
+    };
+  }, [pointHistoryOpen, setPointHistoryOpen]);
   const [page, setPage] = useState(1);
   const pageSize = 15;
 
@@ -145,6 +166,7 @@ export default function PointHistoryModal() {
             </p>
           </div>
           <button
+            ref={closeBtnRef}
             type="button"
             className="ui-close-btn"
             onClick={() => setPointHistoryOpen(false)}

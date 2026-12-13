@@ -86,7 +86,7 @@ function PracticeResultsView({
     <div className="practice-results">
       <div className="practice-results-header">
         <span className="eyebrow">Session complete</span>
-        <h2>
+        <h2 aria-live="polite">
           {score} of {totalQuestions} correct
         </h2>
         <div className="practice-results-bar">

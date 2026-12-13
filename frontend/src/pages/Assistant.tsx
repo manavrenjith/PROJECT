@@ -654,6 +654,14 @@ export default function Assistant() {
             )}
             <div ref={bottom} />
           </div>
+          <div className="sr-only" aria-live="polite">
+            {!loading &&
+            messages.length > 0 &&
+            messages[messages.length - 1]?.role === 'assistant' &&
+            !messages[messages.length - 1]?.isGenerating
+              ? 'Response complete'
+              : ''}
+          </div>
 
           {!isNearBottom && messages.length > 0 && (
             <div className="assistant-jump-wrap">
