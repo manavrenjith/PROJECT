@@ -3,6 +3,13 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../services/api';
 import { Icon } from '../../components/Icons';
 import Page from '../../components/Page';
+import {
+  formatSuccessRate,
+  formatCount,
+  formatSum,
+  formatPercentRatio,
+  formatFixed,
+} from '../../utils/adminMetrics';
 import type { AdminStats, ContentHealthResponse, RAGOverview } from '../../types';
 
 export default function AdminDashboard() {
@@ -127,7 +134,7 @@ export default function AdminDashboard() {
               <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>Academic Content Health & Vector Quality</h2>
             </div>
             <span style={{ fontSize: 12, color: 'var(--muted)' }}>
-              Success Rate: <strong>{(health.summary.processing_success_rate * 100).toFixed(1)}%</strong>
+              Success Rate: <strong>{formatSuccessRate(health.summary?.processing_success_rate)}</strong>
             </span>
           </div>
 
@@ -135,10 +142,21 @@ export default function AdminDashboard() {
             {/* Documents Readiness Status */}
             <div className="metric-card" style={{ background: 'var(--panel)', border: '1px solid var(--line)' }}>
               <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase' }}>Documents Health</span>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, margin: '8px 0 4px' }}>
-                <b style={{ fontSize: 28, color: 'var(--green)' }}>{health.documents.completed}</b>
-                <span style={{ fontSize: 13, color: 'var(--muted)' }}>/ {health.documents.total} completed</span>
-              </div>
+              {(() => {
+                const completedVal = Number.isFinite(health.documents?.completed)
+                  ? health.documents.completed
+                  : Number.isFinite((health.documents as { ready?: number })?.ready)
+                    ? (health.documents as { ready?: number }).ready
+                    : null;
+                return completedVal !== null ? (
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, margin: '8px 0 4px' }}>
+                    <b style={{ fontSize: 28, color: 'var(--success)' }}>{completedVal}</b>
+                    <span style={{ fontSize: 13, color: 'var(--muted)' }}>
+                      / {formatCount(health.documents?.total)} completed
+                    </span>
+                  </div>
+                ) : null;
+              })()}
               <div style={{ fontSize: 12, display: 'flex', gap: 12, marginTop: 4 }}>
                 <span style={{ color: health.documents.processing > 0 ? 'var(--ink)' : 'var(--muted)' }}>
                   {health.documents.processing} processing
@@ -244,7 +262,7 @@ export default function AdminDashboard() {
             >
               <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase' }}>Evaluated Queries</span>
               <b style={{ fontSize: 28, margin: '8px 0 4px', color: 'var(--text)' }}>
-                {ragOverview.total_evaluated_queries}
+                {formatCount(ragOverview.total_evaluated_queries)}
               </b>
               <small style={{ color: 'var(--ink)' }}>Audited requests</small>
             </div>
@@ -256,11 +274,11 @@ export default function AdminDashboard() {
               onClick={() => navigate('/admin/rag')}
             >
               <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase' }}>Grounded Queries</span>
-              <b style={{ fontSize: 28, margin: '8px 0 4px', color: 'var(--green)' }}>
-                {ragOverview.grounded_queries}
+              <b style={{ fontSize: 28, margin: '8px 0 4px', color: 'var(--success)' }}>
+                {formatCount(ragOverview.grounded_queries)}
               </b>
-              <small style={{ color: 'var(--green)' }}>
-                {ragOverview.total_evaluated_queries ? ((ragOverview.grounded_queries / ragOverview.total_evaluated_queries) * 100).toFixed(0) : 0}% grounded
+              <small style={{ color: 'var(--success)' }}>
+                {formatPercentRatio(ragOverview.grounded_queries, ragOverview.total_evaluated_queries)} grounded
               </small>
             </div>
 
@@ -272,10 +290,10 @@ export default function AdminDashboard() {
             >
               <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase' }}>Insufficient / Rejected</span>
               <b style={{ fontSize: 28, margin: '8px 0 4px', color: 'var(--warning)' }}>
-                {ragOverview.insufficient_context_queries + ragOverview.rejected_queries}
+                {formatSum(ragOverview.insufficient_context_queries, ragOverview.rejected_queries)}
               </b>
               <small style={{ color: 'var(--muted)' }}>
-                {ragOverview.insufficient_context_queries} insufficient · {ragOverview.rejected_queries} rejected
+                {formatCount(ragOverview.insufficient_context_queries)} insufficient · {formatCount(ragOverview.rejected_queries)} rejected
               </small>
             </div>
 
@@ -283,11 +301,11 @@ export default function AdminDashboard() {
             <div className="metric-card" style={{ background: 'var(--panel)', border: '1px solid var(--line)' }}>
               <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase' }}>Avg Latency</span>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, margin: '8px 0 4px' }}>
-                <b style={{ fontSize: 26, color: 'var(--ink)' }}>{ragOverview.average_retrieval_latency_ms.toFixed(0)}</b>
+                <b style={{ fontSize: 26, color: 'var(--ink)' }}>{formatFixed(ragOverview.average_retrieval_latency_ms, 0)}</b>
                 <span style={{ fontSize: 12, color: 'var(--muted)' }}>ms search</span>
               </div>
               <small style={{ color: 'var(--muted)' }}>
-                {ragOverview.average_llm_latency_ms.toFixed(0)} ms LLM
+                {formatFixed(ragOverview.average_llm_latency_ms, 0)} ms LLM
               </small>
             </div>
 
@@ -295,10 +313,10 @@ export default function AdminDashboard() {
             <div className="metric-card" style={{ background: 'var(--panel)', border: '1px solid var(--line)' }}>
               <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase' }}>Avg Retrieval Score</span>
               <b style={{ fontSize: 28, margin: '8px 0 4px', color: 'var(--ink)' }}>
-                {ragOverview.average_top_retrieval_score.toFixed(3)}
+                {formatFixed(ragOverview.average_top_retrieval_score, 3)}
               </b>
               <small style={{ color: 'var(--muted)' }}>
-                {ragOverview.unique_documents_used} docs used
+                {formatCount(ragOverview.unique_documents_used)} docs used
               </small>
             </div>
           </div>

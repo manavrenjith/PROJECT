@@ -27,7 +27,7 @@ function getInitials(name: string): string {
 }
 
 export default function Leaderboard() {
-  const { user, semester, setPointHistoryOpen } = useApp();
+  const { user, semester, points, setPointHistoryOpen } = useApp();
 
   const profileSem = user?.active_semester || (semester ? semester.split(' ')[0] : 'S7');
   const profileBranch = user?.branch || (semester && semester.split(' ')[1]) || 'CSE';
@@ -72,7 +72,7 @@ export default function Leaderboard() {
   useEffect(() => {
     if (demoEnabled || demoLoading || demoError || demoEmpty) return;
     loadLeaderboard();
-  }, [selectedSemester, selectedBranch, demoEnabled, demoLoading, demoError, demoEmpty]);
+  }, [selectedSemester, selectedBranch, points, demoEnabled, demoLoading, demoError, demoEmpty]);
 
   async function loadLeaderboard() {
     const qKey = `leaderboard_?semester=${encodeURIComponent(selectedSemester)}&branch=${encodeURIComponent(selectedBranch)}&limit=50`;
