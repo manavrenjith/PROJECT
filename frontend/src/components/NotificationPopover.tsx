@@ -161,7 +161,7 @@ export default function NotificationPopover() {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              background: 'var(--bg-card)',
+              background: 'var(--surface)',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -177,7 +177,7 @@ export default function NotificationPopover() {
                 style={{
                   background: 'none',
                   border: 'none',
-                  color: 'var(--blue)',
+                  color: 'var(--ink)',
                   fontSize: 12,
                   fontWeight: 600,
                   cursor: 'pointer',
