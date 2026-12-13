@@ -388,3 +388,90 @@ async def test_import_sets_part_b_choice_group_and_effective_marks_20_per_module
         assert weights.tagged_marks == 20.0  # 6 (Part A) + 14 (half of 28 Part B)
         assert len(weights.concepts) == 1
         assert weights.concepts[0].total_effective_marks == 20.0
+
+
+@pytest.mark.asyncio
+async def test_apply_reviews_resolves_composite_keys_via_family_map_and_marks_reviewed(tmp_path: Path):
+    from scripts.apply_pyq_concept_reviews import apply_concept_reviews
+    from scripts.prepare_pyq_concept_review import format_module_options
+
+    async with async_session_factory() as db:
+        subj = Subject(branch="CSE", semester="S3", code="CST201", name="Data Structures")
+        db.add(subj)
+        await db.flush()
+        c1 = Concept(subject_id=subj.id, module="Module 1", topic="System Life Cycle", canonical_key="cst201.m1.slc")
+        c2 = Concept(subject_id=subj.id, module="Module 1", topic="Asymptotic Notation", canonical_key="cst201.m1.asymp")
+        db.add_all([c1, c2])
+        await db.flush()
+
+        q1 = PyqItem(subject_id=subj.id, exam_year=2020, part="A", module="Module 1", question_no="1", marks=3, question_text="Q1", review_status="DRAFT")
+        q2 = PyqItem(subject_id=subj.id, exam_year=2020, part="A", module="Module 1", question_no="2", marks=3, question_text="Q2", review_status="DRAFT")
+        q3 = PyqItem(subject_id=subj.id, exam_year=2021, part="B", module="Module 1", question_no="11", marks=7, question_text="Q3", review_status="DRAFT")
+        q4 = PyqItem(subject_id=subj.id, exam_year=2022, part="A", module="Module 1", question_no="1", marks=3, question_text="Q4", review_status="DRAFT")
+        db.add_all([q1, q2, q3, q4])
+        await db.commit()
+
+        fmap_csv = tmp_path / "pyq_family_map.csv"
+        fmap_rows = [
+            {"pyq_item_id": str(q1.id), "course_code": "CST201", "paper_label": "December 2020", "part": "A", "question_no": "1", "subpart": "", "family_id": "cst201.fam.001"},
+            {"pyq_item_id": str(q2.id), "course_code": "CST201", "paper_label": "December 2020", "part": "A", "question_no": "2", "subpart": "", "family_id": "cst201.fam.002"},
+            {"pyq_item_id": str(q3.id), "course_code": "CST201", "paper_label": "December 2021", "part": "B", "question_no": "11", "subpart": "a", "family_id": "cst201.fam.003"},
+            {"pyq_item_id": str(q4.id), "course_code": "CST201", "paper_label": "December 2022", "part": "A", "question_no": "1", "subpart": "", "family_id": "cst201.fam.004"},
+        ]
+        with fmap_csv.open("w", encoding="utf-8", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=list(fmap_rows[0].keys()))
+            w.writeheader()
+            w.writerows(fmap_rows)
+
+        opts_str = format_module_options([(c1.canonical_key, c1.topic), (c2.canonical_key, c2.topic)])
+        sug_csv = tmp_path / "pyq_concept_suggestions.csv"
+        sheet_csv = tmp_path / "pyq_concept_review_sheet.csv"
+        sug_rows = [
+            {"pyq_item_id": "CST201|December 2020|A|1|", "module": "Module 1", "suggested_concept_id": str(c1.id), "suggested_concept_key": c1.canonical_key, "suggested_concept_topic": c1.topic, "confidence": "medium", "score": "0.60", "cross_module_candidate": ""},
+            {"pyq_item_id": "CST201|December 2020|A|2|", "module": "Module 1", "suggested_concept_id": str(c1.id), "suggested_concept_key": c1.canonical_key, "suggested_concept_topic": c1.topic, "confidence": "medium", "score": "0.60", "cross_module_candidate": ""},
+            {"pyq_item_id": "CST201|December 2021|B|11|a", "module": "Module 1", "suggested_concept_id": str(c1.id), "suggested_concept_key": c1.canonical_key, "suggested_concept_topic": c1.topic, "confidence": "medium", "score": "0.60", "cross_module_candidate": ""},
+            {"pyq_item_id": "CST201|December 2022|A|1|", "module": "Module 1", "suggested_concept_id": str(c2.id), "suggested_concept_key": c2.canonical_key, "suggested_concept_topic": c2.topic, "confidence": "high", "score": "0.95", "cross_module_candidate": ""},
+            {"pyq_item_id": "CST201|Missing Paper|A|99|", "module": "Module 1", "suggested_concept_id": str(c1.id), "suggested_concept_key": c1.canonical_key, "suggested_concept_topic": c1.topic, "confidence": "high", "score": "0.95", "cross_module_candidate": ""},
+        ]
+        with sug_csv.open("w", encoding="utf-8", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=list(sug_rows[0].keys()))
+            w.writeheader()
+            w.writerows(sug_rows)
+
+        prepare_review_sheet(sug_csv, sheet_csv, module_options={"Module 1": opts_str}, high_sample_size=0)
+        sheet_rows = _read_csv(sheet_csv)
+        choices = {r["pyq_item_id"]: r for r in sheet_rows}
+        choices["CST201|December 2020|A|1|"]["reviewer_choice"] = "ok"
+        choices["CST201|December 2020|A|2|"]["reviewer_choice"] = "2"
+        choices["CST201|December 2021|B|11|a"]["reviewer_choice"] = "0"
+        with sheet_csv.open("w", encoding="utf-8", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=list(sheet_rows[0].keys()))
+            w.writeheader()
+            w.writerows(sheet_rows)
+
+        res = await apply_concept_reviews(
+            sug_csv,
+            sheet_csv,
+            family_map_csv=fmap_csv,
+            apply_writes=True,
+            i_know_this_is_dev=True,
+            min_samples=0,
+            min_wilson_low=0.0,
+            db=db,
+            database_url="sqlite+aiosqlite:///:memory:",
+            app_env="test",
+        )
+        assert res["resolved_keys"] == 4
+        assert res["unresolved_keys_count"] == 1
+        assert res["unresolved_keys"] == ["CST201|Missing Paper|A|99|"]
+        assert res["applied_explicit"] == 2
+        assert res["rejected_explicit"] == 1
+        assert res["bulk_accepted_high"] == 1
+        assert res["would_mark_reviewed"] == 3
+
+        for obj in (q1, q2, q3, q4):
+            await db.refresh(obj)
+        assert q1.concept_id == c1.id and q1.review_status == "REVIEWED"
+        assert q2.concept_id == c2.id and q2.review_status == "REVIEWED"
+        assert q3.concept_id is None and q3.review_status == "DRAFT"
+        assert q4.concept_id == c2.id and q4.review_status == "REVIEWED"
