@@ -470,14 +470,14 @@ export default function Dashboard() {
                   ) : (
                     <div aria-hidden="true" />
                   )}
-                  <div className="home-subject-metrics">
-                    {hasTopicRatio && (
-                      <span className="home-subject-topics">
-                        {completed}/{s.topics_total} topics
-                      </span>
-                    )}
-                    <span className="home-subject-pct">{pct !== null ? `${pct}%` : '—'}</span>
-                  </div>
+                  {hasTopicRatio ? (
+                    <span className="home-subject-topics">
+                      {completed}/{s.topics_total} topics
+                    </span>
+                  ) : (
+                    <span className="home-subject-topics" aria-hidden="true" />
+                  )}
+                  <span className="home-subject-pct">{pct !== null ? `${pct}%` : '—'}</span>
                 </Link>
               );
             })}

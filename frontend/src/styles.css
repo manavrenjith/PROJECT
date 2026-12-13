@@ -4455,6 +4455,8 @@ summary:focus-visible {
   color: var(--accent);
   font-weight: 500;
   min-height: 44px;
+  padding: 12px 0;
+  margin: -12px 0;
   display: inline-flex;
   align-items: center;
 }
@@ -4608,9 +4610,9 @@ summary:focus-visible {
 
 .home-subject-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(120px, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) 220px 110px 48px;
   align-items: center;
-  gap: 20px;
+  gap: 16px;
   min-height: 60px;
   padding: 12px 20px;
   border-top: 1px solid var(--line);
@@ -4671,24 +4673,21 @@ summary:focus-visible {
   }
 }
 
-.home-subject-metrics {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  white-space: nowrap;
-}
-
 .home-subject-topics {
   font-size: 13px;
   color: var(--muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .home-subject-pct {
   font-size: 14px;
   font-weight: 600;
   color: var(--ink);
-  min-width: 38px;
   text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* Loading Skeletons & Error / Empty States */
@@ -4773,6 +4772,9 @@ summary:focus-visible {
 }
 
 @media (min-width: 600px) and (max-width: 899px) {
+  .home-subject-row {
+    grid-template-columns: minmax(0, 1fr) 180px 48px;
+  }
   .home-subject-topics {
     display: none;
   }
@@ -4825,11 +4827,11 @@ summary:focus-visible {
     font-size: 24px;
   }
   .home-subject-row {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) 48px;
     grid-template-areas:
-      "info metrics"
-      "bar bar";
-    gap: 10px 14px;
+      "info info"
+      "bar pct";
+    gap: 10px 12px;
     padding: 14px 16px;
   }
   .home-subject-info {
@@ -4838,8 +4840,11 @@ summary:focus-visible {
   .home-subject-bar-track {
     grid-area: bar;
   }
-  .home-subject-metrics {
-    grid-area: metrics;
+  .home-subject-topics {
+    display: none;
+  }
+  .home-subject-pct {
+    grid-area: pct;
   }
 }
 

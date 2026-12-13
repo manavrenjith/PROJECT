@@ -66,7 +66,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </NavLink>
         )}
       </nav>
-      {sidebarOpen && <div className="sidebar-card"><strong>Your AI study<br/>companion for KTU</strong><p>Get syllabus-based answers, practice questions, PYQs and personalized study plans.</p><div className="wave"/></div>}
       <div className="sidebar-bottom">
         {user?.role === 'admin' && (
           <NavLink to="/admin" className="nav-item admin" style={{ color: 'var(--accent)', marginBottom: 4 }}>
