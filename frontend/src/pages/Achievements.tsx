@@ -28,6 +28,19 @@ export default function Achievements() {
   const demoBadges = demoEnabled && !demoEmpty && !demoLoading && !demoError ? getDevDemoBadgesData() : null;
   const demoOverview = demoEnabled && !demoEmpty && !demoLoading && !demoError ? getDevDemoData().overview : null;
 
+  const [isNarrow, setIsNarrow] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth <= 480 : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 480px)');
+    const onChange = (e: MediaQueryListEvent) => setIsNarrow(e.matches);
+    setIsNarrow(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
   const cachedBadges = apiCache.peek<BadgesListResponse>('gamification_badges');
   const cachedOverview = apiCache.peek<ProgressOverview>('progress_overview');
 
@@ -129,14 +142,14 @@ export default function Achievements() {
         <section className="home-stats-grid" aria-label="Achievement summary">
           <StatMetricCard
             id="badges"
-            label="Badges earned"
+            label={isNarrow ? 'Badges' : 'Badges earned'}
             value={badges.length > 0 ? `${totalUnlocked}` : '—'}
             hint={badges.length === 0 ? 'No badges loaded yet' : null}
             tooltip="Total milestone badges unlocked from your verified study activity."
           />
           <StatMetricCard
             id="topics"
-            label="Topics studied"
+            label={isNarrow ? 'Topics' : 'Topics studied'}
             value={`${overview?.topics_studied ?? 0}`}
             tooltip="Distinct syllabus topics studied across your subjects."
           />

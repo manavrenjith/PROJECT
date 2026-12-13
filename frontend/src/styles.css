@@ -4807,14 +4807,21 @@ summary:focus-visible {
 .home-hero-exam-pill {
   display: inline-flex;
   align-items: center;
+  gap: 6px;
   align-self: flex-start;
   margin-top: 4px;
   padding: 4px 12px;
   border-radius: var(--radius-pill);
-  background: var(--hero-accent);
-  color: var(--on-hero-accent);
+  background: transparent;
+  border: 1px solid var(--hero-muted);
+  color: var(--hero-ink);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
+}
+
+.home-hero-exam-pill.is-soon {
+  color: var(--warning);
+  border-color: var(--warning);
 }
 
 .home-hero-cta {
@@ -7093,10 +7100,12 @@ summary:focus-visible {
 }
 
 .lb-sep-row td {
+  border-top: 1px solid var(--line);
   text-align: center;
   color: var(--muted);
-  height: 36px;
-  padding: 4px 16px;
+  font-size: 13px;
+  min-height: 36px;
+  padding: 8px 16px;
 }
 
 .lb-footer-note {

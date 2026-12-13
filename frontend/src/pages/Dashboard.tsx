@@ -353,10 +353,15 @@ export default function Dashboard() {
             <h2>{hero.title}</h2>
             <p className="home-hero-meta">{hero.meta}</p>
             {nearestExam && (
-              <span className="home-hero-exam-pill">
-                {nearestExam.days === 0
-                  ? `Exam today · ${nearestExam.label}`
-                  : `${nearestExam.days} day${nearestExam.days === 1 ? '' : 's'} to ${nearestExam.label}`}
+              <span className={`home-hero-exam-pill ${nearestExam.days <= 3 ? 'is-soon' : ''}`}>
+                <Icon name="clock" size={13} />
+                <span>
+                  {nearestExam.days === 0
+                    ? `Exam today · ${nearestExam.label} · soon`
+                    : nearestExam.days <= 3
+                      ? `${nearestExam.days} day${nearestExam.days === 1 ? '' : 's'} to ${nearestExam.label} · soon`
+                      : `${nearestExam.days} day${nearestExam.days === 1 ? '' : 's'} to ${nearestExam.label}`}
+                </span>
               </span>
             )}
           </div>

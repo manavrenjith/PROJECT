@@ -191,6 +191,7 @@ export default function Leaderboard() {
         <ErrorState thing="leaderboard" onRetry={loadLeaderboard} />
       ) : topTen.length === 0 ? (
         <EmptyState
+          icon="progress"
           title="No rankings yet"
           description="Complete a practice session to appear on your cohort leaderboard."
           actionText="Start practice"
@@ -213,14 +214,23 @@ export default function Leaderboard() {
             </thead>
             <tbody>
               {topTen.map(renderRow)}
-              {!isUserInTopTen && currentUserEntry && (
-                <>
-                  <tr className="lb-sep-row" aria-hidden="true">
-                    <td colSpan={5}>…</td>
-                  </tr>
-                  {renderRow(currentUserEntry)}
-                </>
-              )}
+              {!isUserInTopTen && currentUserEntry && (() => {
+                const lastTopRank = topTen[topTen.length - 1]?.rank;
+                const gap =
+                  typeof lastTopRank === 'number' && typeof currentUserEntry.rank === 'number'
+                    ? Math.max(0, currentUserEntry.rank - lastTopRank - 1)
+                    : null;
+                return (
+                  <>
+                    <tr className="lb-sep-row">
+                      <td colSpan={5}>
+                        {gap && gap > 0 ? `${gap} ${gap === 1 ? 'student' : 'students'} not shown` : ''}
+                      </td>
+                    </tr>
+                    {renderRow(currentUserEntry)}
+                  </>
+                );
+              })()}
             </tbody>
           </table>
         </div>
