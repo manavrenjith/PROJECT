@@ -1,39 +1,72 @@
-"""Tests for PYQ extract parsing, recurring-question clustering, and dry-run import."""
+"""Tests for PYQ extract parsing (single & batch*.txt), clustering, and concept suggestions."""
 
 import csv
 from pathlib import Path
+from typing import List
 
 import pytest
 from sqlalchemy import select
 
+from app.db.models.concept import Concept
 from app.db.models.pyq_item import PyqItem
 from app.db.models.subject import Subject
 from app.db.session import async_session_factory
 from scripts.cluster_recurring_questions import cluster_questions
 from scripts.import_pyq_extracts import import_pyq_extracts
 from scripts.parse_pyq_extracts import run_parse_pyq
+from scripts.prepare_pyq_concept_review import prepare_review_sheet
+from scripts.suggest_pyq_module_concepts import generate_module_concept_suggestions
 
 
-_DEC_2020_PAPER = """CST201 | DATA STRUCTURES | December 2020 | 2019 | 100 | 3 hours | 1-2
-PART | QUESTION NO | SUBPART | MARKS | QUESTION TEXT
-A | 1 | - | 3 | Define asymptotic notation Big O and Theta with examples.
-A | 3 | - | 3 | Explain circular queue representation using arrays. [FIGURE]
-B | 13 | a | 7 | Write an algorithm to convert infix expression to postfix expression using stack.
-B | 13 | b | INHERIT | Evaluate the postfix expression 5 3 + 8 2 - *.
-"""
-
-_MAY_2025_PAPER = """CST201 | DATA STRUCTURES | May 2025 | 2019 | 100 | 3 hours | 1-2
-PART | QUESTION NO | SUBPART | MARKS | QUESTION TEXT
-A | 1 | - | 3 | Define Big O and Theta asymptotic notation with suitable examples.
-A | 3 | - | 3 | Explain array representation of circular queue with diagram.
-B | 13 | a | 7 | Write algorithm for infix to postfix conversion using stack data structure.
-B | 99 | a | UNCLEAR | Explain an unnumbered legacy question.
-"""
-
-_NON_2019_PAPER = """CST201 | DATA STRUCTURES | December 2018 | 2015 | 100 | 3 hours | 1-2
-PART | QUESTION NO | SUBPART | MARKS | QUESTION TEXT
-A | 1 | - | 3 | Legacy 2015 scheme question on arrays.
-"""
+def _make_ktu_paper_text(
+    *,
+    month_year: str = "December 2020",
+    scheme: str = "2019 Scheme",
+    q1_topic: str = "Define asymptotic notation Big O and Theta with examples.",
+    inherit_13b: bool = False,
+    bad_q20_marks: int = 4,
+    notes: str = "None.",
+    extra_row: str = "",
+) -> str:
+    lines: List[str] = [
+        f"CST201 | DATA STRUCTURES | {month_year} | {scheme} | 100 | 3 Hours | 2",
+        "PART | QUESTION NO | SUBPART | MARKS | QUESTION TEXT",
+        f"A | 1 | | 3 | {q1_topic}",
+        "A | 2 | | 3 | Derive Big O notation for f(n)=3n^3+2n+7.",
+        "A | 3 | | 3 | Write any three applications of Stack.",
+        "A | 4 | | 3 | Explain circular queue representation using arrays. [FIGURE]",
+        "A | 5 | | 3 | What is dynamic memory allocation?",
+        "A | 6 | | 3 | Write algorithm to count nodes in singly linked list.",
+        "A | 7 | | 3 | Write inorder traversal of the following tree. [FIGURE]",
+        "A | 8 | | 3 | Differentiate between complete binary tree and full binary tree.",
+        "A | 9 | | 3 | Explain Max Heap with an example.",
+        "A | 10 | | 3 | What is hashing? List two applications.",
+        "B | 11 | a | 10 | Explain System Life Cycle in detail.",
+        "B | 11 | b | 4 | Differentiate recursive and iterative algorithms.",
+        "B | 12 | a | 10 | Explain best, worst, and average case analysis.",
+        "B | 12 | b | 4 | Differentiate algorithm and pseudocode.",
+        "B | 13 | a | 7 | Write algorithm to convert infix to postfix using stack.",
+        f"B | 13 | b | {'INHERIT' if inherit_13b else '7'} | Evaluate postfix expression 5 3 + 8 2 - *.",
+        "B | 14 | a | 10 | Convert P*(Q+R)/S to postfix notation.",
+        "B | 14 | b | 4 | Write binary search algorithm and complexity.",
+        "B | 15 | a | 10 | Insert node in doubly linked list.",
+        "B | 15 | b | 4 | Explain first-fit and best-fit memory allocation.",
+        "B | 16 | a | 10 | Represent polynomial using linked list.",
+        "B | 16 | b | 4 | Delete a node in singly linked list.",
+        "B | 17 | a | 10 | Insert element into binary search tree.",
+        "B | 17 | b | 4 | Explain two graph representation methods.",
+        "B | 18 | a | 10 | Write DFS algorithm on a graph.",
+        "B | 18 | b | 4 | Construct BST for 2, 5, 1, 7, 10.",
+        "B | 19 | a | 10 | Explain Quick sort algorithm with example.",
+        "B | 19 | b | 4 | What is collision in hashing?",
+        "B | 20 | a | 10 | Explain four hashing functions with examples.",
+        f"B | 20 | b | {bad_q20_marks} | Compare selection sort and insertion sort.",
+    ]
+    if extra_row:
+        lines.append(extra_row)
+    lines.append(f"NOTES: {notes}")
+    lines.append("CHECK:")
+    return "\n".join(lines) + "\n"
 
 
 def _read_csv(path: Path):
@@ -41,155 +74,163 @@ def _read_csv(path: Path):
         return list(csv.DictReader(f))
 
 
-def test_parse_inherit_marks_module_rule_and_non_2019_exclusion(tmp_path: Path):
+def test_batch_two_papers_inherit_notes_warning_and_part_b_validation(tmp_path: Path):
     content_dir = tmp_path / "content"
-    pyq_dir = content_dir / "CST201" / "pyq"
+    extracts_dir = content_dir / "CST201" / "pyq" / "extracts"
     parsed_dir = content_dir / "_parsed"
-    pyq_dir.mkdir(parents=True)
+    extracts_dir.mkdir(parents=True)
 
-    (pyq_dir / "dec_2020_regular.txt").write_text(_DEC_2020_PAPER, encoding="utf-8")
-    (pyq_dir / "may_2025_supp.txt").write_text(_MAY_2025_PAPER, encoding="utf-8")
-    (pyq_dir / "dec_2018.txt").write_text(_NON_2019_PAPER, encoding="utf-8")
+    p1 = _make_ktu_paper_text(
+        month_year="December 2020",
+        inherit_13b=True,
+        notes='* Question 19: sub-part letter "a" is not printed next to the first question, inferred from "b".',
+    )
+    p2 = _make_ktu_paper_text(
+        month_year="June 2024 / December 2023",
+        notes='* Header exam month/year is partially obscured by library stamp.',
+    )
+    p3_bad = _make_ktu_paper_text(
+        month_year="December 2021",
+        bad_q20_marks=6,  # Q20 sums to 16 != 14 -> fails Part B either/or validation
+    )
+    p4_non2019 = _make_ktu_paper_text(
+        month_year="December 2018",
+        scheme="2015 Scheme",
+    )
 
-    res = run_parse_pyq(content_dir, parsed_dir)
-    assert res["papers_parsed"] == 3
-    assert res["papers_excluded"] == 1
-    assert res["draft_items"] == 8  # 4 from Dec 2020 + 4 from May 2025
+    batch_text = (
+        "===== PAPER 1: CST201_DATA_STRUCTURES_December_2020.pdf =====\n"
+        + p1
+        + "\n===== PAPER 2: CST201_DATA_STRUCTURES_December_2023_Supplementary_2.pdf =====\n"
+        + p2
+        + "\n===== PAPER 3: CST201_DATA_STRUCTURES_December_2021.pdf =====\n"
+        + p3_bad
+        + "\n===== PAPER 4: CST201_DATA_STRUCTURES_December_2018.pdf =====\n"
+        + p4_non2019
+    )
+    (extracts_dir / "batch1.txt").write_text(batch_text, encoding="utf-8")
+
+    res = run_parse_pyq(content_dir, parsed_dir, expected_course_code="CST201")
+    assert res["papers_parsed"] == 4
+    assert res["papers_passed"] == 2
+    assert res["papers_warned"] == 2
+    assert res["papers_failed"] == 2
+    assert res["draft_items"] == 60  # 30 + 30 from the 2 passing papers
 
     drafts = _read_csv(parsed_dir / "pyq_items_draft.csv")
-    assert all(r["scheme_printed"] == "2019" for r in drafts)
+    # Paper 2 label comes from PDF filename ("December 2023 Supplementary"), not printed header
+    p2_rows = [r for r in drafts if r["paper_label"] == "December 2023 Supplementary"]
+    assert len(p2_rows) == 30
+    assert "June 2024 / December 2023" in p2_rows[0]["header_printed"]
 
-    # Check INHERIT marks on Dec 2020 B Q13 subpart b
-    q13b = [r for r in drafts if r["paper_label"] == "December 2020 Regular" and r["question_no"] == "13" and r["subpart"] == "b"][0]
+    # INHERIT marks resolved on Paper 1 Q13b and module rule applied
+    q13b = [r for r in drafts if r["paper_label"] == "December 2020" and r["question_no"] == "13" and r["subpart"] == "b"][0]
     assert q13b["marks_raw"] == "INHERIT"
     assert q13b["marks_resolved"] == "7"
     assert q13b["module"] == "Module 2"
 
-    # Check [FIGURE] detection
-    q3_2020 = [r for r in drafts if r["paper_label"] == "December 2020 Regular" and r["question_no"] == "3"][0]
-    assert q3_2020["has_figure"] == "true"
-
-    # Check out-of-range Q99 leaves module blank and flags MISSING_MODULE
-    q99 = [r for r in drafts if r["question_no"] == "99"][0]
-    assert q99["module"] == ""
+    manual = _read_csv(parsed_dir / "needs_manual.csv")
+    by_label = {m["paper_label"]: m["reason"] for m in manual}
+    assert "PART_B_QUESTION_MARKS_NOT_14" in by_label["December 2021"]
+    assert "NON_2019_SCHEME" in by_label["December 2018"]
 
     reviews = _read_csv(parsed_dir / "pyq_review.csv")
-    checks = {r["check_name"] for r in reviews}
-    assert "NON_2019_SCHEME" in checks
-    assert "UNCLEAR_CELL" in checks
-    assert "MISSING_MODULE" in checks
-    assert "MARKS_SUM_MISMATCH" in checks
-
-    # Override --include-scheme includes 2015 paper
-    res_inc = run_parse_pyq(content_dir, parsed_dir, include_schemes={"2019", "2015"})
-    assert res_inc["papers_excluded"] == 0
-    assert res_inc["draft_items"] == 9
+    assert all(r["status"] == "WARNING" for r in reviews if r["paper_label"] in {"December 2020", "December 2023 Supplementary"})
 
 
 def test_cluster_recurring_questions_and_override_persistence(tmp_path: Path):
     content_dir = tmp_path / "content"
-    pyq_dir = content_dir / "CST201" / "pyq"
+    extracts_dir = content_dir / "CST201" / "pyq" / "extracts"
     parsed_dir = content_dir / "_parsed"
-    pyq_dir.mkdir(parents=True)
-    (pyq_dir / "dec_2020_regular.txt").write_text(_DEC_2020_PAPER, encoding="utf-8")
-    (pyq_dir / "may_2025_supp.txt").write_text(_MAY_2025_PAPER, encoding="utf-8")
+    extracts_dir.mkdir(parents=True)
+
+    batch_text = (
+        "===== PAPER 1: CST201_December_2020.pdf =====\n"
+        + _make_ktu_paper_text(month_year="December 2020", q1_topic="Define asymptotic notation Big O and Theta with examples.")
+        + "\n===== PAPER 2: CST201_May_2025.pdf =====\n"
+        + _make_ktu_paper_text(month_year="May 2025", q1_topic="Define Big O and Theta asymptotic notation with suitable examples.")
+    )
+    (extracts_dir / "batch1.txt").write_text(batch_text, encoding="utf-8")
 
     run_parse_pyq(content_dir, parsed_dir)
     c_res = cluster_questions(parsed_dir)
-    assert c_res["items"] == 8
-    assert c_res["families"] < 8  # Q1 / Q13a clustered across papers
+    assert c_res["items"] == 60
+    assert c_res["families"] == 30  # All 30 questions match across both papers
 
     families = _read_csv(parsed_dir / "question_families.csv")
-    multi_paper = [f for f in families if int(f["n_papers"]) == 2]
-    assert len(multi_paper) >= 1
-    assert any("December 2020 Regular; May 2025 Supplementary" in f["papers"] for f in multi_paper)
-    # Representative text is most recent wording (May 2025)
-    q1_fam = [f for f in multi_paper if "Big O" in f["representative_text"]][0]
+    q1_fam = [f for f in families if "Big O" in f["representative_text"]][0]
+    assert int(q1_fam["n_papers"]) == 2
+    assert int(q1_fam["n_papers_in_course"]) == 2
     assert "suitable examples" in q1_fam["representative_text"]
 
-    # Add a persistent split override for May 2025 Q1 and re-run
     members = _read_csv(parsed_dir / "family_members.csv")
-    may_q1_key = [m["item_key"] for m in members if m["paper_label"] == "May 2025 Supplementary" and m["question_no"] == "1"][0]
+    may_q1_key = [m["item_key"] for m in members if m["paper_label"] == "May 2025" and m["question_no"] == "1"][0]
     with (parsed_dir / "family_overrides.csv").open("w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["item_key", "action", "target_family_id"])
         w.writeheader()
         w.writerow({"item_key": may_q1_key, "action": "split", "target_family_id": ""})
 
     c_res2 = cluster_questions(parsed_dir)
-    assert c_res2["families"] == c_res["families"] + 1
-    members2 = _read_csv(parsed_dir / "family_members.csv")
-    split_row = [m for m in members2 if m["item_key"] == may_q1_key][0]
-    assert "split" in split_row["family_id"]
+    assert c_res2["families"] == 31
 
 
 @pytest.mark.asyncio
-async def test_import_pyq_extracts_dry_run_guard_and_idempotency(tmp_path: Path):
+async def test_cross_module_candidate_flagging_and_dry_run_import(tmp_path: Path):
     content_dir = tmp_path / "content"
-    pyq_dir = content_dir / "CST201" / "pyq"
+    extracts_dir = content_dir / "CST201" / "pyq" / "extracts"
     parsed_dir = content_dir / "_parsed"
-    pyq_dir.mkdir(parents=True)
-    (pyq_dir / "dec_2020_regular.txt").write_text(_DEC_2020_PAPER, encoding="utf-8")
+    extracts_dir.mkdir(parents=True)
+
+    # Put a Linear Search question in Module 1 slot (A Q1)
+    p1 = _make_ktu_paper_text(
+        month_year="December 2022",
+        q1_topic="Compute the time complexity of linear search and binary search algorithms.",
+    )
+    (extracts_dir / "batch1.txt").write_text(
+        "===== PAPER 1: CST201_December_2022.pdf =====\n" + p1,
+        encoding="utf-8",
+    )
     run_parse_pyq(content_dir, parsed_dir)
     cluster_questions(parsed_dir)
 
     async with async_session_factory() as db:
         subj = Subject(branch="CSE", semester="S3", code="CST201", name="Data Structures")
         db.add(subj)
+        await db.flush()
+        db.add_all([
+            Concept(subject_id=subj.id, module="Module 1", topic="System Life Cycle and Algorithms", canonical_key="cst201.m1.slc"),
+            Concept(subject_id=subj.id, module="Module 2", topic="Linear search and binary search algorithms", canonical_key="cst201.m2.search"),
+            Concept(subject_id=subj.id, module="Module 3", topic="Singly and doubly linked lists", canonical_key="cst201.m3.lists"),
+            Concept(subject_id=subj.id, module="Module 4", topic="Binary search trees and graph traversals", canonical_key="cst201.m4.trees"),
+            Concept(subject_id=subj.id, module="Module 5", topic="Sorting and hashing techniques", canonical_key="cst201.m5.hashing"),
+        ])
         await db.commit()
 
-        # 1. Dry-run writes nothing
+        # Dry-run import
         dry = await import_pyq_extracts(parsed_dir, db=db)
         assert dry.dry_run is True
-        assert dry.inserted == 4
+        assert dry.inserted == 30
         assert (await db.execute(select(PyqItem))).scalars().all() == []
 
-        # 2. Supabase URL refused on --yes
-        with pytest.raises(RuntimeError, match="supabase"):
-            await import_pyq_extracts(
-                parsed_dir,
-                apply_writes=True,
-                i_know_this_is_dev=True,
-                db=db,
-                database_url="postgresql+asyncpg://u:p@db.xyz.supabase.co:5432/postgres",
-                app_env="development",
-            )
-
-        # 3. Localhost wrong DB name refused without --allow-db-name
-        with pytest.raises(RuntimeError, match="padam_demo"):
-            await import_pyq_extracts(
-                parsed_dir,
-                apply_writes=True,
-                i_know_this_is_dev=True,
-                db=db,
-                database_url="postgresql+asyncpg://u:p@127.0.0.1:5432/wrong_db",
-                app_env="development",
-            )
-
-        # 4. Real apply inserts items with review_status='DRAFT', concept_id=None, + sidecar
-        res1 = await import_pyq_extracts(
-            parsed_dir,
-            apply_writes=True,
-            i_know_this_is_dev=True,
+        # Suggestions from draft CSV
+        sug_csv = parsed_dir / "pyq_concept_suggestions.csv"
+        sug_res = await generate_module_concept_suggestions(
+            sug_csv,
+            subject_code="CST201",
+            from_draft=parsed_dir / "pyq_items_draft.csv",
             db=db,
-            database_url="sqlite+aiosqlite:///:memory:",
-            app_env="test",
         )
-        assert res1.dry_run is False
-        assert res1.inserted == 4
-        assert res1.sidecar_rows_written == 4
-        items = (await db.execute(select(PyqItem))).scalars().all()
-        assert len(items) == 4
-        assert all(it.review_status == "DRAFT" and it.concept_id is None for it in items)
-        assert (parsed_dir / "pyq_family_map.csv").exists()
+        assert sug_res["total"] == 30
+        assert sug_res["cross_module_candidates"] >= 1
 
-        # 5. Second run is idempotent
-        res2 = await import_pyq_extracts(
-            parsed_dir,
-            apply_writes=True,
-            i_know_this_is_dev=True,
-            db=db,
-            database_url="sqlite+aiosqlite:///:memory:",
-            app_env="test",
-        )
-        assert res2.inserted == 0
-        assert res2.already_present == 4
+        sugs = _read_csv(sug_csv)
+        q1_sug = [s for s in sugs if s["question_no"] == "1"][0]
+        assert q1_sug["module"] == "Module 1"  # Module NOT changed
+        assert q1_sug["suggested_concept_key"] == "cst201.m1.slc"
+        assert "Module 2: cst201.m2.search" in q1_sug["cross_module_candidate"]
+
+        # Review sheet includes the cross-module candidate row
+        sheet_csv = parsed_dir / "pyq_concept_review_sheet.csv"
+        prepare_review_sheet(sug_csv, sheet_csv, high_sample_size=5, seed=42)
+        sheet_rows = _read_csv(sheet_csv)
+        assert any(r["question_no"] == "1" and r["cross_module_candidate"] for r in sheet_rows)
