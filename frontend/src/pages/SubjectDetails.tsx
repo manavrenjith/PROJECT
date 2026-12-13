@@ -159,7 +159,7 @@ export default function SubjectDetails() {
               }}
             />
           </div>
-          <b style={{ fontSize: 13, color: 'var(--text)' }}>
+          <b style={{ fontSize: 13, color: 'var(--ink)' }}>
             {accuracy > 0 ? `${accuracy}% accuracy` : topicsStudied > 0 ? `${topicsStudied} topics` : '0%'}
           </b>
         </div>
@@ -238,7 +238,7 @@ export default function SubjectDetails() {
                   gap: 10,
                   padding: '12px 0',
                   borderTop: '1px solid var(--line)',
-                  color: 'var(--text)',
+                  color: 'var(--ink)',
                   textDecoration: 'none',
                 }}
               >

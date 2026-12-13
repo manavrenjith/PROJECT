@@ -4848,3 +4848,394 @@ summary:focus-visible {
   }
 }
 
+/* --------------------------------------------------------------------------
+   Phase 3: Warm Paper Progress & Subjects Pages
+   -------------------------------------------------------------------------- */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.progress-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.progress-section-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: 20px;
+  color: var(--ink);
+}
+
+.progress-card-list {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.progress-list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--line);
+  min-height: 56px;
+}
+
+.progress-list-row:first-child {
+  border-top: 0;
+}
+
+.goal-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.goal-row-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.goal-row-sub {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.goal-row-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.goal-days-left {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.goal-date-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.goal-quiet-row {
+  background: var(--bg);
+}
+
+.goal-quiet-text {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.goal-picker-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.goal-picker-form select,
+.goal-picker-form input[type="date"] {
+  height: 44px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.focus-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(120px, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+}
+
+.focus-row-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.focus-row-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.focus-row-code {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.focus-row-mastery {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.focus-row-pct {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  min-width: 36px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.focus-practice-btn {
+  min-height: 44px;
+  padding: 0 16px;
+}
+
+/* Weekly Activity Chart */
+.weekly-chart-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+}
+
+.weekly-chart {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 14px;
+  height: 140px;
+  align-items: end;
+}
+
+.weekly-bar-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+}
+
+.weekly-bar-val {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.weekly-bar-track {
+  flex: 1;
+  width: 100%;
+  max-width: 34px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.weekly-bar-fill {
+  width: 100%;
+  background: var(--muted);
+  border-radius: 6px 6px 2px 2px;
+  transition: height 300ms ease-out;
+}
+
+.weekly-bar-fill.is-today {
+  background: var(--accent);
+}
+
+.weekly-bar-fill.is-zero {
+  background: var(--line);
+  border-radius: 2px;
+}
+
+.weekly-bar-day {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+/* Practice So Far Strip */
+.practice-totals-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.practice-total-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 20px;
+  border-left: 1px solid var(--line);
+}
+
+.practice-total-cell:first-child {
+  border-left: 0;
+}
+
+.practice-total-num {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: 24px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.practice-total-label {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+/* Subjects Page */
+.subjects-page-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.subjects-page-header h1 {
+  margin: 4px 0 0;
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: 34px;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.subjects-semester-select {
+  height: 44px;
+  min-width: 150px;
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.subjects-paper-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.subject-paper-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 20px;
+  color: var(--ink);
+  transition: border-color 0.15s ease;
+}
+
+.subject-paper-card:hover {
+  border-color: var(--ink);
+}
+
+.subject-paper-code {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.subject-paper-name {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: 20px;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.subject-paper-meta {
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.subject-paper-next {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+@media (max-width: 899px) {
+  .subjects-paper-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 599px) {
+  .goal-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .goal-row-right {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .focus-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "info btn"
+      "mastery mastery";
+    gap: 10px 12px;
+  }
+  .focus-row-info {
+    grid-area: info;
+  }
+  .focus-row-mastery {
+    grid-area: mastery;
+  }
+  .focus-practice-btn {
+    grid-area: btn;
+  }
+  .weekly-chart {
+    gap: 6px;
+  }
+  .practice-totals-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .practice-total-cell:nth-child(odd) {
+    border-left: 0;
+  }
+  .practice-total-cell:nth-child(n+3) {
+    border-top: 1px solid var(--line);
+  }
+}
+

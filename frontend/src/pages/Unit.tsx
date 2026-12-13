@@ -121,7 +121,7 @@ export default function Unit() {
                   gap: 10,
                   padding: '12px 0',
                   borderTop: '1px solid var(--line)',
-                  color: 'var(--text)',
+                  color: 'var(--ink)',
                   textDecoration: 'none',
                 }}
               >

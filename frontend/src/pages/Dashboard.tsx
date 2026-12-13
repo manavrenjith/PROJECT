@@ -2,6 +2,8 @@ import { useState, useEffect, useMemo, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useApp } from '../store/AppContext';
 import { Icon } from '../components/Icons';
+import StatMetricCard from '../components/StatMetricCard';
+import SubjectProgressRow from '../components/SubjectProgressRow';
 import { api, apiCache } from '../services/api';
 import { readStoredExamDate } from '../utils/examDateStorage';
 import { syllabusCovered, practiceAccuracy, studyStreak } from '../utils/metrics';
@@ -55,7 +57,6 @@ export default function Dashboard() {
     initialSummary?.current_streak ?? user?.current_streak ?? 0
   );
   const [askQuery, setAskQuery] = useState('');
-  const [openTip, setOpenTip] = useState<string | null>(null);
   const [isNarrow, setIsNarrow] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 600 : false
   );
@@ -385,35 +386,16 @@ export default function Dashboard() {
         </section>
       ) : (
         <section className="home-stats-grid" aria-label="Study metrics">
-          {statItems.map((stat) => {
-            const isOpen = openTip === stat.id;
-            return (
-              <div key={stat.id} className="home-stat-card">
-                <div className="home-stat-top">
-                  <span className="home-stat-label">{stat.label}</span>
-                  <div className={`info-tip-wrap ${isOpen ? 'is-open' : ''}`}>
-                    <button
-                      type="button"
-                      className="info-tip-btn"
-                      aria-label={`About ${stat.label}`}
-                      aria-expanded={isOpen}
-                      onClick={() => setOpenTip(isOpen ? null : stat.id)}
-                      onBlur={() => {
-                        if (isOpen) setOpenTip(null);
-                      }}
-                    >
-                      <span className="info-tip-circle" aria-hidden="true">i</span>
-                    </button>
-                    <span className="info-tip-popover" role="tooltip">
-                      {stat.tip}
-                    </span>
-                  </div>
-                </div>
-                <div className="home-stat-value">{stat.value}</div>
-                {stat.hint && <span className="home-stat-hint">{stat.hint}</span>}
-              </div>
-            );
-          })}
+          {statItems.map((stat) => (
+            <StatMetricCard
+              key={stat.id}
+              id={stat.id}
+              label={stat.label}
+              value={stat.value}
+              hint={stat.hint}
+              tooltip={stat.tip}
+            />
+          ))}
         </section>
       )}
 
@@ -441,46 +423,9 @@ export default function Dashboard() {
           </div>
         ) : subjects.length > 0 ? (
           <div className="home-subjects-list">
-            {subjects.map((s) => {
-              const hasTotal = typeof s.topics_total === 'number' && s.topics_total > 0;
-              const rawCovered = s.topics_covered ?? s.topics_studied;
-              const hasTopicRatio = hasTotal && typeof rawCovered === 'number';
-              const completed = hasTopicRatio
-                ? Math.min(s.topics_total!, Math.max(0, rawCovered!))
-                : null;
-              const pct = hasTopicRatio
-                ? Math.round((completed! / s.topics_total!) * 100)
-                : typeof s.topic_coverage === 'number'
-                ? Math.round(s.topic_coverage)
-                : null;
-
-              return (
-                <Link key={s.subject_id} to={`/subjects/${s.subject_id}`} className="home-subject-row">
-                  <div className="home-subject-info">
-                    <span className="home-subject-name">{s.subject_name}</span>
-                    <span className="home-subject-code">{s.subject_code}</span>
-                  </div>
-                  {pct !== null ? (
-                    <div className="home-subject-bar-track" aria-hidden="true">
-                      <div
-                        className="home-subject-bar-fill"
-                        style={{ '--bar-width': `${pct}%` } as React.CSSProperties}
-                      />
-                    </div>
-                  ) : (
-                    <div aria-hidden="true" />
-                  )}
-                  {hasTopicRatio ? (
-                    <span className="home-subject-topics">
-                      {completed}/{s.topics_total} topics
-                    </span>
-                  ) : (
-                    <span className="home-subject-topics" aria-hidden="true" />
-                  )}
-                  <span className="home-subject-pct">{pct !== null ? `${pct}%` : '—'}</span>
-                </Link>
-              );
-            })}
+            {subjects.map((s) => (
+              <SubjectProgressRow key={s.subject_id} subject={s} />
+            ))}
           </div>
         ) : (
           <div className="home-empty-box">
