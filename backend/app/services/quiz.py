@@ -625,6 +625,7 @@ class QuizService:
                 query=search_query,
                 branch=branch,
                 semester=semester,
+                subject_code=subject_code,
                 top_k=4,
                 db_session=db,
             )

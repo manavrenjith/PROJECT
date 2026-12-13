@@ -346,6 +346,7 @@ class DailyTaskService:
             query=search_query,
             branch=branch,
             semester=semester,
+            subject_code=subject_code or None,
             top_k=4,
             db_session=db,
         )
@@ -601,6 +602,7 @@ class DailyTaskService:
             query=search_query,
             branch=branch,
             semester=semester,
+            subject_code=subject_code or None,
             top_k=4,
             db_session=db,
         )

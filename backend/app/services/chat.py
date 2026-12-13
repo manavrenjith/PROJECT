@@ -312,11 +312,18 @@ class ChatService:
             conversation_history=session.messages,
         )
 
+        subject_code = (
+            request.subject_code.strip().upper()
+            if getattr(request, "subject_code", None) and request.subject_code.strip()
+            else None
+        )
+
         t0 = time.perf_counter()
         retrieved_chunks = await self.retrieval.search(
             query=search_query,
             branch=branch,
             semester=semester,
+            subject_code=subject_code,
             top_k=4,
             db_session=db,
         )
@@ -532,11 +539,18 @@ class ChatService:
                 conversation_history=session.messages,
             )
 
+            subject_code = (
+                request.subject_code.strip().upper()
+                if getattr(request, "subject_code", None) and request.subject_code.strip()
+                else None
+            )
+
             t0 = time.perf_counter()
             retrieved_chunks = await self.retrieval.search(
                 query=search_query,
                 branch=branch,
                 semester=semester,
+                subject_code=subject_code,
                 top_k=4,
                 db_session=db,
             )
