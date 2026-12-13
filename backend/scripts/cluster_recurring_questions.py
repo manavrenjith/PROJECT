@@ -38,6 +38,33 @@ _MONTH_NUM = {
     "july": 7, "august": 8, "september": 9, "october": 10, "november": 11, "december": 12,
 }
 
+# Mutually exclusive key data-structure / algorithm term groups:
+# If A has one group member (and not the other) and B has another, do not merge at medium confidence.
+_CONFLICT_TERM_GROUPS: Tuple[Tuple[Set[str], ...], ...] = (
+    ({"array", "arrays"}, {"linked"}),
+    ({"stack", "stacks"}, {"queue", "queues"}),
+    ({"bfs", "breadth"}, {"dfs", "depth"}),
+    ({"singly"}, {"doubly"}),
+    ({"quick", "quicksort"}, {"merge", "mergesort"}, {"heap", "heapsort"}, {"insertion"}, {"selection"}),
+    ({"infix"}, {"postfix"}, {"prefix"}),
+    ({"linear"}, {"binary"}),
+)
+
+
+def has_key_term_conflict(text_a: str, text_b: str) -> Optional[str]:
+    """Return conflict label if two questions differ in mutually exclusive DS/algorithm terms."""
+    import re
+    toks_a = set(re.findall(r"[a-z0-9]+", (text_a or "").lower()))
+    toks_b = set(re.findall(r"[a-z0-9]+", (text_b or "").lower()))
+    for group in _CONFLICT_TERM_GROUPS:
+        a_hits = [i for i, syn in enumerate(group) if toks_a & syn]
+        b_hits = [i for i, syn in enumerate(group) if toks_b & syn]
+        if len(a_hits) == 1 and len(b_hits) == 1 and a_hits[0] != b_hits[0]:
+            t_a = sorted(toks_a & group[a_hits[0]])[0]
+            t_b = sorted(toks_b & group[b_hits[0]])[0]
+            return f"{t_a}_vs_{t_b}"
+    return None
+
 
 def make_item_key(row: Dict[str, str]) -> str:
     return "|".join([
@@ -129,11 +156,19 @@ def cluster_questions(
                 a, b = c_items[i], c_items[j]
                 if a["paper_label"] == b["paper_label"]:
                     continue
+                if (a.get("module") or "").strip() != (b.get("module") or "").strip():
+                    continue
                 sim = token_jaccard_similarity(a["question_text"], b["question_text"])
-                if sim >= medium_threshold:
+                conflict = has_key_term_conflict(a["question_text"], b["question_text"])
+                if sim >= high_threshold or (sim >= medium_threshold and not conflict):
                     union(a["_item_key"], b["_item_key"])
                     pair_scores[(a["_item_key"], b["_item_key"])] = sim
                 if borderline_min <= sim < high_threshold:
+                    action = (
+                        f"conflict_guard:{conflict}"
+                        if conflict
+                        else ("merge" if sim >= medium_threshold else "review")
+                    )
                     review_rows.append({
                         "course_code": course_code,
                         "item_key_a": a["_item_key"],
@@ -143,7 +178,7 @@ def cluster_questions(
                         "paper_b": b["paper_label"],
                         "text_a": a["question_text"],
                         "text_b": b["question_text"],
-                        "suggested_action": "merge" if sim >= medium_threshold else "review",
+                        "suggested_action": action,
                     })
 
         # Group by root, then apply persistent human overrides
