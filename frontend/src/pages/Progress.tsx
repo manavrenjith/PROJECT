@@ -1,7 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
+import { useApp } from '../store/AppContext';
 import { Icon } from '../components/Icons';
 import { api, apiCache } from '../services/api';
+import { syllabusCovered, practiceAccuracy, studyStreak } from '../utils/metrics';
 import type {
   ProgressOverview,
   SubjectProgressItem,
@@ -10,11 +12,14 @@ import type {
   AdaptiveNextResponse,
   AdaptiveRecommendation,
   AdaptiveStudyPlan,
+  DashboardSummaryResponse,
 } from '../types';
 
 export default function Progress() {
+  const { user } = useApp();
   const cachedOverview = apiCache.peek<ProgressOverview>('progress_overview');
   const cachedSubjects = apiCache.peek<{ items: SubjectProgressItem[]; total: number }>('progress_subjects');
+  const cachedSummary = apiCache.peek<DashboardSummaryResponse>('dashboard_summary');
 
   const [loading, setLoading] = useState(!cachedOverview && !cachedSubjects);
   const [secondaryLoading, setSecondaryLoading] = useState(true);
@@ -107,6 +112,16 @@ export default function Progress() {
     ? Math.round(overview.overall_mastery_percentage)
     : 0;
 
+  const coveredPct = useMemo(() => syllabusCovered(subjects), [subjects]);
+  const accuracyPct = useMemo(
+    () => practiceAccuracy({ overview, subjects }),
+    [overview, subjects]
+  );
+  const streak = useMemo(
+    () => studyStreak(cachedSummary?.current_streak ?? user?.current_streak ?? 0),
+    [cachedSummary?.current_streak, user?.current_streak]
+  );
+
   return (
     <>
       <div className="page-heading">
@@ -121,9 +136,11 @@ export default function Progress() {
       </div>
 
       {error && (
-        <div className="explanation" style={{ marginBottom: '20px', borderColor: '#ff453a44', background: '#ff453a12' }}>
-          <b style={{ color: '#ff453a' }}>Notice</b>
-          <p>{error}</p>
+        <div className="home-error-banner" role="alert" style={{ marginBottom: '20px' }}>
+          <div className="home-error-msg">
+            <Icon name="help" size={16} />
+            <span>{error}</span>
+          </div>
         </div>
       )}
 
@@ -142,7 +159,7 @@ export default function Progress() {
                 style={{
                   background:
                     overallMastery > 0
-                      ? `conic-gradient(var(--accent, #1683ff) ${overallMastery}%, var(--line) 0)`
+                      ? `conic-gradient(var(--accent) ${overallMastery}%, var(--line) 0)`
                       : 'var(--panel3)',
                 }}
               >
@@ -151,8 +168,8 @@ export default function Progress() {
               </div>
               <div>
                 <h2>
-                  {overview?.subjects_active
-                    ? `${overview.subjects_active} Active KTU Subject${overview.subjects_active > 1 ? 's' : ''}`
+                  {subjects.length > 0
+                    ? `${subjects.length} Active KTU Subject${subjects.length > 1 ? 's' : ''}`
                     : 'Start Learning'}
                 </h2>
                 <p>
@@ -163,7 +180,7 @@ export default function Progress() {
                     {overview?.weak_topics_count ? 'Practice Weak Areas' : 'Start Practice'}
                   </Link>
                   <span style={{ fontSize: 12, color: 'var(--muted)' }}>
-                    Avg accuracy: <b>{overview?.average_quiz_percentage !== null && overview?.average_quiz_percentage !== undefined ? `${Math.round(overview.average_quiz_percentage)}%` : '—'}</b>
+                    Avg accuracy: <b>{accuracyPct !== null ? `${accuracyPct}%` : '—'}</b>
                   </span>
                 </div>
               </div>
@@ -171,27 +188,23 @@ export default function Progress() {
 
             <div className="metric-card">
               <Icon name="spark" />
-              <b>{overview?.topics_studied ?? 0}</b>
-              <span>Topics Studied</span>
-              <small>{overview?.grounded_activities ?? 0} verified actions</small>
-            </div>
-
-            <div className="metric-card">
-              <Icon name="zap" />
-              <b>{overview?.tasks_completed ?? 0}</b>
-              <span>Tasks Completed</span>
-              <small>{overview?.tasks_generated ?? 0} generated tasks</small>
+              <b>{coveredPct}%</b>
+              <span>Syllabus Covered</span>
+              <small>{overview?.topics_studied ?? 0} topics studied</small>
             </div>
 
             <div className="metric-card">
               <Icon name="target" />
-              <b>{overview?.quizzes_completed ?? 0}</b>
-              <span>Knowledge Checks</span>
-              <small>
-                {overview?.average_quiz_percentage !== null && overview?.average_quiz_percentage !== undefined
-                  ? `${Math.round(overview.average_quiz_percentage)}% average accuracy`
-                  : 'No evaluations yet'}
-              </small>
+              <b>{accuracyPct !== null ? `${accuracyPct}%` : '—'}</b>
+              <span>Practice Accuracy</span>
+              <small>{overview?.quizzes_completed ?? 0} knowledge checks</small>
+            </div>
+
+            <div className="metric-card">
+              <Icon name="flame" />
+              <b>{streak} day{streak === 1 ? '' : 's'}</b>
+              <span>Study Streak</span>
+              <small>{overview?.tasks_completed ?? 0} tasks completed</small>
             </div>
           </div>
 

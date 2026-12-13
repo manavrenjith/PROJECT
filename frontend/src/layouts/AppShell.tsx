@@ -98,12 +98,26 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <Icon name="settings" />
           <span>Settings</span>
         </NavLink>
+        {isAuthenticated && (
+          <button
+            type="button"
+            className="sidebar-user"
+            onClick={() => navigate('/settings')}
+            aria-label={`Account settings for ${user?.username || 'Student'}`}
+          >
+            <span className="sidebar-avatar" aria-hidden="true">{initials}</span>
+            <span className="sidebar-user-meta">
+              <b>{user?.username || 'Student'}</b>
+              <small>{semester}</small>
+            </span>
+          </button>
+        )}
       </div>
       <button className="collapse-btn" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="Toggle sidebar"><Icon name={sidebarOpen ? 'closePanel' : 'openPanel'} /></button>
     </aside>
     <main className={`main ${sidebarOpen ? '' : 'sidebar-hidden'}`}>
       <header className="topbar">
-        <button className="mobile-menu" onClick={() => setSidebarOpen(!sidebarOpen)}><Icon name="menu"/></button>
+        <button className="mobile-menu" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="Open menu"><Icon name="menu"/></button>
         <div className="top-actions">
           {IS_MOCK_API && (
             <span className="adaptive-pill warning" title="Running with synthetic offline fixtures">
@@ -131,11 +145,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
               >
                 <span>✦</span>
                 <span>{points.toLocaleString()}</span>
-              </button>
-              <button className="profile" onClick={() => navigate('/settings')}>
-                <div className="avatar">{initials}</div>
-                <span><b>{user?.username}</b><small>{semester}</small></span>
-                <Icon name="chevronDown" size={17}/>
               </button>
             </>
           ) : authLoading ? null : (

@@ -31,11 +31,21 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<Theme>(() => {
-    const saved = (localStorage.getItem('ktu-theme') as Theme) || 'dark';
-    if (typeof document !== 'undefined') {
-      document.documentElement.dataset.theme = saved;
+    const saved = localStorage.getItem('ktu-theme');
+    let initial: Theme;
+    if (saved === 'light' || saved === 'dark') {
+      initial = saved;
+    } else {
+      const prefersDark =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-color-scheme: dark)').matches;
+      initial = prefersDark ? 'dark' : 'light';
     }
-    return saved;
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.theme = initial;
+    }
+    return initial;
   });
   const [sidebarOpen, setSidebarOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth > 720 : true

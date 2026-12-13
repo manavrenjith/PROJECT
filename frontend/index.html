@@ -16,7 +16,8 @@
       (function() {
         try {
           var saved = localStorage.getItem('ktu-theme');
-          var t = saved === 'light' ? 'light' : 'dark';
+          var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var t = (saved === 'light' || saved === 'dark') ? saved : (prefersDark ? 'dark' : 'light');
           document.documentElement.dataset.theme = t;
           var meta = document.querySelector('meta[name="theme-color"]');
           if (meta) {

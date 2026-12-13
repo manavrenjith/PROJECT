@@ -112,12 +112,15 @@ export default function NotificationPopover() {
       <button
         type="button"
         className="icon-btn"
-        aria-label="Notifications"
+        aria-label={unreadCount > 0 ? `Alerts (${unreadCount} unread)` : 'Alerts'}
+        aria-expanded={open}
         onClick={handleToggle}
-        title="Notifications"
+        title="Alerts"
       >
         <Icon name="bell" size={17} />
-        {unreadCount > 0 && <i />}
+        {unreadCount > 0 && (
+          <span className="alerts-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>
+        )}
       </button>
 
       {open && (

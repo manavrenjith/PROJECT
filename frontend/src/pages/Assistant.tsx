@@ -51,6 +51,8 @@ export default function Assistant() {
   useEffect(() => {
     if (params.get('mode') === 'explain') {
       setInput('Explain a KTU topic step by step: ');
+    } else if (params.get('q')) {
+      setInput(params.get('q') || '');
     } else if (params.get('topic')) {
       setInput(`Explain ${params.get('topic')}`);
     }
