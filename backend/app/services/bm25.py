@@ -199,8 +199,11 @@ class BM25Service:
                 if str(meta_val).strip().lower() != str(val).strip().lower():
                     return False
             elif key == "module":
-                meta_mod = str(meta_val).strip().lower()
-                target_mod = str(val).strip().lower()
+                from app.services.structure_detector import get_structure_detector
+
+                det = get_structure_detector()
+                meta_mod = str(det.normalize_module_str(meta_val)).strip().lower()
+                target_mod = str(det.normalize_module_str(val)).strip().lower()
                 if meta_mod != target_mod and target_mod not in meta_mod:
                     return False
             elif key == "document_id":

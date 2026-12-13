@@ -156,12 +156,16 @@ class QdrantService:
             point_id = str(uuid.uuid5(uuid.NAMESPACE_DNS, f"{doc_id}_{chunk_idx}"))
 
             # Full STAIR metadata payload
+            from app.services.structure_detector import get_structure_detector
+
+            raw_mod = chunk.metadata.get("module", "")
+            norm_mod = str(get_structure_detector().normalize_module_str(raw_mod)) if raw_mod else ""
             payload: Dict[str, Any] = {
                 "branch": chunk.metadata.get("branch", ""),
                 "semester": chunk.metadata.get("semester", ""),
                 "subject_code": chunk.metadata.get("subject_code", ""),
                 "subject_name": chunk.metadata.get("subject_name", ""),
-                "module": str(chunk.metadata.get("module", "")),
+                "module": norm_mod,
                 "topic": chunk.metadata.get("topic", ""),
                 "document_type": chunk.metadata.get("document_type", ""),
                 "document_id": doc_id,
@@ -256,9 +260,13 @@ class QdrantService:
 
                 module = filters.get("module")
                 if module:
-                    must_conditions.append(
-                        FieldCondition(key="module", match=MatchValue(value=str(module).strip()))
-                    )
+                    from app.services.structure_detector import get_structure_detector
+
+                    norm_mod = str(get_structure_detector().normalize_module_str(module)).strip()
+                    if norm_mod:
+                        must_conditions.append(
+                            FieldCondition(key="module", match=MatchValue(value=norm_mod))
+                        )
 
                 document_id = filters.get("document_id")
                 if document_id:
