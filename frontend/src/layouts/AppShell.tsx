@@ -3,6 +3,7 @@ import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 
 import { useApp } from '../store/AppContext';
 import { Icon } from '../components/Icons';
+import Chip from '../components/Chip';
 import AuthModal from '../components/AuthModal';
 import PointHistoryModal from '../components/PointHistoryModal';
 import NotificationPopover from '../components/NotificationPopover';
@@ -110,11 +111,11 @@ export default function AppShell({ children }: { children: ReactNode }) {
         <button
           ref={closeBtnRef}
           type="button"
-          className="drawer-close-btn"
+          className="drawer-close-btn ui-close-btn"
           aria-label="Close navigation"
           onClick={() => setSidebarOpen(false)}
         >
-          ✕
+          <Icon name="close" size={18} />
         </button>
       </div>
       <nav className="side-nav">
@@ -143,7 +144,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
       </nav>
       <div className="sidebar-bottom">
         {user?.role === 'admin' && (
-          <NavLink to="/admin" className="nav-item admin" style={{ color: 'var(--accent)', marginBottom: 4 }}>
+          <NavLink to="/admin" className="nav-item admin" style={{ marginBottom: 4 }}>
             <Icon name="database" />
             <span>Admin Console</span>
           </NavLink>
@@ -216,9 +217,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 className="points-badge-btn"
                 onClick={() => setPointHistoryOpen(true)}
                 title="View Point History"
+                aria-label={`${points.toLocaleString()} points, view history`}
               >
-                <span>✦</span>
-                <span>{points.toLocaleString()}</span>
+                <Chip>{points.toLocaleString()} pts</Chip>
               </button>
             </>
           ) : authLoading ? null : (

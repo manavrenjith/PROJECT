@@ -213,7 +213,7 @@ export default function MasteryDashboardPanel({
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
             <span className="adaptive-pill warning">
-              ❄ {summary.streak.freezes_available} / 2 freezes ready
+              {summary.streak.freezes_available} / 2 freezes ready
             </span>
             <span className="adaptive-pill muted">
               {summary.streak.total_review_days} total review days
@@ -302,7 +302,7 @@ export default function MasteryDashboardPanel({
                       </span>
                       <span>
                         <b>{Math.round(m.projected_marks)}</b> / {Math.round(m.available_marks)} marks ({modPct}%)
-                        {ready && <span style={{ color: 'var(--green)', marginLeft: 6 }}>✓ Ready</span>}
+                        {ready && <span style={{ color: 'var(--green)', marginLeft: 6 }}>Ready</span>}
                       </span>
                     </div>
                     <div className="progress-track" style={{ height: 7 }}>

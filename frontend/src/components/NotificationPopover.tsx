@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useApp } from '../store/AppContext';
 import { api, apiCache } from '../services/api';
 import { Icon } from './Icons';
+import Chip from './Chip';
 import type { NotificationItem, NotificationListResponse } from '../types';
 
 export default function NotificationPopover() {
@@ -157,20 +158,7 @@ export default function NotificationPopover() {
               <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--text)' }}>
                 Notifications
               </span>
-              {unreadCount > 0 && (
-                <span
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 700,
-                    padding: '2px 7px',
-                    borderRadius: 10,
-                    background: 'var(--accent)',
-                    color: 'var(--on-accent)',
-                  }}
-                >
-                  {unreadCount} new
-                </span>
-              )}
+              {unreadCount > 0 && <Chip>{unreadCount} new</Chip>}
             </div>
             {unreadCount > 0 && (
               <button
@@ -271,7 +259,7 @@ export default function NotificationPopover() {
                       borderBottom: '1px solid var(--line)',
                       background: item.is_read
                         ? 'transparent'
-                        : 'var(--accent-subtle)',
+                        : 'var(--tint)',
                       transition: 'background 0.15s ease',
                     }}
                     onMouseEnter={(e) => {
@@ -280,7 +268,7 @@ export default function NotificationPopover() {
                     onMouseLeave={(e) => {
                       e.currentTarget.style.background = item.is_read
                         ? 'transparent'
-                        : 'var(--accent-subtle)';
+                        : 'var(--tint)';
                     }}
                   >
                     {/* Icon */}
@@ -294,10 +282,8 @@ export default function NotificationPopover() {
                         flexShrink: 0,
                         background: isBadge
                           ? 'var(--warning-subtle)'
-                          : isDaily
-                          ? 'var(--accent-subtle)'
                           : 'var(--bg)',
-                        color: isBadge ? 'var(--warning)' : isDaily ? 'var(--accent)' : 'var(--ink)',
+                        color: isBadge ? 'var(--warning)' : 'var(--ink)',
                       }}
                     >
                       <Icon
@@ -362,7 +348,7 @@ export default function NotificationPopover() {
                           width: 7,
                           height: 7,
                           borderRadius: '50%',
-                          background: 'var(--accent)',
+                          background: 'var(--ink)',
                           flexShrink: 0,
                           marginTop: 6,
                         }}

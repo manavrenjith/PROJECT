@@ -7,46 +7,9 @@ import Breadcrumb from '../components/Breadcrumb';
 import LoadingState from '../components/LoadingState';
 import EmptyState from '../components/EmptyState';
 import { api, apiCache } from '../services/api';
+import { useSubject } from '../hooks/useSubject';
 import { isDevDemoMode, getDevDemoSubjectDetail } from '../mocks/demoDashboard';
 import type { AcademicSubject, AcademicDocument, SubjectDetail } from '../types';
-
-function getInitialSubject(id?: string): AcademicSubject | null {
-  if (!id) return null;
-  const direct = apiCache.peek<AcademicSubject>(`academic_subject_${id}`);
-  if (direct && (direct.name || direct.code)) return direct;
-  const queryKeys = ['?branch=CSE&semester=S7', 'default'];
-  for (const qk of queryKeys) {
-    const list = apiCache.peek<{ items: AcademicSubject[] }>(`academic_subjects_${qk}`);
-    const found = list?.items?.find(
-      (s) => s.id === id || s.code?.toLowerCase() === id.toLowerCase()
-    );
-    if (found && (found.name || found.code)) return found;
-  }
-  const dash = apiCache.peek<{
-    active_subjects?: Array<{
-      subject_id: string;
-      subject_code: string;
-      subject_name: string;
-      document_count?: number;
-    }>;
-  }>('dashboard_summary');
-  const dashSub = dash?.active_subjects?.find(
-    (s) => s.subject_id === id || s.subject_code?.toLowerCase() === id.toLowerCase()
-  );
-  if (dashSub) {
-    return {
-      id: dashSub.subject_id,
-      code: dashSub.subject_code,
-      name: dashSub.subject_name,
-      branch: 'CSE',
-      semester: 'S7',
-      document_count: dashSub.document_count ?? 0,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    };
-  }
-  return null;
-}
 
 export default function SubjectDetails() {
   const { id } = useParams<{ id: string }>();
@@ -54,8 +17,10 @@ export default function SubjectDetails() {
 
   const demoEnabled = import.meta.env.DEV && isDevDemoMode();
   const demoDetail = demoEnabled ? getDevDemoSubjectDetail() : null;
+  const { subject: hookedSubject, loading: subjectLoading, error: subjectError } = useSubject(
+    demoEnabled ? undefined : id
+  );
 
-  const cachedSubject = demoDetail?.subject || getInitialSubject(id);
   const cachedDocs = id
     ? apiCache.peek<{ items: AcademicDocument[]; total: number }>(
         `academic_documents_?subject_id=${id}`
@@ -63,8 +28,8 @@ export default function SubjectDetails() {
     : null;
   const cachedProgress = id ? apiCache.peek<SubjectDetail>(`progress_subject_${id}`) : null;
 
-  const [loading, setLoading] = useState(!cachedSubject);
-  const [subject, setSubject] = useState<AcademicSubject | null>(cachedSubject || null);
+  const subject = demoDetail?.subject || hookedSubject;
+  const [loading, setLoading] = useState(!demoDetail && !hookedSubject);
   const [documents, setDocuments] = useState<AcademicDocument[]>(
     demoDetail?.documents || cachedDocs?.items || []
   );
@@ -81,37 +46,13 @@ export default function SubjectDetails() {
   }, [id, demoEnabled]);
 
   async function loadSubjectData(subjectId: string) {
-    if (!getInitialSubject(subjectId)) {
-      setLoading(true);
-    }
+    setLoading(true);
     setError(null);
     try {
-      const [subRes, docsRes, progRes] = await Promise.allSettled([
-        api.academic
-          .getSubject(subjectId)
-          .then((res) => {
-            if (res && (res.name || res.code)) return res;
-            throw new Error('Incomplete subject payload');
-          })
-          .catch(async () => {
-            const all = await api.academic.getSubjects();
-            const match = all.items?.find(
-              (s) => s.id === subjectId || s.code?.toLowerCase() === subjectId.toLowerCase()
-            );
-            if (!match) throw new Error('Subject not found');
-            return match;
-          }),
+      const [docsRes, progRes] = await Promise.allSettled([
         api.academic.getDocuments({ subject_id: subjectId }),
         api.progress.subject(subjectId),
       ]);
-
-      if (subRes.status === 'fulfilled') {
-        setSubject(subRes.value);
-      } else if (!subject) {
-        setError('Subject not found in the current KTU curriculum.');
-        setLoading(false);
-        return;
-      }
 
       if (docsRes.status === 'fulfilled') {
         setDocuments(docsRes.value.items || []);
@@ -164,7 +105,7 @@ export default function SubjectDetails() {
     return [];
   }, [subject, progressDetail]);
 
-  if (loading && !subject) {
+  if ((loading || subjectLoading) && !subject) {
     return (
       <Page>
         <LoadingState message="Loading subject..." subtext="Retrieving course modules and documents" />
@@ -172,13 +113,13 @@ export default function SubjectDetails() {
     );
   }
 
-  if (error || !subject) {
+  if (error || subjectError || !subject) {
     return (
       <Page>
         <EmptyState
           icon="subjects"
           title="Subject Not Found"
-          description={error || 'Unable to locate this subject in the KTU database.'}
+          description={error || subjectError || 'Unable to locate this subject in the KTU database.'}
           actionText="Back to Subjects"
           actionTo="/subjects"
         />

@@ -210,11 +210,11 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
               }`}
             >
               {isCompleted
-                ? `✓ Completed ${scorePercent !== null ? `(${scorePercent}%)` : ''}`
+                ? `Completed ${scorePercent !== null ? `(${scorePercent}%)` : ''}`
                 : isSkipped
                 ? 'Skipped'
                 : needsReview
-                ? `⚠ Needs Review (${scorePercent ?? 0}%)`
+                ? `Needs Review (${scorePercent ?? 0}%)`
                 : 'Verification Required'}
             </span>
           )}
@@ -882,7 +882,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                         }}
                       >
                         <Icon name="flame" size={14} />
-                        <span>✦ +{testResult.earned_points} Daily Task</span>
+                        <span>+{testResult.earned_points} pts · Daily Task</span>
                       </div>
                     )}
                   </div>
@@ -983,7 +983,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                             color: r.is_correct ? 'var(--green)' : 'var(--danger)',
                           }}
                         >
-                          {r.is_correct ? '✓ Correct' : '✕ Incorrect'}
+                          {r.is_correct ? 'Correct' : 'Incorrect'}
                         </span>
                       </div>
                       <p style={{ margin: '0 0 10px', fontSize: 12, fontWeight: 500, color: 'var(--text)' }}>
@@ -1012,7 +1012,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                             lineHeight: 1.4,
                           }}
                         >
-                          💡 <strong>Explanation:</strong> {r.explanation}
+                          <strong>Explanation:</strong> {r.explanation}
                         </div>
                       )}
                     </div>

@@ -6,51 +6,48 @@ import PageHeader from '../components/PageHeader';
 import Breadcrumb from '../components/Breadcrumb';
 import LoadingState from '../components/LoadingState';
 import { api } from '../services/api';
-import type { AcademicSubject, AcademicDocument } from '../types';
+import { useSubject } from '../hooks/useSubject';
+import type { AcademicDocument } from '../types';
 
 export default function Unit() {
   const { id, unit } = useParams<{ id: string; unit: string }>();
   const navigate = useNavigate();
+  const { subject, loading: subjectLoading } = useSubject(id);
 
-  const [loading, setLoading] = useState(true);
-  const [subject, setSubject] = useState<AcademicSubject | null>(null);
+  const [docsLoading, setDocsLoading] = useState(false);
   const [documents, setDocuments] = useState<AcademicDocument[]>([]);
 
   useEffect(() => {
-    if (id) {
-      loadData(id);
+    if (!subject?.id) {
+      setDocuments([]);
+      return;
     }
-  }, [id, unit]);
+    let active = true;
+    setDocsLoading(true);
+    api.academic
+      .getDocuments({ subject_id: subject.id })
+      .then((docsRes) => {
+        if (active) setDocuments(docsRes.items || []);
+      })
+      .catch(() => {
+        if (active) setDocuments([]);
+      })
+      .finally(() => {
+        if (active) setDocsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [subject?.id, unit]);
 
-  async function loadData(subjectId: string) {
-    setLoading(true);
-    try {
-      let sub: AcademicSubject | null = null;
-      try {
-        sub = await api.academic.getSubject(subjectId);
-      } catch {
-        const all = await api.academic.getSubjects();
-        sub = all.items.find((s) => s.id === subjectId || s.code.toLowerCase() === subjectId.toLowerCase()) || null;
-      }
-      setSubject(sub);
-
-      if (sub) {
-        const docsRes = await api.academic.getDocuments({ subject_id: sub.id });
-        setDocuments(docsRes.items || []);
-      }
-    } catch {
-      // Graceful fallback
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  if (loading) {
+  if (subjectLoading || docsLoading) {
     return <LoadingState message="Loading module..." subtext="Retrieving KTU curriculum objectives" />;
   }
 
   const moduleName = `Module ${unit || '1'}`;
-  const subjectTitle = subject ? `${subject.code} — ${subject.name}` : 'Course Module';
+  const subjectTitle = subject?.code && subject?.name
+    ? `${subject.code} — ${subject.name}`
+    : subject?.name || subject?.code || 'Subject';
 
   return (
     <Page>

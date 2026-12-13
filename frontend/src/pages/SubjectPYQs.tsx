@@ -8,6 +8,7 @@ import Chip from '../components/Chip';
 import LoadingState from '../components/LoadingState';
 import EmptyState from '../components/EmptyState';
 import { api } from '../services/api';
+import { useSubject } from '../hooks/useSubject';
 import type { AcademicSubject, AcademicDocument } from '../types';
 import {
   parsePaperMetadata,
@@ -20,8 +21,10 @@ export default function SubjectPYQs() {
   const { subjectId } = useParams<{ subjectId: string }>();
   const navigate = useNavigate();
 
+  const { subject: resolvedSubject, loading: subjectLoading } = useSubject(subjectId);
+  const [fallbackSubject, setFallbackSubject] = useState<AcademicSubject | null>(null);
+  const subject = resolvedSubject || fallbackSubject;
   const [loading, setLoading] = useState(true);
-  const [subject, setSubject] = useState<AcademicSubject | null>(null);
   const [papers, setPapers] = useState<ParsedPaper[]>([]);
   const [selectedYear, setSelectedYear] = useState<number | 'ALL'>('ALL');
   const [selectedExamType, setSelectedExamType] = useState<string>('ALL');
@@ -35,29 +38,22 @@ export default function SubjectPYQs() {
   async function loadSubjectData(id: string) {
     setLoading(true);
     try {
-      // 1. Fetch Subject details and PYQ documents concurrently
-      const [subData, docsRes] = await Promise.all([
-        api.academic.getSubject(id).catch(() => null),
-        api.academic.getDocuments({ subject_id: id, document_type: 'pyq' }).catch(() => ({ items: [], total: 0 })),
-      ]);
-
-      if (subData) {
-        setSubject(subData);
-      }
+      const docsRes = await api.academic
+        .getDocuments({ subject_id: id, document_type: 'pyq' })
+        .catch(() => ({ items: [], total: 0 }));
 
       const rawDocs: AcademicDocument[] = docsRes.items || [];
       const parsed = rawDocs.map(parsePaperMetadata);
       setPapers(parsed);
 
-      // If subject was not found by getSubject, construct from document metadata
-      if (!subData && parsed.length > 0) {
+      if (!resolvedSubject && parsed.length > 0) {
         const docRef = parsed[0];
-        setSubject({
+        setFallbackSubject({
           id,
           branch: 'CSE',
           semester: 'S7',
           code: docRef.subject_code || 'KTU',
-          name: docRef.subject_name || 'Subject Question Papers',
+          name: docRef.subject_name || 'Subject',
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
           document_count: parsed.length,
@@ -147,12 +143,12 @@ export default function SubjectPYQs() {
       />
 
       {/* Main Subject Header */}
-      {loading ? (
+      {loading || subjectLoading ? (
         <LoadingState message="Loading Subject Examination Papers..." subtext="Accessing indexed PDFs" />
       ) : (
         <>
           <PageHeader
-            title={subject?.name || 'Subject Question Papers'}
+            title={subject?.name || 'Subject'}
             description="KTU 2019 scheme · Regular and supplementary papers"
             actions={
               <Chip>
@@ -238,8 +234,8 @@ export default function SubjectPYQs() {
                   {selectedYear !== 'ALL' && selectedExamType !== 'ALL'
                     ? 'No question papers found for this year and exam type.'
                     : selectedYear !== 'ALL'
-                    ? 'No question papers found for this year.'
-                    : 'No question papers found for this examination type.'}
+                      ? 'No question papers found for this year.'
+                      : 'No question papers found for this examination type.'}
                 </h3>
                 <p>Try resetting the year or examination type filters to see all available papers.</p>
                 <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 14 }}>
@@ -291,9 +287,8 @@ export default function SubjectPYQs() {
                               {/* Exam Type Badge */}
                               <div className="pyq-paper-type-row">
                                 <span
-                                  className={`pyq-exam-type-badge ${
-                                    isRegular ? 'regular' : isSuppl ? 'supplementary' : 'general'
-                                  }`}
+                                  className={`pyq-exam-type-badge ${isRegular ? 'regular' : isSuppl ? 'supplementary' : 'general'
+                                    }`}
                                 >
                                   {paper.displayExamType}
                                 </span>

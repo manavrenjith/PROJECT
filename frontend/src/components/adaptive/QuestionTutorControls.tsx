@@ -195,7 +195,7 @@ export default function QuestionTutorControls({
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
                       {h.citations.map((cit, cIdx) => (
                         <span key={cIdx} className="adaptive-pill muted" style={{ fontSize: 11 }}>
-                          📄 {formatCitation(cit)}
+                          {formatCitation(cit)}
                         </span>
                       ))}
                     </div>

@@ -1,7 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { useApp } from '../store/AppContext';
+import { Icon } from './Icons';
 import { api } from '../services/api';
+import { isDevDemoMode } from '../mocks/demoDashboard';
 import type { PointHistoryItem } from '../types';
+
+const DEMO_POINT_HISTORY: PointHistoryItem[] = [
+  { id: 'dh-1', category: 'QUIZ', activity_label: 'Subject Practice Completed', description: 'CST401 · Constraint Satisfaction Problems', points: 25, running_balance: 420, created_at: new Date().toISOString() },
+  { id: 'dh-2', category: 'TASK', activity_label: 'Daily Focus Completed', description: 'Module 3 · Arc Consistency review', points: 15, running_balance: 395, created_at: new Date(Date.now() - 3600 * 1000 * 5).toISOString() },
+  { id: 'dh-3', category: 'QUIZ', activity_label: 'Knowledge Check Completed', description: 'MCN401 · HAZOP Risk Matrix', points: 20, running_balance: 380, created_at: new Date(Date.now() - 86400000).toISOString() },
+  { id: 'dh-4', category: 'BADGE', activity_label: 'Badge Unlocked: Consistent Learner', description: '5-day study streak milestone', points: 50, running_balance: 360, created_at: new Date(Date.now() - 86400000).toISOString() },
+  { id: 'dh-5', category: 'PYQ', activity_label: 'PYQ Paper Session', description: 'CST401 · May 2024 Regular', points: 30, running_balance: 310, created_at: new Date(Date.now() - 86400000 * 2).toISOString() },
+  { id: 'dh-6', category: 'QUIZ', activity_label: 'Weak Topic Remediation', description: 'CSL411 · Intermediate Code Generation', points: 25, running_balance: 280, created_at: new Date(Date.now() - 86400000 * 3).toISOString() },
+  { id: 'dh-7', category: 'TASK', activity_label: 'Daily Focus Completed', description: 'CET415 · EIA Screening & Scoping', points: 15, running_balance: 255, created_at: new Date(Date.now() - 86400000 * 4).toISOString() },
+  { id: 'dh-8', category: 'STREAK', activity_label: 'Streak Bonus', description: '3 consecutive study days', points: 20, running_balance: 240, created_at: new Date(Date.now() - 86400000 * 5).toISOString() },
+];
 
 export default function PointHistoryModal() {
   const { pointHistoryOpen, setPointHistoryOpen, points: fallbackPoints } = useApp();
@@ -20,6 +33,13 @@ export default function PointHistoryModal() {
   }, [pointHistoryOpen]);
 
   const loadHistory = async (targetPage: number) => {
+    if (import.meta.env.DEV && isDevDemoMode()) {
+      setTransactions(DEMO_POINT_HISTORY);
+      setTotalCount(DEMO_POINT_HISTORY.length);
+      setCurrentPoints(420);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -86,6 +106,9 @@ export default function PointHistoryModal() {
       onClick={() => setPointHistoryOpen(false)}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Point History"
         style={{
           width: '100%',
           maxWidth: '560px',
@@ -113,33 +136,20 @@ export default function PointHistoryModal() {
           }}
         >
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span style={{ fontSize: '20px', color: 'var(--warning)' }}>✦</span>
-              <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 600, letterSpacing: '-0.02em' }}>
-                Point History
-              </h2>
-            </div>
+            <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 600, letterSpacing: '-0.02em' }}>
+              Point History
+            </h2>
             <p style={{ margin: '4px 0 0 0', fontSize: '0.85rem', color: 'var(--muted)' }}>
               Server-authoritative transaction record
             </p>
           </div>
           <button
+            type="button"
+            className="ui-close-btn"
             onClick={() => setPointHistoryOpen(false)}
             aria-label="Close"
-            style={{
-              background: 'transparent',
-              border: 'none',
-              cursor: 'pointer',
-              color: 'var(--muted)',
-              padding: '6px',
-              borderRadius: '8px',
-              fontSize: '18px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
           >
-            ✕
+            <Icon name="close" size={18} />
           </button>
         </div>
 
@@ -157,17 +167,15 @@ export default function PointHistoryModal() {
           }}
         >
           <div>
-            <span style={{ fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--warning)', fontWeight: 600 }}>
+            <span style={{ fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', fontWeight: 600 }}>
               Current Points
             </span>
             <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--ink)', marginTop: '2px', letterSpacing: '-0.02em' }}>
-              <span style={{ color: 'var(--warning)', marginRight: '6px' }}>✦</span>
-              {currentPoints.toLocaleString()}
+              {currentPoints.toLocaleString()} pts
             </div>
           </div>
           <div style={{ textAlign: 'right', fontSize: '0.8rem', color: 'var(--muted)' }}>
             <div>{totalCount} total events</div>
-            <div style={{ marginTop: '2px' }}>Currency: ✦</div>
           </div>
         </div>
 
@@ -206,10 +214,9 @@ export default function PointHistoryModal() {
             </div>
           ) : transactions.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--muted)' }}>
-              <div style={{ fontSize: '28px', marginBottom: '8px', color: 'var(--warning)' }}>✦</div>
               <div style={{ fontWeight: 500, fontSize: '0.95rem' }}>No point transactions yet</div>
               <div style={{ fontSize: '0.8rem', marginTop: '4px' }}>
-                Complete Daily Tasks, Knowledge Checks, or Exam Practice to earn ✦ points.
+                Complete Daily Tasks, Knowledge Checks, or Exam Practice to earn points.
               </div>
             </div>
           ) : (
@@ -281,7 +288,7 @@ export default function PointHistoryModal() {
                               marginTop: '2px',
                             }}
                           >
-                            Balance: ✦ {tx.running_balance.toLocaleString()}
+                            Balance: {tx.running_balance.toLocaleString()} pts
                           </div>
                         )}
                       </div>
@@ -294,7 +301,7 @@ export default function PointHistoryModal() {
                             letterSpacing: '-0.01em',
                           }}
                         >
-                          ✦ {tx.points >= 0 ? `+${tx.points}` : tx.points}
+                          {tx.points >= 0 ? `+${tx.points} pts` : `${tx.points} pts`}
                         </div>
                         <div
                           style={{

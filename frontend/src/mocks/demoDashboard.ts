@@ -183,35 +183,35 @@ export function getDevDemoData(): DevDemoData {
   const weakTopics: DemoWeakTopic[] = empty
     ? []
     : [
-        {
-          id: 'wt-1',
-          topic: 'Arc Consistency & Backtracking',
-          subject_code: 'CST401',
-          mastery: 28,
-          to: '/practice?topic=Arc%20Consistency%20%26%20Backtracking',
-        },
-        {
-          id: 'wt-2',
-          topic: 'HAZOP Study & Risk Matrix',
-          subject_code: 'MCN401',
-          mastery: 36,
-          to: '/practice?topic=HAZOP%20Study%20%26%20Risk%20Matrix',
-        },
-        {
-          id: 'wt-3',
-          topic: 'Alpha-Beta Pruning',
-          subject_code: 'CST401',
-          mastery: 44,
-          to: '/practice?topic=Alpha-Beta%20Pruning',
-        },
-        {
-          id: 'wt-4',
-          topic: 'EIA Screening & Scoping',
-          subject_code: 'CET415',
-          mastery: 52,
-          to: '/practice?topic=EIA%20Screening%20%26%20Scoping',
-        },
-      ];
+      {
+        id: 'wt-1',
+        topic: 'Arc Consistency & Backtracking',
+        subject_code: 'CST401',
+        mastery: 28,
+        to: '/practice?topic=Arc%20Consistency%20%26%20Backtracking',
+      },
+      {
+        id: 'wt-2',
+        topic: 'HAZOP Study & Risk Matrix',
+        subject_code: 'MCN401',
+        mastery: 36,
+        to: '/practice?topic=HAZOP%20Study%20%26%20Risk%20Matrix',
+      },
+      {
+        id: 'wt-3',
+        topic: 'Alpha-Beta Pruning',
+        subject_code: 'CST401',
+        mastery: 44,
+        to: '/practice?topic=Alpha-Beta%20Pruning',
+      },
+      {
+        id: 'wt-4',
+        topic: 'EIA Screening & Scoping',
+        subject_code: 'CET415',
+        mastery: 52,
+        to: '/practice?topic=EIA%20Screening%20%26%20Scoping',
+      },
+    ];
 
   const dayInitials = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
   const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -220,23 +220,23 @@ export function getDevDemoData(): DevDemoData {
   const dailyActivity: DailyActivityPoint[] = empty
     ? []
     : sampleCounts.map((count, idx) => {
-        const d = new Date(today);
-        d.setDate(today.getDate() - (6 - idx));
-        const dow = d.getDay();
-        return {
-          label: dayInitials[dow],
-          dayName: dayNames[dow],
-          count,
-          isToday: idx === 6,
-        };
-      });
+      const d = new Date(today);
+      d.setDate(today.getDate() - (6 - idx));
+      const dow = d.getDay();
+      return {
+        label: dayInitials[dow],
+        dayName: dayNames[dow],
+        count,
+        isToday: idx === 6,
+      };
+    });
 
   const examDatesBySubjectId: Record<string, string> = empty
     ? {}
     : {
-        'demo-cst401': isoDaysFromToday(12),
-        'demo-csl411': isoDaysFromToday(30),
-      };
+      'demo-cst401': isoDaysFromToday(12),
+      'demo-csl411': isoDaysFromToday(30),
+    };
 
   const nextTopicBySubjectId: Record<string, string> = {
     'demo-cst401': 'Constraint Satisfaction Problems',
@@ -420,8 +420,8 @@ export function getDevDemoPracticeData(mode: string | null): {
       mode === 'correct'
         ? [allResults[0]]
         : mode === 'incorrect'
-        ? [allResults[1]]
-        : allResults;
+          ? [allResults[1]]
+          : allResults;
 
     const examResult: ExamPracticeResult = {
       attempt_id: 'demo-attempt-1',

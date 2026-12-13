@@ -5,6 +5,7 @@ import { Icon } from '../components/Icons';
 import Page from '../components/Page';
 import PageHeader from '../components/PageHeader';
 import Segmented from '../components/Segmented';
+import Chip from '../components/Chip';
 import ExamPracticeTargetingNotice from '../components/adaptive/ExamPracticeTargetingNotice';
 import QuestionSourceBadge from '../components/adaptive/QuestionSourceBadge';
 import QuestionTutorControls from '../components/adaptive/QuestionTutorControls';
@@ -470,7 +471,7 @@ export default function Practice() {
   }, [currentQuizQuestion?.id, quizResult]);
 
   return (
-    <Page wide>
+    <Page>
       <PageHeader
         title="Practice"
         description="Questions from KTU papers and your syllabus."
@@ -523,12 +524,11 @@ export default function Practice() {
             style={
               !examPractice || examResult
                 ? {
-                    maxWidth: 720,
-                    background: 'var(--surface)',
-                    border: '1px solid var(--line)',
-                    borderRadius: 'var(--radius)',
-                    padding: 24,
-                  }
+                  background: 'var(--surface)',
+                  border: '1px solid var(--line)',
+                  borderRadius: 'var(--radius)',
+                  padding: 24,
+                }
                 : undefined
             }
           >
@@ -574,8 +574,8 @@ export default function Practice() {
                         {examMode === 'PYQ_PRACTICE'
                           ? 'PYQ Practice'
                           : examMode === 'WEAK_TOPIC_PRACTICE'
-                          ? 'Weak Topic Practice'
-                          : 'Exam Practice'}
+                            ? 'Weak Topic Practice'
+                            : 'Exam Practice'}
                       </span>
                     </div>
 
@@ -1273,10 +1273,10 @@ export default function Practice() {
                   const reason = !selectedSubjectId
                     ? 'Choose a subject to start.'
                     : missingPyqs
-                    ? 'No previous-year papers available for this subject.'
-                    : missingWeak
-                    ? 'No weak topics flagged for this subject yet.'
-                    : null;
+                      ? 'No previous-year papers available for this subject.'
+                      : missingWeak
+                        ? 'No weak topics flagged for this subject yet.'
+                        : null;
                   return (
                     <div>
                       <button
@@ -1297,7 +1297,7 @@ export default function Practice() {
           </section>
 
           {(!examPractice || examResult) && (
-            <p style={{ margin: '14px 0 0', fontSize: 13, color: 'var(--muted)', maxWidth: 720 }}>
+            <p style={{ margin: '14px 0 0', fontSize: 13, color: 'var(--muted)' }}>
               Scored on the server against KTU marking keys. Results update your weak topics.
             </p>
           )}
@@ -1318,7 +1318,9 @@ export default function Practice() {
               </div>
             ) : quizResult ? (
               <div className="quiz-result" style={{ padding: '30px 10px' }}>
-                <div className="result-icon">✓</div>
+                <div className="result-icon">
+                  <Icon name="checkCircle" size={24} />
+                </div>
                 <span className="eyebrow">SESSION COMPLETE</span>
                 <h2>
                   {quizResult.score} / {quizResult.total_questions} ({quizResult.percentage}%)
@@ -1338,20 +1340,20 @@ export default function Practice() {
                   }}
                 >
                   <div style={{ textAlign: 'left' }}>
-                    <div style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)', fontWeight: 700 }}>
+                    <div style={{ fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)', fontWeight: 700 }}>
                       POINTS EARNED
                     </div>
-                    <div style={{ fontSize: '20px', fontWeight: 800, color: 'var(--accent)' }}>
-                      ✦ +{quizResult.earned_points ?? (quizResult.score * 4)}
+                    <div style={{ fontSize: '20px', fontWeight: 800, color: 'var(--ink)' }}>
+                      +{quizResult.earned_points ?? (quizResult.score * 4)} pts
                     </div>
                   </div>
                   {quizResult.streak_bonus ? (
                     <div style={{ textAlign: 'left', borderLeft: '1px solid var(--line)', paddingLeft: '20px' }}>
-                      <div style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)', fontWeight: 700 }}>
+                      <div style={{ fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)', fontWeight: 700 }}>
                         STREAK BONUS
                       </div>
                       <div style={{ fontSize: '20px', fontWeight: 800, color: 'var(--warning)' }}>
-                        ✦ +{quizResult.streak_bonus}
+                        +{quizResult.streak_bonus} pts
                       </div>
                     </div>
                   ) : null}
@@ -1386,10 +1388,10 @@ export default function Practice() {
                           }}
                         >
                           {r.is_correct
-                            ? `✓ Correct (✦ +${r.earned_points ?? (r.possible_points ?? 4)})`
+                            ? `Correct (+${r.earned_points ?? (r.possible_points ?? 4)} pts)`
                             : r.score > 0
-                            ? `Partial (✦ +${r.earned_points ?? Math.round((r.possible_points ?? 4) * r.score)})`
-                            : `× Incorrect (✦ +0)`}
+                              ? `Partial (+${r.earned_points ?? Math.round((r.possible_points ?? 4) * r.score)} pts)`
+                              : `Incorrect (+0 pts)`}
                         </strong>
                       </div>
                       <p style={{ fontWeight: 600, margin: '6px 0 10px', fontSize: '13px' }}>
@@ -1423,7 +1425,9 @@ export default function Practice() {
               </div>
             ) : quiz && quiz.status === 'COMPLETED' ? (
               <div className="quiz-result">
-                <div className="result-icon">✓</div>
+                <div className="result-icon">
+                  <Icon name="checkCircle" size={24} />
+                </div>
                 <span className="eyebrow">TODAY'S KNOWLEDGE CHECK</span>
                 <h2>Already Completed Today</h2>
                 <p>
@@ -1447,8 +1451,8 @@ export default function Practice() {
                   </span>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
                     {currentQuizQuestion.possible_points != null && (
-                      <span style={{ color: 'var(--accent)', fontWeight: 700, fontSize: '13px' }}>
-                        Possible: ✦ {currentQuizQuestion.possible_points}
+                      <span style={{ color: 'var(--muted)', fontWeight: 500, fontSize: '13px' }}>
+                        {currentQuizQuestion.possible_points} pts
                       </span>
                     )}
                     <span>
@@ -1673,7 +1677,7 @@ export default function Practice() {
       {/* TAB 3: PRACTICE HISTORY                                                   */}
       {/* ========================================================================= */}
       {activeTab === 'HISTORY' && (
-        <div style={{ maxWidth: '860px', margin: '0 auto' }}>
+        <div>
           <div className="paper-list">
             <div
               style={{
@@ -1682,17 +1686,19 @@ export default function Practice() {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
+                gap: 12,
+                flexWrap: 'wrap',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <Icon name="target" size={18} />
-                <h3 style={{ margin: 0, fontSize: '15px' }}>Exam Practice History</h3>
+                <h3 style={{ margin: 0, fontSize: '18px' }}>Exam Practice History</h3>
               </div>
               <button
                 type="button"
                 className="outline-btn"
                 onClick={loadExamHistory}
-                style={{ fontSize: '11px', padding: '6px 10px' }}
+                style={{ fontSize: '13px', padding: '6px 14px', minHeight: 36 }}
               >
                 Refresh
               </button>
@@ -1700,8 +1706,7 @@ export default function Practice() {
 
             {loadingHistory ? (
               <div style={{ padding: '40px', textAlign: 'center', color: 'var(--muted)' }}>
-                <Icon name="spark" size={24} />
-                <p style={{ marginTop: '10px', fontSize: '13px' }}>Loading your practice history...</p>
+                <p style={{ margin: 0, fontSize: '14px' }}>Loading your practice history...</p>
               </div>
             ) : historyItems.length > 0 ? (
               historyItems.map((item) => (
@@ -1709,8 +1714,9 @@ export default function Practice() {
                   <div
                     className="paper-icon"
                     style={{
-                      background: item.source_type === 'PYQ' ? 'var(--green-subtle)' : 'var(--accent-subtle)',
-                      color: item.source_type === 'PYQ' ? 'var(--success)' : 'var(--accent)',
+                      background: 'var(--tint)',
+                      color: 'var(--ink)',
+                      border: '1px solid var(--line)',
                     }}
                   >
                     <Icon name={item.source_type === 'PYQ' ? 'file' : 'target'} size={18} />
@@ -1729,7 +1735,7 @@ export default function Practice() {
                       })}
                     </small>
                   </div>
-                  <div style={{ textAlign: 'right' }}>
+                  <div style={{ textAlign: 'right', display: 'grid', justifyItems: 'end', gap: 6 }}>
                     {item.percentage !== null && item.percentage !== undefined ? (
                       <span
                         style={{
@@ -1742,21 +1748,13 @@ export default function Practice() {
                         {item.percentage}%
                       </span>
                     ) : (
-                      <span style={{ fontSize: '11px', color: 'var(--muted)' }}>Pending</span>
+                      <span style={{ fontSize: '12px', color: 'var(--muted)' }}>Pending</span>
                     )}
-                    <span
-                      style={{
-                        fontSize: '10px',
-                        padding: '2px 6px',
-                        borderRadius: '6px',
-                        background: item.source_type === 'PYQ' ? 'var(--green-subtle)' : 'var(--accent-subtle)',
-                        color: item.source_type === 'PYQ' ? 'var(--success)' : 'var(--accent)',
-                      }}
-                    >
+                    <Chip>
                       {item.source_type === 'PYQ'
-                        ? `PYQ ${item.exam_year || ''}`
+                        ? `PYQ ${item.exam_year || ''}`.trim()
                         : 'AI Practice'}
-                    </span>
+                    </Chip>
                   </div>
                 </div>
               ))
@@ -1814,7 +1812,7 @@ export default function Practice() {
               textTransform: 'uppercase',
               marginBottom: '16px',
             }}>
-              ✨ BADGE UNLOCKED ✨
+              BADGE UNLOCKED
             </div>
 
             <div style={{
@@ -1852,7 +1850,7 @@ export default function Practice() {
                 fontSize: '13px',
                 marginBottom: '22px',
               }}>
-                ✦ +{unlockedBadgeModal.bonus_points} bonus
+                +{unlockedBadgeModal.bonus_points} bonus pts
               </div>
             )}
 

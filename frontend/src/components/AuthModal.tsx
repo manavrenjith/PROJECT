@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../store/AppContext';
+import { Icon } from './Icons';
 import Segmented from './Segmented';
 
 export default function AuthModal() {
@@ -77,25 +78,17 @@ export default function AuthModal() {
         onClick={(e) => e.stopPropagation()}
       >
         <button
+          type="button"
+          className="ui-close-btn"
           onClick={() => setAuthModalOpen(false)}
           style={{
             position: 'absolute',
-            top: 20,
-            right: 20,
-            background: 'var(--panel3)',
-            border: '1px solid var(--line)',
-            color: 'var(--muted)',
-            width: 32,
-            height: 32,
-            borderRadius: '50%',
-            cursor: 'pointer',
-            display: 'grid',
-            placeItems: 'center',
-            fontSize: 16,
+            top: 12,
+            right: 12,
           }}
           aria-label="Close"
         >
-          ✕
+          <Icon name="close" size={18} />
         </button>
 
         <div style={{ textAlign: 'center', marginBottom: 24 }}>

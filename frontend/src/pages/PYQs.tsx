@@ -224,7 +224,7 @@ export default function PYQs() {
               className="pyq-search-clear"
               aria-label="Clear search"
             >
-              ✕
+              <Icon name="close" size={16} />
             </button>
           )}
         </div>

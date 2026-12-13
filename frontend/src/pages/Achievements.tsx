@@ -131,9 +131,9 @@ export default function Achievements() {
             {badges.map((b) => {
               const earnedDate = b.unlocked_at
                 ? new Date(b.unlocked_at).toLocaleDateString(undefined, {
-                    month: 'short',
-                    day: 'numeric',
-                  })
+                  month: 'short',
+                  day: 'numeric',
+                })
                 : null;
               return (
                 <div

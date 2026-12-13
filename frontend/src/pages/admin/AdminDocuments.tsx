@@ -598,11 +598,12 @@ export default function AdminDocuments() {
                 </h2>
               </div>
               <button
-                className="outline-btn"
+                type="button"
+                className="ui-close-btn"
                 onClick={() => setInspectDocId(null)}
-                style={{ padding: '6px 10px', borderRadius: 8 }}
+                aria-label="Close inspector"
               >
-                ✕
+                <Icon name="close" size={18} />
               </button>
             </div>
 
@@ -682,26 +683,26 @@ export default function AdminDocuments() {
                   </div>
                   <div style={{ display: 'grid', gap: 8, fontSize: 13 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ color: qualityData.stair.is_valid ? 'var(--green)' : 'var(--danger)', fontWeight: 700 }}>
-                        {qualityData.stair.is_valid ? '✓' : '✕'}
+                      <span style={{ color: qualityData.stair.is_valid ? 'var(--success)' : 'var(--danger)', fontWeight: 700, display: 'inline-flex', alignItems: 'center' }}>
+                        <Icon name={qualityData.stair.is_valid ? 'checkMark' : 'close'} size={14} />
                       </span>
                       <span>STAIR metadata valid and verified</span>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ color: qualityData.chunks > 0 ? 'var(--green)' : 'var(--danger)', fontWeight: 700 }}>
-                        {qualityData.chunks > 0 ? '✓' : '✕'}
+                      <span style={{ color: qualityData.chunks > 0 ? 'var(--success)' : 'var(--danger)', fontWeight: 700, display: 'inline-flex', alignItems: 'center' }}>
+                        <Icon name={qualityData.chunks > 0 ? 'checkMark' : 'close'} size={14} />
                       </span>
                       <span>Text extraction and semantic chunking generated ({qualityData.chunks} chunks)</span>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ color: qualityData.embedded_chunks === qualityData.chunks && qualityData.chunks > 0 ? 'var(--green)' : 'var(--danger)', fontWeight: 700 }}>
-                        {qualityData.embedded_chunks === qualityData.chunks && qualityData.chunks > 0 ? '✓' : '✕'}
+                      <span style={{ color: qualityData.embedded_chunks === qualityData.chunks && qualityData.chunks > 0 ? 'var(--success)' : 'var(--danger)', fontWeight: 700, display: 'inline-flex', alignItems: 'center' }}>
+                        <Icon name={qualityData.embedded_chunks === qualityData.chunks && qualityData.chunks > 0 ? 'checkMark' : 'close'} size={14} />
                       </span>
                       <span>Embeddings complete in Qdrant ({qualityData.embedded_chunks} / {qualityData.chunks})</span>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ color: qualityData.readiness ? 'var(--green)' : 'var(--warning)', fontWeight: 700 }}>
-                        {qualityData.readiness ? '✓' : '!'}
+                      <span style={{ color: qualityData.readiness ? 'var(--success)' : 'var(--warning)', fontWeight: 700, display: 'inline-flex', alignItems: 'center' }}>
+                        <Icon name={qualityData.readiness ? 'checkMark' : 'alert'} size={14} />
                       </span>
                       <span>Overall student-facing knowledge base readiness: <strong>{qualityData.readiness ? 'READY' : 'NOT READY'}</strong></span>
                     </div>
@@ -747,8 +748,9 @@ export default function AdminDocuments() {
                     </div>
                     <div>PostgreSQL DB Chunks: <strong>{consistencyData.db_chunks}</strong></div>
                     <div>Qdrant Index Points: <strong>{consistencyData.qdrant_points}</strong></div>
-                    <div style={{ marginTop: 4, color: consistencyData.is_consistent ? 'var(--green)' : 'var(--warning)', fontWeight: 600 }}>
-                      {consistencyData.is_consistent ? '✓ Exact 1:1 vector synchronization' : '! Vector count discrepancy detected'}
+                    <div style={{ marginTop: 4, color: consistencyData.is_consistent ? 'var(--success)' : 'var(--warning)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <Icon name={consistencyData.is_consistent ? 'checkMark' : 'alert'} size={14} />
+                      <span>{consistencyData.is_consistent ? 'Exact 1:1 vector synchronization' : 'Vector count discrepancy detected'}</span>
                     </div>
                   </div>
                 )}
@@ -818,12 +820,13 @@ export default function AdminDocuments() {
                 <h2 style={{ fontSize: 18, fontWeight: 700, margin: '2px 0 0' }}>Upload Academic Document</h2>
               </div>
               <button
-                className="outline-btn"
+                type="button"
+                className="ui-close-btn"
                 onClick={() => setUploadOpen(false)}
                 disabled={uploading}
-                style={{ padding: '6px 10px', borderRadius: 8 }}
+                aria-label="Close upload modal"
               >
-                ✕
+                <Icon name="close" size={18} />
               </button>
             </div>
 
