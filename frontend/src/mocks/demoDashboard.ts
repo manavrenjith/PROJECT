@@ -257,7 +257,7 @@ export function getDevDemoData(): DevDemoData {
   };
 }
 
-export function getDevDemoChatData(): {
+export function getDevDemoChatData(mode?: string | null): {
   sessions: ChatSession[];
   messages: ChatMessage[];
 } {
@@ -278,6 +278,26 @@ export function getDevDemoChatData(): {
       updated_at: now,
     },
   ];
+  if (mode === 'streaming') {
+    return {
+      sessions,
+      messages: [
+        {
+          id: 'demo-m1',
+          role: 'user',
+          content: 'Explain arc consistency with an example',
+          createdAt: now,
+        },
+        {
+          id: 'demo-m2-stream',
+          role: 'assistant',
+          content: '',
+          isGenerating: true,
+          createdAt: now,
+        },
+      ],
+    };
+  }
   const messages: ChatMessage[] = [
     {
       id: 'demo-m1',

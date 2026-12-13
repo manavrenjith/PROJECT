@@ -16,16 +16,17 @@ import type { ChatMessage, ChatSession, ChatSourceItem, DashboardSummaryResponse
 
 export default function Assistant() {
   const { user } = useApp();
+  const demoChatParam = import.meta.env.DEV && isDevDemoMode() ? getDevDemoChatParam() : null;
   const demoChatData = useMemo(() => {
-    if (import.meta.env.DEV && isDevDemoMode() && getDevDemoChatParam() === '1') {
-      return getDevDemoChatData();
+    if (demoChatParam === '1' || demoChatParam === 'streaming') {
+      return getDevDemoChatData(demoChatParam);
     }
     return null;
-  }, []);
+  }, [demoChatParam]);
 
   const [messages, setMessages] = useState<ChatMessage[]>(() => demoChatData?.messages || []);
   const [input, setInput] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(demoChatParam === 'streaming');
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const [isNearBottom, setIsNearBottom] = useState(true);
   const [isOffline, setIsOffline] = useState(() =>
