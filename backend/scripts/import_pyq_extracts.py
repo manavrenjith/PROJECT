@@ -179,6 +179,7 @@ async def import_pyq_extracts(
 
             new_id = uuid.uuid4()
             summary.inserted += 1
+            choice_group = f"PART_B_{norm_mod}" if (part == "B" and norm_mod) else None
             if apply_writes:
                 session.add(
                     PyqItem(
@@ -193,6 +194,7 @@ async def import_pyq_extracts(
                         question_no=q_no,
                         sub_part=subpart or None,
                         marks=marks,
+                        choice_group=choice_group,
                         question_text=q_text,
                         review_status="DRAFT",
                     )
