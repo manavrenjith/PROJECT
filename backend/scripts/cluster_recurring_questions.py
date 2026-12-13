@@ -160,10 +160,10 @@ def cluster_questions(
                     continue
                 sim = token_jaccard_similarity(a["question_text"], b["question_text"])
                 conflict = has_key_term_conflict(a["question_text"], b["question_text"])
-                if sim >= high_threshold or (sim >= medium_threshold and not conflict):
+                if sim >= medium_threshold and not conflict:
                     union(a["_item_key"], b["_item_key"])
                     pair_scores[(a["_item_key"], b["_item_key"])] = sim
-                if borderline_min <= sim < high_threshold:
+                if (borderline_min <= sim < high_threshold) or (sim >= high_threshold and conflict):
                     action = (
                         f"conflict_guard:{conflict}"
                         if conflict
