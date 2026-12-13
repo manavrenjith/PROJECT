@@ -45,6 +45,43 @@ from scripts.seed_demo_student import assert_dev_database  # noqa: E402
 _REPO_ROOT = _BACKEND_DIR.parent
 DEFAULT_SUGGESTIONS = _REPO_ROOT / "content" / "2019" / "CS" / "S3" / "_parsed" / "pyq_concept_suggestions.csv"
 DEFAULT_REVIEW_SHEET = _REPO_ROOT / "content" / "2019" / "CS" / "S3" / "_parsed" / "pyq_concept_review_sheet.csv"
+DEFAULT_FAMILY_MAP = _REPO_ROOT / "content" / "2019" / "CS" / "S3" / "_parsed" / "pyq_family_map.csv"
+
+
+def _load_family_uuid_map(path: Optional[Path]) -> Dict[str, uuid.UUID]:
+    """Load composite key 'code|paper_label|part|qno|subpart' -> PyqItem UUID."""
+    mapping: Dict[str, uuid.UUID] = {}
+    if path is None or not path.exists() or not path.is_file():
+        return mapping
+    with path.open("r", encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            pid_raw = (row.get("pyq_item_id") or "").strip()
+            if not pid_raw:
+                continue
+            try:
+                pid = uuid.UUID(pid_raw)
+            except ValueError:
+                continue
+            key = "|".join([
+                (row.get("course_code") or "").strip(),
+                (row.get("paper_label") or "").strip(),
+                (row.get("part") or "").strip(),
+                (row.get("question_no") or "").strip(),
+                (row.get("subpart") or "").strip(),
+            ])
+            mapping[key] = pid
+    return mapping
+
+
+def _resolve_pyq_uuid(raw_id: str, family_map: Dict[str, uuid.UUID]) -> Optional[uuid.UUID]:
+    """Resolve either a direct UUID string or a composite key via pyq_family_map.csv."""
+    raw = (raw_id or "").strip()
+    if not raw:
+        return None
+    try:
+        return uuid.UUID(raw)
+    except ValueError:
+        return family_map.get(raw)
 
 
 def _parse_numbered_options(numbered_str: str) -> Dict[str, str]:
@@ -81,7 +118,9 @@ async def apply_concept_reviews(
     suggestions_csv: Path = DEFAULT_SUGGESTIONS,
     review_sheet_csv: Path = DEFAULT_REVIEW_SHEET,
     *,
+    family_map_csv: Optional[Path] = None,
     apply_writes: bool = False,
+    commit_writes: bool = True,
     i_know_this_is_dev: bool = False,
     allow_db_name: Optional[str] = None,
     min_samples: int = BULK_APPROVE_MIN_SAMPLES,
@@ -112,6 +151,8 @@ async def apply_concept_reviews(
         suggestions = list(csv.DictReader(f))
     with review_sheet_csv.open("r", encoding="utf-8", newline="") as f:
         reviews = list(csv.DictReader(f))
+    eff_family_map_csv = family_map_csv if family_map_csv is not None else (suggestions_csv.parent / "pyq_family_map.csv")
+    family_map = _load_family_uuid_map(eff_family_map_csv)
 
     # Compute high-confidence agreement rate + Wilson 95% lower bound
     high_actions = [
@@ -132,19 +173,25 @@ async def apply_concept_reviews(
             for c in (await session.execute(select(Concept))).scalars().all()
         }
         applied_explicit = 0
+        rejected_explicit = 0
         bulk_accepted_high = 0
         reviewed_ids = set()
+        resolved_keys = 0
+        unresolved_keys: List[str] = []
 
         for r in reviews:
             action, target_key = _resolve_review_action(r)
             if not action:
                 continue
-            try:
-                pid = uuid.UUID(r["pyq_item_id"])
-            except ValueError:
+            raw_id = r.get("pyq_item_id") or ""
+            pid = _resolve_pyq_uuid(raw_id, family_map)
+            if pid is None:
+                unresolved_keys.append(raw_id)
                 continue
+            resolved_keys += 1
             reviewed_ids.add(pid)
             if action == "reject":
+                rejected_explicit += 1
                 continue
 
             target_cid: Optional[uuid.UUID] = None
@@ -161,15 +208,19 @@ async def apply_concept_reviews(
                     item = await session.get(PyqItem, pid)
                     if item is not None:
                         item.concept_id = target_cid
+                        item.review_status = "REVIEWED"
+                        item.reviewed_by = "pyq-review-sheet"
 
         if gate_passed:
             for s in suggestions:
                 if (s.get("confidence") or "").lower() != "high":
                     continue
-                try:
-                    pid = uuid.UUID(s["pyq_item_id"])
-                except ValueError:
+                raw_id = s.get("pyq_item_id") or ""
+                pid = _resolve_pyq_uuid(raw_id, family_map)
+                if pid is None:
+                    unresolved_keys.append(raw_id)
                     continue
+                resolved_keys += 1
                 if pid in reviewed_ids or not s.get("suggested_concept_id"):
                     continue
                 bulk_accepted_high += 1
@@ -177,9 +228,13 @@ async def apply_concept_reviews(
                     item = await session.get(PyqItem, pid)
                     if item is not None and item.concept_id is None:
                         item.concept_id = uuid.UUID(s["suggested_concept_id"])
+                        item.review_status = "REVIEWED"
+                        item.reviewed_by = "pyq-review-sheet-bulk-high"
 
-        if apply_writes:
+        if apply_writes and commit_writes:
             await session.commit()
+        elif apply_writes:
+            await session.flush()
 
         return {
             "dry_run": not apply_writes,
@@ -188,8 +243,13 @@ async def apply_concept_reviews(
             "agreement_rate": round(agreement_rate, 4),
             "wilson_95_low": round(wilson_low, 4),
             "gate_passed": gate_passed,
+            "resolved_keys": resolved_keys,
+            "unresolved_keys_count": len(unresolved_keys),
+            "unresolved_keys": unresolved_keys[:10],
             "applied_explicit": applied_explicit,
+            "rejected_explicit": rejected_explicit,
             "bulk_accepted_high": bulk_accepted_high,
+            "would_mark_reviewed": applied_explicit + bulk_accepted_high,
         }
 
     if db is not None:
@@ -203,6 +263,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Apply PYQ concept reviews and gated high-confidence bulk accept.")
     parser.add_argument("--suggestions", type=Path, default=DEFAULT_SUGGESTIONS)
     parser.add_argument("--review-sheet", type=Path, default=DEFAULT_REVIEW_SHEET)
+    parser.add_argument("--family-map", type=Path, default=None)
     parser.add_argument("--yes", action="store_true")
     parser.add_argument("--i-know-this-is-dev", action="store_true")
     parser.add_argument("--allow-db-name", default=None)
@@ -212,6 +273,7 @@ def main() -> None:
         apply_concept_reviews(
             args.suggestions,
             args.review_sheet,
+            family_map_csv=args.family_map,
             apply_writes=args.yes,
             i_know_this_is_dev=args.i_know_this_is_dev,
             allow_db_name=args.allow_db_name,
