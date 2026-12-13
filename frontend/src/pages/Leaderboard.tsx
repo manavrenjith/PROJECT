@@ -5,6 +5,7 @@ import { Icon } from '../components/Icons';
 import PageHeader from '../components/PageHeader';
 import LoadingState from '../components/LoadingState';
 import { api, apiCache } from '../services/api';
+import { isDevDemoMode, getDevDemoLeaderboardData } from '../mocks/demoDashboard';
 import type { LeaderboardResponse, LeaderboardEntry } from '../types';
 
 export default function Leaderboard() {
@@ -17,8 +18,11 @@ export default function Leaderboard() {
   const [selectedSemester, setSelectedSemester] = useState<string>(profileSem);
   const [selectedBranch, setSelectedBranch] = useState<string>(profileBranch);
 
+  const demoEnabled = import.meta.env.DEV && isDevDemoMode();
+  const demoLeaderboard = demoEnabled ? getDevDemoLeaderboardData() : null;
+
   const cacheKey = `leaderboard_?semester=${encodeURIComponent(selectedSemester)}&branch=${encodeURIComponent(selectedBranch)}&limit=50`;
-  const initialCache = apiCache.peek<LeaderboardResponse>(cacheKey);
+  const initialCache = demoLeaderboard || apiCache.peek<LeaderboardResponse>(cacheKey);
 
   const [data, setData] = useState<LeaderboardResponse | null>(initialCache || null);
   const [loading, setLoading] = useState(!initialCache);
@@ -42,8 +46,9 @@ export default function Leaderboard() {
   }, [user?.branch]);
 
   useEffect(() => {
+    if (demoEnabled) return;
     loadLeaderboard();
-  }, [selectedSemester, selectedBranch]);
+  }, [selectedSemester, selectedBranch, demoEnabled]);
 
   async function loadLeaderboard() {
     const qKey = `leaderboard_?semester=${encodeURIComponent(selectedSemester)}&branch=${encodeURIComponent(selectedBranch)}&limit=50`;

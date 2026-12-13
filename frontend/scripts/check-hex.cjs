@@ -4,6 +4,8 @@ const path = require('node:path');
 const srcDir = path.resolve(__dirname, '..', 'src');
 const exts = new Set(['.ts', '.tsx', '.css', '.html']);
 const colorPattern = /#[0-9a-fA-F]{3,8}\b|\brgba?\s*\(|\bhsla?\s*\(/g;
+const namedColorPattern =
+  /(?:color|background|background-color|backgroundColor|border|border-color|borderColor|fill|stroke|outline-color)\s*:\s*[^;}\n]*(?<!--)\b(white|black|red|blue|green|yellow|orange|purple|pink|gray|grey|cyan|magenta|lime|teal|navy|maroon|olive|silver|aqua|fuchsia|gold|indigo|violet|crimson|coral)\b(?![-])/gi;
 
 function walk(dir) {
   const results = [];
@@ -35,10 +37,12 @@ for (const file of walk(srcDir)) {
     }
     if (inTokenBlock) continue;
 
-    const matches = line.match(colorPattern);
-    if (matches) {
+    const hexMatches = line.match(colorPattern) || [];
+    const namedMatches = line.match(namedColorPattern) || [];
+    const all = [...hexMatches, ...namedMatches];
+    if (all.length > 0) {
       const rel = path.relative(path.resolve(__dirname, '..'), file).replace(/\\/g, '/');
-      offenders.push(`${rel}:${i + 1}: ${matches.join(', ')} | ${line.trim()}`);
+      offenders.push(`${rel}:${i + 1}: ${all.join(', ')} | ${line.trim()}`);
     }
   }
 }
@@ -51,4 +55,4 @@ if (offenders.length > 0) {
   process.exit(1);
 }
 
-console.log('check:hex passed: 0 colour literals outside token blocks.');
+console.log('check:hex passed: 0 colour literals (hex/rgb/hsl/named) outside token blocks.');

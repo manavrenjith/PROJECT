@@ -5,12 +5,24 @@ import { Icon } from '../components/Icons';
 import MarkdownContent from '../components/MarkdownContent';
 import PageHeader from '../components/PageHeader';
 import { api, apiCache } from '../services/api';
+import {
+  isDevDemoMode,
+  getDevDemoChatParam,
+  getDevDemoChatData,
+} from '../mocks/demoDashboard';
 import type { ChatMessage, ChatSession, ChatSourceItem, DashboardSummaryResponse } from '../types';
 
 export default function Assistant() {
   const { user } = useApp();
   const userInitials = (user?.username || 'ST').slice(0, 2).toUpperCase();
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const demoChatData = useMemo(() => {
+    if (import.meta.env.DEV && isDevDemoMode() && getDevDemoChatParam() === '1') {
+      return getDevDemoChatData();
+    }
+    return null;
+  }, []);
+
+  const [messages, setMessages] = useState<ChatMessage[]>(() => demoChatData?.messages || []);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [isOffline, setIsOffline] = useState(() =>
@@ -20,10 +32,13 @@ export default function Assistant() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const chatsSheetCloseRef = useRef<HTMLButtonElement>(null);
   const [sessions, setSessions] = useState<ChatSession[]>(() => {
+    if (demoChatData) return demoChatData.sessions;
     const cached = apiCache.peek<{ sessions: ChatSession[]; total: number }>('chat_sessions');
     return cached?.sessions || [];
   });
-  const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
+  const [currentSessionId, setCurrentSessionId] = useState<string | null>(
+    demoChatData?.sessions[0]?.id || null
+  );
   const currentSessionIdRef = useRef<string | null>(null);
   const [params] = useSearchParams();
   const bottom = useRef<HTMLDivElement>(null);

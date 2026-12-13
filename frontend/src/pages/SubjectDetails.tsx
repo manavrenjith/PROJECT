@@ -7,6 +7,7 @@ import Breadcrumb from '../components/Breadcrumb';
 import LoadingState from '../components/LoadingState';
 import EmptyState from '../components/EmptyState';
 import { api, apiCache } from '../services/api';
+import { isDevDemoMode, getDevDemoSubjectDetail } from '../mocks/demoDashboard';
 import type { AcademicSubject, AcademicDocument, SubjectDetail } from '../types';
 
 function getInitialSubject(id?: string): AcademicSubject | null {
@@ -51,7 +52,10 @@ export default function SubjectDetails() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
-  const cachedSubject = getInitialSubject(id);
+  const demoEnabled = import.meta.env.DEV && isDevDemoMode();
+  const demoDetail = demoEnabled ? getDevDemoSubjectDetail() : null;
+
+  const cachedSubject = demoDetail?.subject || getInitialSubject(id);
   const cachedDocs = id
     ? apiCache.peek<{ items: AcademicDocument[]; total: number }>(
         `academic_documents_?subject_id=${id}`
@@ -61,15 +65,20 @@ export default function SubjectDetails() {
 
   const [loading, setLoading] = useState(!cachedSubject);
   const [subject, setSubject] = useState<AcademicSubject | null>(cachedSubject || null);
-  const [documents, setDocuments] = useState<AcademicDocument[]>(cachedDocs?.items || []);
-  const [progressDetail, setProgressDetail] = useState<SubjectDetail | null>(cachedProgress || null);
+  const [documents, setDocuments] = useState<AcademicDocument[]>(
+    demoDetail?.documents || cachedDocs?.items || []
+  );
+  const [progressDetail, setProgressDetail] = useState<SubjectDetail | null>(
+    demoDetail?.detail || cachedProgress || null
+  );
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (demoEnabled) return;
     if (id) {
       loadSubjectData(id);
     }
-  }, [id]);
+  }, [id, demoEnabled]);
 
   async function loadSubjectData(subjectId: string) {
     if (!getInitialSubject(subjectId)) {

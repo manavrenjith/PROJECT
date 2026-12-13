@@ -11,6 +11,12 @@ import QuestionTutorControls from '../components/adaptive/QuestionTutorControls'
 import { useAdaptiveFeatures } from '../hooks/useAdaptiveFeatures';
 import { api, apiCache } from '../services/api';
 import { formatExamPracticeGenerateError } from '../utils/examPracticeErrors';
+import {
+  isDevDemoMode,
+  getDevDemoData,
+  getDevDemoSessionParam,
+  getDevDemoPracticeData,
+} from '../mocks/demoDashboard';
 import type {
   Quiz,
   QuizSubmitResult,
@@ -71,9 +77,18 @@ export default function Practice() {
     weak_topic_count: 0,
   }));
 
-  const [subjects, setSubjects] = useState<SubjectProgressItem[]>(initialSubjects);
+  const demoPractice =
+    import.meta.env.DEV && isDevDemoMode() && getDevDemoSessionParam()
+      ? getDevDemoPracticeData(getDevDemoSessionParam())
+      : null;
+  const demoSubjects =
+    import.meta.env.DEV && isDevDemoMode() ? getDevDemoData().subjects : null;
+
+  const [subjects, setSubjects] = useState<SubjectProgressItem[]>(
+    demoSubjects || initialSubjects
+  );
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>(
-    paramSubjectId || initialSubjects[0]?.subject_id || ''
+    paramSubjectId || (demoSubjects ? demoSubjects[0]?.subject_id : '') || initialSubjects[0]?.subject_id || ''
   );
   const [examMode, setExamMode] = useState<ExamPracticeMode>(
     paramMode && ['PYQ_PRACTICE', 'SUBJECT_PRACTICE', 'MODULE_PRACTICE', 'WEAK_TOPIC_PRACTICE'].includes(paramMode)
@@ -114,10 +129,14 @@ export default function Practice() {
   // Active Session & Result
   const [generatingExam, setGeneratingExam] = useState(false);
   const [submittingExam, setSubmittingExam] = useState(false);
-  const [examPractice, setExamPractice] = useState<ExamPractice | null>(null);
+  const [examPractice, setExamPractice] = useState<ExamPractice | null>(
+    demoPractice?.examPractice || null
+  );
   const [examIndex, setExamIndex] = useState(0);
   const [examAnswers, setExamAnswers] = useState<Record<string, string>>({});
-  const [examResult, setExamResult] = useState<ExamPracticeResult | null>(null);
+  const [examResult, setExamResult] = useState<ExamPracticeResult | null>(
+    demoPractice?.examResult || null
+  );
   const [examError, setExamError] = useState<string | null>(null);
 
   // History Feed

@@ -6,22 +6,33 @@ import Page from '../components/Page';
 import PageHeader from '../components/PageHeader';
 import StatMetricCard from '../components/StatMetricCard';
 import { api, apiCache } from '../services/api';
+import { isDevDemoMode, getDevDemoData, getDevDemoBadgesData } from '../mocks/demoDashboard';
 import type { BadgeItem, BadgesListResponse, ProgressOverview } from '../types';
 
 export default function Achievements() {
   const { points, setPointHistoryOpen } = useApp();
+  const demoEnabled = import.meta.env.DEV && isDevDemoMode();
+  const demoBadges = demoEnabled ? getDevDemoBadgesData() : null;
+  const demoOverview = demoEnabled ? getDevDemoData().overview : null;
 
   const cachedBadges = apiCache.peek<BadgesListResponse>('gamification_badges');
   const cachedOverview = apiCache.peek<ProgressOverview>('progress_overview');
 
-  const [badges, setBadges] = useState<BadgeItem[]>(cachedBadges?.badges || []);
-  const [totalUnlocked, setTotalUnlocked] = useState(cachedBadges?.total_unlocked || 0);
-  const [overview, setOverview] = useState<ProgressOverview | null>(cachedOverview || null);
-  const [loading, setLoading] = useState(!cachedBadges);
+  const [badges, setBadges] = useState<BadgeItem[]>(
+    demoBadges?.badges || cachedBadges?.badges || []
+  );
+  const [totalUnlocked, setTotalUnlocked] = useState(
+    demoBadges?.total_unlocked ?? cachedBadges?.total_unlocked ?? 0
+  );
+  const [overview, setOverview] = useState<ProgressOverview | null>(
+    demoOverview || cachedOverview || null
+  );
+  const [loading, setLoading] = useState(!demoBadges && !cachedBadges);
 
   useEffect(() => {
+    if (demoEnabled) return;
     loadData();
-  }, []);
+  }, [demoEnabled]);
 
   async function loadData() {
     if (!apiCache.peek('gamification_badges')) {
