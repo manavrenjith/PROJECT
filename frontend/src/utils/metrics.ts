@@ -13,20 +13,20 @@ export type PracticeAccuracyInput = {
 };
 
 /** Compute percentage of syllabus topics completed across the current semester's subjects. */
-export function syllabusCovered(subjects: SubjectTopicCounts[]): number {
-  if (!subjects || subjects.length === 0) return 0;
+export function syllabusCovered(subjects: SubjectTopicCounts[]): number | null {
+  if (!subjects || subjects.length === 0) return null;
   let completed = 0;
   let total = 0;
   for (const s of subjects) {
-    const subjTotal = s.topics_total && s.topics_total > 0 ? s.topics_total : 30;
+    if (typeof s.topics_total !== 'number' || s.topics_total <= 0) continue;
     const subjCompleted = Math.min(
-      subjTotal,
+      s.topics_total,
       Math.max(0, s.topics_covered ?? s.topics_studied ?? 0)
     );
     completed += subjCompleted;
-    total += subjTotal;
+    total += s.topics_total;
   }
-  if (total <= 0) return 0;
+  if (total <= 0) return null;
   return Math.round((completed / total) * 100);
 }
 

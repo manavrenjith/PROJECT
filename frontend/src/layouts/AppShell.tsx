@@ -149,9 +149,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
             </>
           ) : authLoading ? null : (
             <button
-              className="primary-btn"
+              className="header-signin-btn"
               onClick={() => setAuthModalOpen(true)}
-              style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', fontSize: 13 }}
             >
               <Icon name="user" size={15} />
               <span>Sign in</span>

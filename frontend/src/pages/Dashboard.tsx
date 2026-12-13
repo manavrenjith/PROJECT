@@ -5,6 +5,7 @@ import { Icon } from '../components/Icons';
 import { api, apiCache } from '../services/api';
 import { readStoredExamDate } from '../utils/examDateStorage';
 import { syllabusCovered, practiceAccuracy, studyStreak } from '../utils/metrics';
+import { isDevDemoMode, getDevDemoData } from '../mocks/demoDashboard';
 import type {
   ProgressOverview,
   SubjectProgressItem,
@@ -35,7 +36,9 @@ export default function Dashboard() {
   const { user, semester } = useApp();
   const navigate = useNavigate();
 
-  const initialSummary = apiCache.peek<DashboardSummaryResponse>('dashboard_summary');
+  const demoMode = import.meta.env.DEV && isDevDemoMode();
+  const demoData = useMemo(() => (import.meta.env.DEV && demoMode ? getDevDemoData() : null), [demoMode]);
+  const initialSummary = demoData?.summary ?? apiCache.peek<DashboardSummaryResponse>('dashboard_summary');
 
   const [loading, setLoading] = useState(!initialSummary);
   const [error, setError] = useState<string | null>(null);
@@ -53,6 +56,18 @@ export default function Dashboard() {
   );
   const [askQuery, setAskQuery] = useState('');
   const [openTip, setOpenTip] = useState<string | null>(null);
+  const [isNarrow, setIsNarrow] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 600 : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 599px)');
+    const onChange = (e: MediaQueryListEvent) => setIsNarrow(e.matches);
+    setIsNarrow(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   const now = new Date();
   const weekday = now.toLocaleDateString(undefined, { weekday: 'long' });
@@ -68,8 +83,18 @@ export default function Dashboard() {
   }, []);
 
   useEffect(() => {
+    if (demoData) {
+      setOverview(demoData.overview);
+      setSubjects(demoData.subjects);
+      setRecentActivity(demoData.summary.recent_activity[0] || null);
+      setTodayTask(null);
+      setStreakDays(demoData.summary.current_streak);
+      setLoading(false);
+      setError(null);
+      return;
+    }
     loadDashboardData();
-  }, [semester]);
+  }, [semester, demoData]);
 
   async function loadDashboardData() {
     if (!apiCache.peek('dashboard_summary')) {
@@ -121,14 +146,15 @@ export default function Dashboard() {
           // Non-blocking fallback
         });
     } catch (err: any) {
-      setError(err?.message || 'Unable to load your dashboard right now.');
+      setError(err?.message || "Can't reach the KTU AI server. Check your connection.");
     } finally {
       setLoading(false);
     }
   }
 
-  // Nearest upcoming exam date across current semester subjects
+  // Nearest upcoming exam date across current semester subjects (or dev demo fixture)
   const nearestExam = useMemo(() => {
+    if (demoData) return demoData.examCountdown;
     if (!subjects.length) return null;
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -148,7 +174,7 @@ export default function Dashboard() {
       }
     }
     return best;
-  }, [subjects]);
+  }, [subjects, demoData]);
 
   // Hero priority: (a) last-studied topic, (b) top recommended adaptive task, (c) first incomplete topic of lowest-progress subject
   const hero = useMemo(() => {
@@ -199,15 +225,13 @@ export default function Dashboard() {
 
     const incompleteSubjects = subjects
       .filter((s) => {
-        const total = s.topics_total && s.topics_total > 0 ? s.topics_total : 30;
+        if (typeof s.topics_total !== 'number' || s.topics_total <= 0) return false;
         const done = s.topics_covered ?? s.topics_studied ?? 0;
-        return done < total;
+        return done < s.topics_total;
       })
       .sort((a, b) => {
-        const aTotal = a.topics_total && a.topics_total > 0 ? a.topics_total : 30;
-        const bTotal = b.topics_total && b.topics_total > 0 ? b.topics_total : 30;
-        const aRatio = (a.topics_covered ?? a.topics_studied ?? 0) / aTotal;
-        const bRatio = (b.topics_covered ?? b.topics_studied ?? 0) / bTotal;
+        const aRatio = (a.topics_covered ?? a.topics_studied ?? 0) / (a.topics_total || 1);
+        const bRatio = (b.topics_covered ?? b.topics_studied ?? 0) / (b.topics_total || 1);
         return aRatio - bRatio;
       });
 
@@ -251,20 +275,23 @@ export default function Dashboard() {
   const statItems = [
     {
       id: 'syllabus',
-      label: 'Syllabus covered',
-      value: `${coveredPct}%`,
+      label: isNarrow ? 'Syllabus' : 'Syllabus covered',
+      value: coveredPct !== null ? `${coveredPct}%` : '—',
+      hint: coveredPct === null ? 'Open a subject to begin' : null,
       tip: 'Share of topics completed across all subjects in your current semester.',
     },
     {
       id: 'accuracy',
-      label: 'Practice accuracy',
+      label: isNarrow ? 'Accuracy' : 'Practice accuracy',
       value: accuracyPct !== null ? `${accuracyPct}%` : '—',
+      hint: accuracyPct === null ? 'No practice yet' : null,
       tip: 'Percentage of correct answers across your attempted practice questions.',
     },
     {
       id: 'streak',
-      label: 'Study streak',
-      value: `${streak} day${streak === 1 ? '' : 's'}`,
+      label: isNarrow ? 'Streak' : 'Study streak',
+      value: streak > 0 ? `${streak} day${streak === 1 ? '' : 's'}` : '—',
+      hint: streak === 0 ? 'Study today to start one' : null,
       tip: 'Consecutive days with recorded study, practice, or assistant activity.',
     },
   ];
@@ -284,7 +311,7 @@ export default function Dashboard() {
       {error && (
         <div className="home-error-banner" role="alert">
           <div className="home-error-msg">
-            <Icon name="help" size={16} />
+            <Icon name="help" size={18} />
             <span>{error}</span>
           </div>
           <button type="button" className="outline-btn" onClick={loadDashboardData}>
@@ -330,7 +357,11 @@ export default function Dashboard() {
             type="text"
             value={askQuery}
             onChange={(e) => setAskQuery(e.target.value)}
-            placeholder="Ask about a syllabus topic, a PYQ, or a derivation…"
+            placeholder={
+              isNarrow
+                ? 'Ask a question…'
+                : 'Ask about a syllabus topic, a PYQ, or a derivation…'
+            }
             aria-label="Ask about a syllabus topic, a PYQ, or a derivation"
           />
           <button type="submit" className="home-ask-send" aria-label="Send question">
@@ -371,7 +402,7 @@ export default function Dashboard() {
                         if (isOpen) setOpenTip(null);
                       }}
                     >
-                      i
+                      <span className="info-tip-circle" aria-hidden="true">i</span>
                     </button>
                     <span className="info-tip-popover" role="tooltip">
                       {stat.tip}
@@ -379,6 +410,7 @@ export default function Dashboard() {
                   </div>
                 </div>
                 <div className="home-stat-value">{stat.value}</div>
+                {stat.hint && <span className="home-stat-hint">{stat.hint}</span>}
               </div>
             );
           })}
@@ -410,9 +442,17 @@ export default function Dashboard() {
         ) : subjects.length > 0 ? (
           <div className="home-subjects-list">
             {subjects.map((s) => {
-              const total = s.topics_total && s.topics_total > 0 ? s.topics_total : 30;
-              const completed = Math.min(total, Math.max(0, s.topics_covered ?? s.topics_studied ?? 0));
-              const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
+              const hasTotal = typeof s.topics_total === 'number' && s.topics_total > 0;
+              const rawCovered = s.topics_covered ?? s.topics_studied;
+              const hasTopicRatio = hasTotal && typeof rawCovered === 'number';
+              const completed = hasTopicRatio
+                ? Math.min(s.topics_total!, Math.max(0, rawCovered!))
+                : null;
+              const pct = hasTopicRatio
+                ? Math.round((completed! / s.topics_total!) * 100)
+                : typeof s.topic_coverage === 'number'
+                ? Math.round(s.topic_coverage)
+                : null;
 
               return (
                 <Link key={s.subject_id} to={`/subjects/${s.subject_id}`} className="home-subject-row">
@@ -420,17 +460,23 @@ export default function Dashboard() {
                     <span className="home-subject-name">{s.subject_name}</span>
                     <span className="home-subject-code">{s.subject_code}</span>
                   </div>
-                  <div className="home-subject-bar-track" aria-hidden="true">
-                    <div
-                      className="home-subject-bar-fill"
-                      style={{ '--bar-width': `${pct}%` } as React.CSSProperties}
-                    />
-                  </div>
+                  {pct !== null ? (
+                    <div className="home-subject-bar-track" aria-hidden="true">
+                      <div
+                        className="home-subject-bar-fill"
+                        style={{ '--bar-width': `${pct}%` } as React.CSSProperties}
+                      />
+                    </div>
+                  ) : (
+                    <div aria-hidden="true" />
+                  )}
                   <div className="home-subject-metrics">
-                    <span className="home-subject-topics">
-                      {completed}/{total} topics
-                    </span>
-                    <span className="home-subject-pct">{pct}%</span>
+                    {hasTopicRatio && (
+                      <span className="home-subject-topics">
+                        {completed}/{s.topics_total} topics
+                      </span>
+                    )}
+                    <span className="home-subject-pct">{pct !== null ? `${pct}%` : '—'}</span>
                   </div>
                 </Link>
               );

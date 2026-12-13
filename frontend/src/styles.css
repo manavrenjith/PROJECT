@@ -27,6 +27,8 @@
   --hero-bg: #1F1B16;
   --hero-ink: #F6F0E4;
   --hero-muted: #CFC4AE;
+  --hero-accent: #E5535D;
+  --on-hero-accent: #17130F;
 
   /* Shape, Borders & Shadows */
   --radius: 14px;
@@ -72,9 +74,11 @@
   --line: #3A3027;
   --accent: #E5535D;
   --on-accent: #17130F;
-  --hero-bg: #2A2119;
-  --hero-ink: #F3EBDD;
-  --hero-muted: #B9AE9C;
+  --hero-bg: #F3EBDD;
+  --hero-ink: #1F1B16;
+  --hero-muted: #5E5445;
+  --hero-accent: #B3202A;
+  --on-hero-accent: #FFFFFF;
 
   /* Compatibility Aliases */
   --bg-subtle: var(--surface);
@@ -490,6 +494,24 @@ summary:focus-visible {
   display: flex;
   align-items: center;
   gap: 14px;
+}
+
+.header-signin-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.header-signin-btn:hover {
+  background: var(--surface);
 }
 
 .points-badge-btn {
@@ -4364,15 +4386,21 @@ summary:focus-visible {
   margin-top: 4px;
   padding: 4px 12px;
   border-radius: var(--radius-pill);
-  border: 1px solid color-mix(in srgb, var(--hero-muted) 35%, transparent);
-  color: var(--hero-ink);
+  background: var(--hero-accent);
+  color: var(--on-hero-accent);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .home-hero-cta {
   flex-shrink: 0;
   white-space: nowrap;
+  background: var(--hero-accent);
+  color: var(--on-hero-accent);
+}
+
+.home-hero-cta:hover {
+  background: color-mix(in srgb, var(--hero-accent) 88%, var(--hero-ink));
 }
 
 /* Ask Bar */
@@ -4426,6 +4454,9 @@ summary:focus-visible {
   font-size: 13px;
   color: var(--accent);
   font-weight: 500;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
 }
 
 .home-ask-link:hover {
@@ -4473,6 +4504,12 @@ summary:focus-visible {
   color: var(--ink);
 }
 
+.home-stat-hint {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
 /* Info Tooltip Button */
 .info-tip-wrap {
   position: relative;
@@ -4481,21 +4518,32 @@ summary:focus-visible {
 }
 
 .info-tip-btn {
-  width: 20px;
-  height: 20px;
+  width: 44px;
+  height: 44px;
+  margin: -12px -12px -12px 0;
+  border: 0;
+  background: transparent;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.info-tip-circle {
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   border: 1px solid var(--line);
   background: var(--bg);
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   line-height: 1;
   display: grid;
   place-items: center;
-  cursor: pointer;
 }
 
-.info-tip-btn:hover {
+.info-tip-btn:hover .info-tip-circle {
   color: var(--ink);
   border-color: var(--muted);
 }
@@ -4673,10 +4721,17 @@ summary:focus-visible {
 
 .home-error-msg {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
   font-size: 14px;
   font-weight: 500;
+}
+
+.home-error-msg svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  margin-top: 2px;
 }
 
 .home-empty-box {
@@ -4748,7 +4803,26 @@ summary:focus-visible {
     width: 100%;
   }
   .home-stats-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .home-stat-card {
+    padding: 12px;
+    gap: 4px;
+  }
+  .home-stat-top {
+    gap: 2px;
+  }
+  .home-stat-label {
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+  .home-stat-card .info-tip-btn {
+    margin: -12px -14px -12px -12px;
+  }
+  .home-stat-value {
+    font-size: 24px;
   }
   .home-subject-row {
     grid-template-columns: 1fr auto;

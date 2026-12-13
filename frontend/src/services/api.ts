@@ -166,7 +166,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
       headers,
     });
   } catch {
-    throw new Error('Unable to connect to PADAM server. Please check your network connection.');
+    throw new Error("Can't reach the KTU AI server. Check your connection.");
   }
 
   if (!response.ok) {
@@ -186,7 +186,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
       } else if (response.status === 429) {
         errorMessage = 'Rate limit exceeded. Please wait a moment before trying again.';
       } else if (response.status >= 500) {
-        errorMessage = 'PADAM service is temporarily unavailable. Please try again shortly.';
+        errorMessage = 'KTU AI service is temporarily unavailable. Please try again shortly.';
       }
     }
 

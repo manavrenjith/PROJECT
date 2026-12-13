@@ -752,7 +752,7 @@ export default function Practice() {
 
                 {examResult.weak_topics && examResult.weak_topics.length > 0 && (
                   <div className="quiz-weak-banner">
-                    <strong>Needs Review:</strong> {examResult.weak_topics.join(', ')}. PADAM has fed these weak
+                    <strong>Needs Review:</strong> {examResult.weak_topics.join(', ')}. KTU AI has fed these weak
                     topics into your Progress intelligence and Adaptive Study Plan.
                   </div>
                 )}
@@ -1288,7 +1288,7 @@ export default function Practice() {
               <Icon name="target" />
               <h3>Authoritative KTU Exam Grounding</h3>
               <p>
-                PADAM evaluates and draws questions directly from official KTU syllabus documents and verified question papers.
+                KTU AI evaluates and draws questions directly from official KTU syllabus documents and verified question papers.
               </p>
             </div>
             <div>
@@ -1373,7 +1373,7 @@ export default function Practice() {
 
                 {quizResult.weak_topics && quizResult.weak_topics.length > 0 && (
                   <div className="quiz-weak-banner">
-                    <strong>Recommended for review:</strong> {quizResult.weak_topics.join(', ')}. PADAM will
+                    <strong>Recommended for review:</strong> {quizResult.weak_topics.join(', ')}. KTU AI will
                     automatically prioritize these topics in future daily study tasks.
                   </div>
                 )}
@@ -1623,7 +1623,7 @@ export default function Practice() {
                 <Icon name="spark" size={32} />
                 <h2>Check What You've Learned</h2>
                 <p>
-                  PADAM generates personalized knowledge checks grounded in your recent KTU questions, chats, and
+                  KTU AI generates personalized knowledge checks grounded in your recent KTU questions, chats, and
                   daily tasks.
                 </p>
 
@@ -1672,7 +1672,7 @@ export default function Practice() {
                 Topics missed in knowledge checks are recorded to prioritize review in your future daily tasks.
               </p>
             </div>
-            <Link to="/assistant">Ask PADAM in Assistant →</Link>
+            <Link to="/assistant">Ask KTU AI in Assistant →</Link>
           </aside>
         </div>
       )}

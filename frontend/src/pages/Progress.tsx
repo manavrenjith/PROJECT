@@ -4,6 +4,7 @@ import { useApp } from '../store/AppContext';
 import { Icon } from '../components/Icons';
 import { api, apiCache } from '../services/api';
 import { syllabusCovered, practiceAccuracy, studyStreak } from '../utils/metrics';
+import { isDevDemoMode, getDevDemoData } from '../mocks/demoDashboard';
 import type {
   ProgressOverview,
   SubjectProgressItem,
@@ -17,9 +18,15 @@ import type {
 
 export default function Progress() {
   const { user } = useApp();
-  const cachedOverview = apiCache.peek<ProgressOverview>('progress_overview');
-  const cachedSubjects = apiCache.peek<{ items: SubjectProgressItem[]; total: number }>('progress_subjects');
-  const cachedSummary = apiCache.peek<DashboardSummaryResponse>('dashboard_summary');
+  const demoData = useMemo(
+    () => (import.meta.env.DEV && isDevDemoMode() ? getDevDemoData() : null),
+    []
+  );
+  const cachedOverview = demoData?.overview ?? apiCache.peek<ProgressOverview>('progress_overview');
+  const cachedSubjects = demoData
+    ? { items: demoData.subjects, total: demoData.subjects.length }
+    : apiCache.peek<{ items: SubjectProgressItem[]; total: number }>('progress_subjects');
+  const cachedSummary = demoData?.summary ?? apiCache.peek<DashboardSummaryResponse>('dashboard_summary');
 
   const [loading, setLoading] = useState(!cachedOverview && !cachedSubjects);
   const [secondaryLoading, setSecondaryLoading] = useState(true);
@@ -33,8 +40,16 @@ export default function Progress() {
   const [studyPlan, setStudyPlan] = useState<AdaptiveStudyPlan | null>(null);
 
   useEffect(() => {
+    if (demoData) {
+      setOverview(demoData.overview);
+      setSubjects(demoData.subjects);
+      setRecentActivities(demoData.summary.recent_activity);
+      setLoading(false);
+      setSecondaryLoading(false);
+      return;
+    }
     loadProgress();
-  }, []);
+  }, [demoData]);
 
   async function loadProgress() {
     if (!apiCache.peek('progress_overview') && !apiCache.peek('progress_subjects')) {
@@ -188,7 +203,7 @@ export default function Progress() {
 
             <div className="metric-card">
               <Icon name="spark" />
-              <b>{coveredPct}%</b>
+              <b>{coveredPct !== null ? `${coveredPct}%` : '—'}</b>
               <span>Syllabus Covered</span>
               <small>{overview?.topics_studied ?? 0} topics studied</small>
             </div>
@@ -202,7 +217,7 @@ export default function Progress() {
 
             <div className="metric-card">
               <Icon name="flame" />
-              <b>{streak} day{streak === 1 ? '' : 's'}</b>
+              <b>{streak > 0 ? `${streak} day${streak === 1 ? '' : 's'}` : '—'}</b>
               <span>Study Streak</span>
               <small>{overview?.tasks_completed ?? 0} tasks completed</small>
             </div>
