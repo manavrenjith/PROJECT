@@ -147,7 +147,7 @@ async def import_pyq_extracts(
                 summary.skipped_missing_subject += 1
                 continue
 
-            raw_marks = (row.get("marks_resolved") or "").strip()
+            raw_marks = (row.get("marks_resolved") or row.get("marks") or "").strip()
             if not raw_marks.isdigit() or int(raw_marks) <= 0:
                 summary.skipped_invalid_marks += 1
                 continue

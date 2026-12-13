@@ -196,7 +196,11 @@ def cluster_questions(
 
             rep_text = members_sorted_desc[0]["question_text"]
             mods = sorted({m["module"] for m in members if m.get("module")})
-            marks_seen = sorted({m["marks_resolved"] for m in members if m.get("marks_resolved")})
+            marks_seen = sorted({
+                (m.get("marks_resolved") or m.get("marks") or "").strip()
+                for m in members
+                if (m.get("marks_resolved") or m.get("marks") or "").strip()
+            })
 
             seen_papers: List[str] = []
             for m in members_sorted_asc:
@@ -245,7 +249,7 @@ def cluster_questions(
                     "part": m["part"],
                     "question_no": m["question_no"],
                     "subpart": m["subpart"],
-                    "marks_resolved": m["marks_resolved"],
+                    "marks_resolved": (m.get("marks_resolved") or m.get("marks") or "").strip(),
                     "module": m["module"],
                     "question_text": m["question_text"],
                 })
@@ -256,8 +260,9 @@ def cluster_questions(
         for it in c_items:
             p = it["paper_label"]
             mod = it.get("module") or "<UNASSIGNED>"
+            raw_pts = (it.get("marks_resolved") or it.get("marks") or "").strip()
             try:
-                pts = int(it["marks_resolved"]) if it.get("marks_resolved") else 0
+                pts = int(raw_pts) if raw_pts else 0
             except ValueError:
                 pts = 0
             paper_mod_marks[p][mod] += pts
