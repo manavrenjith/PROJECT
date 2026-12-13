@@ -200,8 +200,7 @@ class ExamPracticeService:
                     return False
 
                 mod_filtered = [c for c in chunks if _matches_target_mod(c)]
-                if mod_filtered:
-                    chunks = mod_filtered
+                return mod_filtered
 
         return chunks
 
@@ -596,11 +595,11 @@ class ExamPracticeService:
                         else:
                             dc_stmt = dc_stmt.where(AcademicDocument.document_type.notin_(["pyq", "question_paper"]))
                         if target_module:
-                            mod_match = re.search(r"\b([1-5])\b", target_module)
+                            mod_match = re.search(r"\b([1-6])\b", target_module)
                             if mod_match:
                                 num = mod_match.group(1)
                                 dc_stmt = dc_stmt.where(
-                                    (func.cast(DocumentChunk.metadata_json, String).ilike(f"%{num}%"))
+                                    (func.cast(DocumentChunk.metadata_json, String).ilike(f"%Module {num}%"))
                                     | (AcademicDocument.title.ilike(f"%module{num}%"))
                                     | (AcademicDocument.title.ilike(f"%module {num}%"))
                                     | (AcademicDocument.title.ilike(f"%mod {num}%"))
@@ -631,7 +630,25 @@ class ExamPracticeService:
                         ]
 
                 if retrieved_chunks:
+                    retrieved_chunks = self._filter_retrieved_chunks(
+                        retrieved_chunks, subject.code, target_module, mode
+                    )
+                if retrieved_chunks:
                     self._context_cache[cache_key] = (now_ts, retrieved_chunks)
+
+            if not retrieved_chunks and target_module and mode != "PYQ_PRACTICE":
+                from app.services.structure_detector import get_structure_detector
+
+                norm_mod = str(get_structure_detector().normalize_module_str(target_module)) or target_module
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail={
+                        "code": "MODULE_NOTES_UNAVAILABLE",
+                        "message": f"No notes have been loaded for {norm_mod} of this subject yet.",
+                        "subject_code": subject.code,
+                        "module": norm_mod,
+                    },
+                )
 
             # 5B. Topic Grounding Validation: verify requested topic exists in academic material
             if target_topic and target_topic.strip():
