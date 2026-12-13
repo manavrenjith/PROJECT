@@ -160,6 +160,9 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true", help="Validate without modifying the database.")
     parser.add_argument("--reviewer", default=None, help="Fallback reviewer name if CSV reviewer_name is blank.")
     args = parser.parse_args()
+    from scripts._target_guard import guard_target
+
+    guard_target(write=not args.dry_run)
 
     summary = asyncio.run(
         import_reviews_from_csv(

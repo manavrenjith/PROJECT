@@ -76,6 +76,9 @@ def main() -> None:
     parser.add_argument("--per-concept-min", type=int, default=1, help="Minimum held-out items per concept.")
     parser.add_argument("--seed", type=int, default=42, help="Deterministic RNG seed.")
     args = parser.parse_args()
+    from scripts._target_guard import guard_target
+
+    guard_target(write=True)
 
     result = asyncio.run(
         run_freeze_heldout(

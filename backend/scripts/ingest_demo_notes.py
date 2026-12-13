@@ -349,6 +349,9 @@ def main() -> int:
     args = parser.parse_args()
 
     try:
+        from scripts._target_guard import guard_target
+
+        guard_target(database_url=args.database_url, write=True)
         res = asyncio.run(
             ingest_demo_notes(
                 subject_code=args.subject_code,

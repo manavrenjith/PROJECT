@@ -144,6 +144,9 @@ def main() -> int:
     )
     parser.add_argument("--dry-run", action="store_true", help="Validate without modifying DB rows.")
     args = parser.parse_args()
+    from scripts._target_guard import guard_target
+
+    guard_target(write=not args.dry_run)
 
     try:
         res = asyncio.run(

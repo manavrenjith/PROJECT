@@ -147,6 +147,9 @@ def main() -> None:
         help="Inspect rows and report counts without modifying the database.",
     )
     args = parser.parse_args()
+    from scripts._target_guard import guard_target
+
+    guard_target(write=not args.dry_run)
     summary = asyncio.run(backfill_answer_events(dry_run=args.dry_run))
     print_summary(summary)
 

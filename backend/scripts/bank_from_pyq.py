@@ -181,6 +181,9 @@ def main() -> None:
     parser.add_argument("--subject", default=None, help="Optional subject code or UUID filter.")
     parser.add_argument("--answers-csv", default=None, help="Optional CSV providing answers/key_points keyed by pyq_item_id.")
     args = parser.parse_args()
+    from scripts._target_guard import guard_target
+
+    guard_target(write=True)
 
     summary = asyncio.run(
         import_bank_from_pyq(

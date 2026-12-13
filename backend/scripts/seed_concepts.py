@@ -159,6 +159,9 @@ def print_summary(summary: SeedConceptsSummary) -> None:
 
 
 def main() -> None:
+    from scripts._target_guard import guard_target
+
+    guard_target(write=True)
     summary = asyncio.run(seed_concepts())
     print_summary(summary)
 

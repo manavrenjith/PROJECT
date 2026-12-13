@@ -403,6 +403,13 @@ def main() -> int:
 
     settings = get_settings()
     try:
+        from scripts._target_guard import guard_target
+
+        guard_target(
+            database_url=settings.DATABASE_URL,
+            write=args.i_know_this_is_dev,
+            app_env=settings.APP_ENV,
+        )
         assert_dev_database(
             settings.DATABASE_URL,
             i_know_this_is_dev=args.i_know_this_is_dev,

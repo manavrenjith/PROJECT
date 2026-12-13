@@ -29,6 +29,7 @@ from app.db.models.concept import Concept  # noqa: E402
 from app.db.models.subject import Subject  # noqa: E402
 from app.db.session import async_session_factory  # noqa: E402
 from app.services.concepts import normalize_canonical_key, normalize_module_label  # noqa: E402
+from scripts._target_guard import guard_target  # noqa: E402
 from scripts.seed_demo_student import assert_dev_database  # noqa: E402
 
 _REPO_ROOT = _BACKEND_DIR.parent
@@ -104,6 +105,7 @@ async def import_syllabus_concepts(
     draft_csv: Optional[Path] = None,
     apply_writes: bool = False,
     i_know_this_is_dev: bool = False,
+    allow_db_name: Optional[str] = None,
     db: Optional[AsyncSession] = None,
     database_url: Optional[str] = None,
     app_env: Optional[str] = None,
@@ -112,6 +114,14 @@ async def import_syllabus_concepts(
     settings = get_settings()
     eff_db_url = database_url if database_url is not None else settings.DATABASE_URL
     eff_app_env = app_env if app_env is not None else settings.APP_ENV
+
+    guard_target(
+        database_url=eff_db_url,
+        write=apply_writes,
+        require_demo_db=apply_writes,
+        allow_db_name=allow_db_name,
+        app_env=eff_app_env,
+    )
 
     if apply_writes:
         assert_dev_database(
@@ -224,6 +234,11 @@ def main() -> None:
         action="store_true",
         help="Required dev-DB safety acknowledgement when --yes is passed.",
     )
+    parser.add_argument(
+        "--allow-db-name",
+        default=None,
+        help="Override required padam_demo database name for --yes runs.",
+    )
     args = parser.parse_args()
 
     res = asyncio.run(
@@ -232,6 +247,7 @@ def main() -> None:
             draft_csv=args.draft_csv,
             apply_writes=args.yes,
             i_know_this_is_dev=args.i_know_this_is_dev,
+            allow_db_name=args.allow_db_name,
         )
     )
     mode = "DRY-RUN" if res.dry_run else "APPLIED"
