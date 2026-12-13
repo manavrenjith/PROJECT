@@ -442,7 +442,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                   borderRadius: 6,
                 }}
               >
-                ✕
+                <Icon name="close" size={18} />
               </button>
             </div>
 
@@ -590,7 +590,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                   borderRadius: 6,
                 }}
               >
-                ✕
+                <Icon name="close" size={18} />
               </button>
             </div>
 

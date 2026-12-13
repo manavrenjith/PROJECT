@@ -6708,3 +6708,223 @@ summary:focus-visible {
     border-top: 1px solid var(--line);
   }
 }
+
+/* ========================================================================== */
+/* Phase 6d: Unit Page & Leaderboard                                          */
+/* ========================================================================== */
+
+.unit-topics-card,
+.unit-empty-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.unit-empty-card {
+  padding: 24px;
+  display: grid;
+  gap: 14px;
+}
+
+.unit-empty-text {
+  margin: 0;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.unit-topic-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+  text-decoration: none;
+  color: var(--ink);
+  transition: background-color 0.15s ease;
+}
+
+.unit-topic-row:first-child {
+  border-top: 0;
+}
+
+.unit-topic-row:hover {
+  background: var(--tint);
+}
+
+.unit-topic-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.unit-topic-status.is-studied {
+  color: var(--success);
+}
+
+.unit-topic-status.is-unstudied {
+  color: var(--muted);
+}
+
+.unit-topic-info {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.unit-topic-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.unit-topic-sub {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.unit-topic-link-label {
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.unit-topic-chevron {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.lb-table-card,
+.lb-empty-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.lb-empty-card {
+  padding: 28px 24px;
+  text-align: center;
+}
+
+.lb-empty-card p {
+  margin: 0;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.lb-skeleton-row {
+  padding: 18px 20px;
+  border-top: 1px solid var(--line);
+}
+
+.lb-skeleton-row:first-child {
+  border-top: 0;
+}
+
+.lb-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.lb-table th {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.lb-table td {
+  padding: 12px 16px;
+  min-height: 56px;
+  height: 56px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.lb-table tbody tr:first-child td {
+  border-top: 0;
+}
+
+.lb-table tbody tr.is-current {
+  background: var(--tint);
+}
+
+.lb-rank-num {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: 18px;
+  color: var(--ink);
+}
+
+.lb-student-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.lb-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.lb-student-name {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lb-col-points,
+.lb-col-accuracy {
+  text-align: right;
+}
+
+.lb-col-points {
+  font-weight: 600;
+}
+
+.lb-sep-row td {
+  text-align: center;
+  color: var(--muted);
+  height: 36px;
+  padding: 4px 16px;
+}
+
+.lb-footer-note {
+  margin: 14px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+@media (max-width: 600px) {
+  .unit-topic-link-label {
+    display: none;
+  }
+
+  .lb-col-accuracy,
+  .lb-col-streak {
+    display: none;
+  }
+}

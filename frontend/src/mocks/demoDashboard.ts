@@ -461,7 +461,7 @@ export function getDevDemoBadgesData(): {
 export function getDevDemoLeaderboardData(): LeaderboardResponse {
   const entries = [
     { rank: 1, user_id: 'u2', username: 'Diya', display_name: 'Diya', semester: 'S7', branch: 'CSE', total_points: 540, current_streak: 9, quizzes_completed: 16, accuracy_pct: 84, is_current_user: false },
-    { rank: 2, user_id: 'u-1', username: 'Student', display_name: 'Student', semester: 'S7', branch: 'CSE', total_points: 420, current_streak: 6, quizzes_completed: 12, accuracy_pct: 71, is_current_user: true },
+    { rank: 2, user_id: 'u-1', username: 'Aarav', display_name: 'Aarav', semester: 'S7', branch: 'CSE', total_points: 420, current_streak: 6, quizzes_completed: 12, accuracy_pct: 71, is_current_user: true },
     { rank: 3, user_id: 'u3', username: 'Rohan', display_name: 'Rohan', semester: 'S7', branch: 'CSE', total_points: 380, current_streak: 4, quizzes_completed: 10, accuracy_pct: 68, is_current_user: false },
     { rank: 4, user_id: 'u4', username: 'Meera', display_name: 'Meera', semester: 'S7', branch: 'CSE', total_points: 310, current_streak: 3, quizzes_completed: 8, accuracy_pct: 65, is_current_user: false },
   ];
@@ -542,5 +542,33 @@ export function getDevDemoSubjectDetail(): {
     },
   ];
   return { subject, detail, documents };
+}
+
+export function getDevDemoUnitTopics(
+  _subjectId: string,
+  unitNumber: string
+): Array<{
+  topic: string;
+  module?: string;
+  activity_count: number;
+  quiz_count: number;
+  average_quiz_percentage: number | null;
+  needs_review: boolean;
+  last_activity_at?: string | null;
+}> {
+  const mod = `Module ${unitNumber}`;
+  const now = new Date().toISOString();
+  if (unitNumber === '1') {
+    return [
+      { topic: 'Intelligent Agents and Environments', module: mod, activity_count: 3, quiz_count: 2, average_quiz_percentage: 85, needs_review: false, last_activity_at: now },
+      { topic: 'Uninformed Search: BFS, DFS, and Iterative Deepening', module: mod, activity_count: 2, quiz_count: 1, average_quiz_percentage: 78, needs_review: false, last_activity_at: now },
+      { topic: 'Heuristic Search: A* and Admissibility', module: mod, activity_count: 0, quiz_count: 0, average_quiz_percentage: null, needs_review: false, last_activity_at: null },
+    ];
+  }
+  return [
+    { topic: 'Constraint Satisfaction Problems (CSP) Formulation', module: mod, activity_count: 4, quiz_count: 2, average_quiz_percentage: 82, needs_review: false, last_activity_at: now },
+    { topic: 'Arc Consistency (AC-3 Algorithm)', module: mod, activity_count: 2, quiz_count: 1, average_quiz_percentage: 68, needs_review: true, last_activity_at: now },
+    { topic: 'Backtracking Search with MRV and Forward Checking', module: mod, activity_count: 0, quiz_count: 0, average_quiz_percentage: null, needs_review: false, last_activity_at: null },
+  ];
 }
 
