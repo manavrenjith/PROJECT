@@ -35,7 +35,16 @@ def prepare_review_sheet(
         rows = list(csv.DictReader(f))
 
     med_low = [r for r in rows if (r.get("confidence") or "").lower() in {"medium", "low"}]
-    high_rows = [r for r in rows if (r.get("confidence") or "").lower() == "high"]
+    cross_rows = [
+        r for r in rows
+        if (r.get("cross_module_candidate") or "").strip()
+        and (r.get("confidence") or "").lower() == "high"
+    ]
+    high_rows = [
+        r for r in rows
+        if (r.get("confidence") or "").lower() == "high"
+        and not (r.get("cross_module_candidate") or "").strip()
+    ]
 
     rng = random.Random(seed)
     sampled_high = (
@@ -44,11 +53,12 @@ def prepare_review_sheet(
         else []
     )
 
-    selected = med_low + sampled_high
+    selected = med_low + cross_rows + sampled_high
     out_fields = list(rows[0].keys()) if rows else [
         "pyq_item_id", "course_code", "exam_year", "paper_code", "module",
         "question_no", "question_text", "suggested_concept_id",
         "suggested_concept_key", "suggested_concept_topic", "score", "confidence", "reason",
+        "cross_module_candidate",
     ]
     for extra in ("human_decision", "human_concept_key", "reviewer_notes"):
         if extra not in out_fields:
@@ -68,6 +78,7 @@ def prepare_review_sheet(
     return {
         "total_suggestions": len(rows),
         "medium_low_included": len(med_low),
+        "cross_module_high_included": len(cross_rows),
         "high_sampled": len(sampled_high),
         "review_sheet_rows": len(selected),
     }
