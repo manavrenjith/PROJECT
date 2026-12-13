@@ -254,17 +254,17 @@ def test_clustering_blocks_cross_module_and_key_term_conflicts(tmp_path: Path):
             "marks_resolved": "10", "question_text": "Write an algorithm to add two polynomials.", "has_figure": "false",
             "module": "Module 3", "module_source": "ktu_2019_rule",
         },
-        # Medium-similarity pair differing in key DS word (BFS vs DFS) in same module -> must NOT merge
+        # Medium-similarity AND >= 0.80 high-similarity pairs differing in key DS word (BFS vs DFS) -> must NOT merge
         {
             "course_code": "CST201", "paper_label": "December 2020", "exam_month": "December", "exam_year": "2020",
             "scheme_printed": "2019", "part": "B", "question_no": "17", "subpart": "a", "marks_raw": "10",
-            "marks_resolved": "10", "question_text": "Explain BFS traversal on a graph with example.", "has_figure": "false",
+            "marks_resolved": "10", "question_text": "Write an algorithm to perform BFS traversal on a graph with example.", "has_figure": "false",
             "module": "Module 4", "module_source": "ktu_2019_rule",
         },
         {
             "course_code": "CST201", "paper_label": "December 2021", "exam_month": "December", "exam_year": "2021",
             "scheme_printed": "2019", "part": "B", "question_no": "17", "subpart": "a", "marks_raw": "10",
-            "marks_resolved": "10", "question_text": "Explain DFS traversal on a graph with example.", "has_figure": "false",
+            "marks_resolved": "10", "question_text": "Write an algorithm to perform DFS traversal on a graph with example.", "has_figure": "false",
             "module": "Module 4", "module_source": "ktu_2019_rule",
         },
     ]
@@ -338,3 +338,53 @@ async def test_numbered_review_sheet_choices_ok_number_and_zero(tmp_path: Path):
         assert q1.concept_id == c1.id
         assert q2.concept_id == c2.id
         assert q3.concept_id is None
+
+
+@pytest.mark.asyncio
+async def test_import_sets_part_b_choice_group_and_effective_marks_20_per_module(tmp_path: Path):
+    from app.services.exam_weights import compute_concept_weights
+
+    content_dir = tmp_path / "content"
+    extracts_dir = content_dir / "CST201" / "pyq" / "extracts"
+    parsed_dir = content_dir / "_parsed"
+    extracts_dir.mkdir(parents=True)
+    (extracts_dir / "batch1.txt").write_text(
+        "===== PAPER 1: CST201_December_2020.pdf =====\n" + _make_ktu_paper_text(month_year="December 2020"),
+        encoding="utf-8",
+    )
+    run_parse_pyq(content_dir, parsed_dir)
+    cluster_questions(parsed_dir)
+
+    async with async_session_factory() as db:
+        subj = Subject(branch="CSE", semester="S3", code="CST201", name="Data Structures")
+        db.add(subj)
+        await db.flush()
+        c_m1 = Concept(subject_id=subj.id, module="Module 1", topic="M1 Concept", canonical_key="cst201.m1.c")
+        db.add(c_m1)
+        await db.commit()
+
+        await import_pyq_extracts(
+            parsed_dir,
+            apply_writes=True,
+            i_know_this_is_dev=True,
+            db=db,
+            database_url="sqlite+aiosqlite:///:memory:",
+            app_env="test",
+        )
+
+        items = (await db.execute(select(PyqItem).where(PyqItem.subject_id == subj.id))).scalars().all()
+        assert len(items) == 30
+        assert all(it.choice_group is None for it in items if it.part == "A")
+        assert all(it.choice_group == f"PART_B_{it.module}" for it in items if it.part == "B")
+
+        # Assign all Module 1 items (6 Part A + 28 Part B raw = 34 raw) to c_m1
+        for it in items:
+            if it.module == "Module 1":
+                it.concept_id = c_m1.id
+        await db.commit()
+
+        weights = await compute_concept_weights(db, subj.id, only_reviewed=False)
+        assert weights.total_marks == 100.0  # 5 modules x 20 effective marks
+        assert weights.tagged_marks == 20.0  # 6 (Part A) + 14 (half of 28 Part B)
+        assert len(weights.concepts) == 1
+        assert weights.concepts[0].total_effective_marks == 20.0
