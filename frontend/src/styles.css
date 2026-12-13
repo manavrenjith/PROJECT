@@ -5628,20 +5628,22 @@ summary:focus-visible {
 }
 
 .ui-page {
-  max-width: 960px;
+  width: 100%;
+  max-width: 1040px;
   margin: 0 auto;
   padding: 32px 40px;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 24px;
 }
 
 .ui-page.is-wide {
-  max-width: 1120px;
+  max-width: 1200px;
 }
 
 .ui-page.is-narrow {
-  max-width: 640px;
+  max-width: 720px;
 }
 
 .ui-page-header {
