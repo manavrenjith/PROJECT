@@ -22,6 +22,7 @@ export default function Segmented<T extends string = string>({
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const btnRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const [hasLeftOverflow, setHasLeftOverflow] = useState(false);
   const [hasRightOverflow, setHasRightOverflow] = useState(false);
   const itemRole = role === 'radiogroup' ? 'radio' : 'tab';
 
@@ -30,6 +31,7 @@ export default function Segmented<T extends string = string>({
     if (!el) return;
     function updateOverflow() {
       if (!el) return;
+      setHasLeftOverflow(el.scrollLeft > 4);
       setHasRightOverflow(el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
     }
     updateOverflow();
@@ -42,17 +44,33 @@ export default function Segmented<T extends string = string>({
   }, [options.length]);
 
   useEffect(() => {
+    const container = trackRef.current;
     const activeIdx = options.findIndex((o) => o.value === value);
     const activeBtn = activeIdx >= 0 ? btnRefs.current[activeIdx] : null;
-    if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
+    if (container && activeBtn) {
       const reduced =
         typeof window !== 'undefined' &&
         window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      activeBtn.scrollIntoView({
-        block: 'nearest',
-        inline: 'center',
-        behavior: reduced ? 'auto' : 'smooth',
-      });
+      const margin = 16;
+      const btnLeft = activeBtn.offsetLeft;
+      const btnRight = btnLeft + activeBtn.offsetWidth;
+      const viewLeft = container.scrollLeft;
+      const viewRight = viewLeft + container.clientWidth;
+      let targetLeft: number | null = null;
+      if (btnLeft < viewLeft + margin) {
+        targetLeft = Math.max(0, btnLeft - margin);
+      } else if (btnRight > viewRight - margin) {
+        targetLeft = Math.min(
+          container.scrollWidth - container.clientWidth,
+          btnRight - container.clientWidth + margin
+        );
+      }
+      if (targetLeft !== null && typeof container.scrollTo === 'function') {
+        container.scrollTo({
+          left: targetLeft,
+          behavior: reduced ? 'auto' : 'smooth',
+        });
+      }
     }
   }, [value, options]);
 
@@ -77,7 +95,7 @@ export default function Segmented<T extends string = string>({
   return (
     <div
       ref={trackRef}
-      className={`ui-segmented ${hasRightOverflow ? 'has-right-fade' : ''} ${className}`.trim()}
+      className={`ui-segmented${hasLeftOverflow ? ' has-left-fade' : ''}${hasRightOverflow ? ' has-right-fade' : ''}${className ? ` ${className}` : ''}`}
       role={role}
       aria-label={ariaLabel}
     >

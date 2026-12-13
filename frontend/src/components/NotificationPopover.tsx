@@ -296,7 +296,7 @@ export default function NotificationPopover() {
                       }}
                     >
                       <Icon
-                        name={isBadge ? 'award' : isDaily ? 'checkCircle' : 'bell'}
+                        name={isBadge ? 'award' : isDaily ? 'check' : 'bell'}
                         size={17}
                       />
                     </div>
@@ -306,29 +306,32 @@ export default function NotificationPopover() {
                       <div
                         style={{
                           display: 'flex',
-                          alignItems: 'center',
+                          alignItems: 'flex-start',
                           justifyContent: 'space-between',
                           marginBottom: 3,
-                          gap: 6,
+                          gap: 8,
                         }}
                       >
                         <span
                           style={{
                             fontWeight: item.is_read ? 600 : 700,
                             fontSize: 13,
-                            color: 'var(--text)',
+                            color: 'var(--ink)',
+                            display: '-webkit-box',
+                            WebkitLineClamp: 2,
+                            WebkitBoxOrient: 'vertical',
                             overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
+                            lineHeight: 1.35,
                           }}
                         >
                           {item.title}
                         </span>
                         <span
                           style={{
-                            fontSize: 11,
+                            fontSize: 12,
                             color: 'var(--muted)',
                             flexShrink: 0,
+                            lineHeight: 1.35,
                           }}
                         >
                           {formatTime(item.created_at)}

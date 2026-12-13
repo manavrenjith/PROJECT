@@ -2027,6 +2027,18 @@ summary:focus-visible {
   color: var(--ink);
 }
 
+.markdown-code-pre:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+@media (max-width: 600px) {
+  .markdown-code-pre {
+    mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
+    -webkit-mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
+  }
+}
+
 .markdown-code-pre code {
   background: transparent;
   padding: 0;
@@ -5741,8 +5753,18 @@ summary:focus-visible {
 }
 
 .ui-segmented.has-right-fade {
-  mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
-  -webkit-mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
+  -webkit-mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
+}
+
+.ui-segmented.has-left-fade {
+  mask-image: linear-gradient(to right, transparent, black 24px);
+  -webkit-mask-image: linear-gradient(to right, transparent, black 24px);
+}
+
+.ui-segmented.has-left-fade.has-right-fade {
+  mask-image: linear-gradient(to right, transparent, black 24px, black calc(100% - 24px), transparent);
+  -webkit-mask-image: linear-gradient(to right, transparent, black 24px, black calc(100% - 24px), transparent);
 }
 
 .ui-segmented::-webkit-scrollbar {
@@ -6684,18 +6706,7 @@ summary:focus-visible {
   }
 
   .practice-prev-btn {
-    border-color: transparent;
-    background: transparent;
-    justify-content: flex-start;
-    padding-left: 4px;
-  }
-
-  .practice-prev-desktop {
-    display: none;
-  }
-
-  .practice-prev-mobile {
-    display: inline;
+    justify-content: center;
   }
 
   .practice-q-answered {
@@ -6960,7 +6971,7 @@ summary:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 
 .history-card-title {
@@ -7035,12 +7046,12 @@ summary:focus-visible {
   color: var(--muted);
 }
 
-.practice-review-full-q {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 500;
-  line-height: 1.5;
-  color: var(--ink);
+.practice-review-trigger[aria-expanded='true'] .practice-review-qtext {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+  display: block;
+  -webkit-line-clamp: unset;
 }
 
 @media (max-width: 480px) {

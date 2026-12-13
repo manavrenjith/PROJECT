@@ -31,7 +31,7 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
           {copied ? 'Copied' : 'Copy'}
         </button>
       </div>
-      <pre tabIndex={0} aria-label="Code" className="markdown-code-pre">
+      <pre tabIndex={0} aria-label="Code, scrollable" className="markdown-code-pre">
         <code>{code}</code>
       </pre>
     </div>

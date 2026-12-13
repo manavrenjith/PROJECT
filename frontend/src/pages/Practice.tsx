@@ -151,7 +151,6 @@ function PracticeResultsView({
 
                 {isExpanded && (
                   <div className="practice-review-body">
-                    <p className="practice-review-full-q">{r.question_text}</p>
                     <div className="practice-review-answers">
                       <div className="practice-review-col">
                         <div className="practice-review-col-label">Your answer</div>
@@ -204,9 +203,12 @@ function PracticeResultsView({
   );
 }
 
-function formatHistoryMode(mode: string): string {
-  const clean = (mode || '').replace(/_/g, ' ').toLowerCase();
-  return clean ? clean.charAt(0).toUpperCase() + clean.slice(1) : 'Practice';
+function formatHistoryMode(mode: string, sourceType?: string | null): string {
+  const m = (mode || '').toUpperCase();
+  if (m === 'PYQ_PRACTICE' || sourceType === 'PYQ') return 'PYQ practice';
+  if (m === 'MODULE_PRACTICE') return 'Module practice';
+  if (m === 'WEAK_TOPIC_PRACTICE') return 'Weak topic practice';
+  return 'Subject practice';
 }
 
 export default function Practice() {
@@ -941,7 +943,7 @@ export default function Practice() {
 
                   {confirmUnanswered && (
                     <p className="practice-confirm-note" role="status">
-                      {examAnsweredCount} of {examPractice.questions.length} answered, submit anyway?
+                      You've answered {examAnsweredCount} of {examPractice.questions.length}. Submit anyway?
                     </p>
                   )}
 
@@ -953,13 +955,14 @@ export default function Practice() {
                       onClick={() => setExamIndex((i) => Math.max(0, i - 1))}
                     >
                       <Icon name="chevronLeft" size={15} />
-                      <span className="practice-prev-desktop">Previous</span>
-                      <span className="practice-prev-mobile">Back</span>
+                      <span>Previous</span>
                     </button>
 
-                    <span className="practice-q-answered">
-                      {examAnsweredCount} of {examPractice.questions.length} answered
-                    </span>
+                    {!confirmUnanswered && (
+                      <span className="practice-q-answered">
+                        {examAnsweredCount} of {examPractice.questions.length} answered
+                      </span>
+                    )}
 
                     {examIndex < examPractice.questions.length - 1 ? (
                       <button
@@ -1316,9 +1319,9 @@ export default function Practice() {
             )}
           </section>
 
-          {(!examPractice || examResult) && (
+          {!examPractice && (
             <p style={{ margin: '14px 0 0', fontSize: 13, color: 'var(--muted)' }}>
-              Scored on the server against KTU marking keys. Results update your weak topics.
+              Marked against KTU marking keys.
             </p>
           )}
         </div>
@@ -1499,7 +1502,7 @@ export default function Practice() {
 
                 {confirmQuizUnanswered && (
                   <p className="practice-confirm-note" role="status">
-                    {quizAnsweredCount} of {quiz.questions.length} answered, submit anyway?
+                    You've answered {quizAnsweredCount} of {quiz.questions.length}. Submit anyway?
                   </p>
                 )}
 
@@ -1511,13 +1514,14 @@ export default function Practice() {
                     onClick={() => setQuizIndex((i) => Math.max(0, i - 1))}
                   >
                     <Icon name="chevronLeft" size={15} />
-                    <span className="practice-prev-desktop">Previous</span>
-                    <span className="practice-prev-mobile">Back</span>
+                    <span>Previous</span>
                   </button>
 
-                  <span className="practice-q-answered">
-                    {quizAnsweredCount} of {quiz.questions.length} answered
-                  </span>
+                  {!confirmQuizUnanswered && (
+                    <span className="practice-q-answered">
+                      {quizAnsweredCount} of {quiz.questions.length} answered
+                    </span>
+                  )}
 
                   {quizIndex < quiz.questions.length - 1 ? (
                     <button
@@ -1608,7 +1612,7 @@ export default function Practice() {
                   year: 'numeric',
                 });
                 const titleText = `${item.subject_code ? `${item.subject_code} — ` : ''}${item.title}`;
-                const metaText = `${formatHistoryMode(item.mode)} · ${item.question_count} questions · ${formattedDate}`;
+                const metaText = `${formatHistoryMode(item.mode, item.source_type)} · ${item.question_count} questions · ${formattedDate}`;
                 return (
                   <div key={item.id} className="history-row">
                     <div className="history-icon">

@@ -83,7 +83,7 @@ export default function Unit() {
         ]}
       />
       <PageHeader
-        eyebrow={moduleName}
+        eyebrow={subjectCode}
         title={moduleTitle}
         description={subjectName}
         actions={
@@ -111,13 +111,15 @@ export default function Unit() {
           {topics.map((t) => {
             const studied = (t.activity_count ?? 0) > 0;
             const subtitleParts: string[] = [];
-            if (t.activity_count > 0) {
+            if (studied) {
               subtitleParts.push(
                 `${t.activity_count} ${t.activity_count === 1 ? 'activity' : 'activities'}`
               );
-            }
-            if (t.average_quiz_percentage != null) {
-              subtitleParts.push(`${Math.round(t.average_quiz_percentage)}% accuracy`);
+              if (t.average_quiz_percentage != null) {
+                subtitleParts.push(`${Math.round(t.average_quiz_percentage)}% accuracy`);
+              }
+            } else {
+              subtitleParts.push('Not started');
             }
             return (
               <Link
@@ -127,16 +129,13 @@ export default function Unit() {
               >
                 <span
                   className={`unit-topic-status ${studied ? 'is-studied' : 'is-unstudied'}`}
+                  aria-label={studied ? 'Studied' : 'Not started'}
                 >
                   <Icon name={studied ? 'checkMark' : 'circle'} size={16} />
-                  {!studied && <span className="unit-topic-status-label">Not started</span>}
-                  {studied && <span className="sr-only">Studied</span>}
                 </span>
                 <span className="unit-topic-info">
                   <span className="unit-topic-title">{t.topic}</span>
-                  {subtitleParts.length > 0 && (
-                    <span className="unit-topic-sub">{subtitleParts.join(' · ')}</span>
-                  )}
+                  <span className="unit-topic-sub">{subtitleParts.join(' · ')}</span>
                 </span>
                 <span className="unit-topic-link-label">Ask assistant</span>
                 <Icon name="chevronRight" size={16} className="unit-topic-chevron" />

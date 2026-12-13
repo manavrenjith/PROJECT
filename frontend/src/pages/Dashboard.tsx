@@ -188,10 +188,12 @@ export default function Dashboard() {
       ]
         .filter(Boolean)
         .join(' ');
+      const modMatch = (recentActivity.module || '').match(/(\d+)/);
+      const modLabel = modMatch ? `Module ${modMatch[1]}` : recentActivity.module;
       return {
         eyebrow: 'Pick up where you left off',
-        title: formatModuleTitle(recentActivity.module, topicTitle),
-        meta: `${subjLine ? `${subjLine} · ` : ''}about 15 min`,
+        title: topicTitle,
+        meta: [subjLine, modLabel, 'about 15 min'].filter(Boolean).join(' · '),
         ctaLabel: 'Resume',
         to: `/assistant?topic=${encodeURIComponent(topicTitle)}`,
       };
