@@ -234,3 +234,107 @@ async def test_cross_module_candidate_flagging_and_dry_run_import(tmp_path: Path
         prepare_review_sheet(sug_csv, sheet_csv, high_sample_size=5, seed=42)
         sheet_rows = _read_csv(sheet_csv)
         assert any(r["question_no"] == "1" and r["cross_module_candidate"] for r in sheet_rows)
+
+
+def test_clustering_blocks_cross_module_and_key_term_conflicts(tmp_path: Path):
+    parsed_dir = tmp_path / "_parsed"
+    parsed_dir.mkdir()
+    draft_path = parsed_dir / "pyq_items_draft.csv"
+    rows = [
+        # Identical wording in Module 2 vs Module 3 -> must NOT merge across modules
+        {
+            "course_code": "CST201", "paper_label": "December 2020", "exam_month": "December", "exam_year": "2020",
+            "scheme_printed": "2019", "part": "B", "question_no": "13", "subpart": "a", "marks_raw": "10",
+            "marks_resolved": "10", "question_text": "Write an algorithm to add two polynomials.", "has_figure": "false",
+            "module": "Module 2", "module_source": "ktu_2019_rule",
+        },
+        {
+            "course_code": "CST201", "paper_label": "December 2021", "exam_month": "December", "exam_year": "2021",
+            "scheme_printed": "2019", "part": "B", "question_no": "16", "subpart": "a", "marks_raw": "10",
+            "marks_resolved": "10", "question_text": "Write an algorithm to add two polynomials.", "has_figure": "false",
+            "module": "Module 3", "module_source": "ktu_2019_rule",
+        },
+        # Medium-similarity pair differing in key DS word (BFS vs DFS) in same module -> must NOT merge
+        {
+            "course_code": "CST201", "paper_label": "December 2020", "exam_month": "December", "exam_year": "2020",
+            "scheme_printed": "2019", "part": "B", "question_no": "17", "subpart": "a", "marks_raw": "10",
+            "marks_resolved": "10", "question_text": "Explain BFS traversal on a graph with example.", "has_figure": "false",
+            "module": "Module 4", "module_source": "ktu_2019_rule",
+        },
+        {
+            "course_code": "CST201", "paper_label": "December 2021", "exam_month": "December", "exam_year": "2021",
+            "scheme_printed": "2019", "part": "B", "question_no": "17", "subpart": "a", "marks_raw": "10",
+            "marks_resolved": "10", "question_text": "Explain DFS traversal on a graph with example.", "has_figure": "false",
+            "module": "Module 4", "module_source": "ktu_2019_rule",
+        },
+    ]
+    with draft_path.open("w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+        w.writeheader()
+        w.writerows(rows)
+
+    res = cluster_questions(parsed_dir)
+    assert res["families"] == 4  # None of the 4 items merged
+    rev = _read_csv(parsed_dir / "family_review.csv")
+    assert any(r["suggested_action"].startswith("conflict_guard:") for r in rev)
+
+
+@pytest.mark.asyncio
+async def test_numbered_review_sheet_choices_ok_number_and_zero(tmp_path: Path):
+    from scripts.apply_pyq_concept_reviews import apply_concept_reviews
+    from scripts.prepare_pyq_concept_review import format_module_options
+
+    async with async_session_factory() as db:
+        subj = Subject(branch="CSE", semester="S3", code="CST201", name="Data Structures")
+        db.add(subj)
+        await db.flush()
+        c1 = Concept(subject_id=subj.id, module="Module 1", topic="System Life Cycle", canonical_key="cst201.m1.slc")
+        c2 = Concept(subject_id=subj.id, module="Module 1", topic="Asymptotic Notation", canonical_key="cst201.m1.asymp")
+        db.add_all([c1, c2])
+        await db.flush()
+
+        q1 = PyqItem(subject_id=subj.id, exam_year=2020, part="A", module="Module 1", question_no="1", marks=3, question_text="Q1", review_status="DRAFT")
+        q2 = PyqItem(subject_id=subj.id, exam_year=2020, part="A", module="Module 1", question_no="2", marks=3, question_text="Q2", review_status="DRAFT")
+        q3 = PyqItem(subject_id=subj.id, exam_year=2021, part="A", module="Module 1", question_no="1", marks=3, question_text="Q3", review_status="DRAFT")
+        db.add_all([q1, q2, q3])
+        await db.commit()
+
+        opts_str = format_module_options([(c1.canonical_key, c1.topic), (c2.canonical_key, c2.topic)])
+        sug_csv = tmp_path / "suggestions.csv"
+        sheet_csv = tmp_path / "review_sheet.csv"
+        sug_rows = [
+            {"pyq_item_id": str(q1.id), "module": "Module 1", "suggested_concept_id": str(c1.id), "suggested_concept_key": c1.canonical_key, "suggested_concept_topic": c1.topic, "confidence": "medium", "score": "0.60", "cross_module_candidate": ""},
+            {"pyq_item_id": str(q2.id), "module": "Module 1", "suggested_concept_id": str(c1.id), "suggested_concept_key": c1.canonical_key, "suggested_concept_topic": c1.topic, "confidence": "medium", "score": "0.60", "cross_module_candidate": ""},
+            {"pyq_item_id": str(q3.id), "module": "Module 1", "suggested_concept_id": str(c1.id), "suggested_concept_key": c1.canonical_key, "suggested_concept_topic": c1.topic, "confidence": "medium", "score": "0.60", "cross_module_candidate": ""},
+        ]
+        with sug_csv.open("w", encoding="utf-8", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=list(sug_rows[0].keys()))
+            w.writeheader()
+            w.writerows(sug_rows)
+
+        prepare_review_sheet(sug_csv, sheet_csv, module_options={"Module 1": opts_str})
+        sheet_rows = _read_csv(sheet_csv)
+        sheet_rows[0]["reviewer_choice"] = "ok"  # approve c1
+        sheet_rows[1]["reviewer_choice"] = "2"   # change to c2
+        sheet_rows[2]["reviewer_choice"] = "0"   # reject -> None
+        with sheet_csv.open("w", encoding="utf-8", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=list(sheet_rows[0].keys()))
+            w.writeheader()
+            w.writerows(sheet_rows)
+
+        res = await apply_concept_reviews(
+            sug_csv,
+            sheet_csv,
+            apply_writes=True,
+            i_know_this_is_dev=True,
+            db=db,
+            database_url="sqlite+aiosqlite:///:memory:",
+            app_env="test",
+        )
+        assert res["applied_explicit"] == 2
+        await db.refresh(q1)
+        await db.refresh(q2)
+        await db.refresh(q3)
+        assert q1.concept_id == c1.id
+        assert q2.concept_id == c2.id
+        assert q3.concept_id is None
