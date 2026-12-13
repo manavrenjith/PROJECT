@@ -2278,13 +2278,6 @@ summary:focus-visible {
   font-size: 13px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .assistant-thinking-dots i {
-    animation: none;
-    opacity: 0.7;
-  }
-}
-
 @media (max-width: 600px) {
   .composer-hint {
     display: none;
@@ -4991,7 +4984,7 @@ summary:focus-visible {
   border-radius: var(--radius-pill);
   background: var(--accent);
   width: var(--bar-width, 0%);
-  animation: home-bar-grow 600ms ease-out forwards;
+  animation: home-bar-grow 400ms ease-out forwards;
 }
 
 @keyframes home-bar-grow {
@@ -5083,17 +5076,6 @@ summary:focus-visible {
   margin: 0;
   color: var(--muted);
   font-size: 14px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .home-subject-bar-fill {
-    animation: none;
-    width: var(--bar-width, 0%);
-  }
-
-  .skeleton-block {
-    animation: none;
-  }
 }
 
 /* Responsive Breakpoints (Phase 2) */
@@ -5983,12 +5965,6 @@ summary:focus-visible {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .sidebar {
-    transition: none;
-  }
-}
-
 /* --------------------------------------------------------------------------
    Phase 5b: Assistant Shell, SubjectDetails, Badges, Settings
    -------------------------------------------------------------------------- */
@@ -6321,7 +6297,7 @@ summary:focus-visible {
   height: 100%;
   background: var(--accent);
   border-radius: 999px;
-  transition: width 0.25s ease;
+  transition: width 400ms ease-out;
 }
 
 .practice-q-meta-row {
@@ -6631,11 +6607,38 @@ summary:focus-visible {
   transform: rotate(180deg);
 }
 
+@keyframes expand-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.notification-popover {
+  animation: popover-in 160ms ease-out;
+}
+
 .practice-review-body {
   padding: 14px 18px 18px;
   border-top: 1px solid var(--line);
   display: grid;
   gap: 14px;
+  animation: expand-in 160ms ease-out;
 }
 
 .practice-review-answers {
@@ -7237,4 +7240,19 @@ summary:focus-visible {
   -webkit-box-orient: vertical;
   overflow: hidden;
   margin-top: 2px;
+}
+
+/* ========================================================================== */
+/* Phase 7d: Global Reduced Motion                                            */
+/* ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
