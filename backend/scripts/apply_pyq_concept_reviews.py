@@ -1,5 +1,10 @@
 """Apply human concept-review decisions and gate bulk-acceptance of high-confidence rows.
 
+Supports the simplified `reviewer_choice` column:
+  - 'ok' -> accept suggested concept
+  - '1'..'N' -> pick Nth concept from `module_concepts_numbered`
+  - '0' -> none of these (reject, leave concept_id=None)
+
 Reuses Wilson 95% lower-bound gate thresholds from app.learner.triage
 (BULK_APPROVE_MIN_SAMPLES=30, BULK_APPROVE_MIN_WILSON_LOW=0.80).
 Dry-run by default; --yes requires scripts/_target_guard.py.
@@ -15,10 +20,11 @@ from __future__ import annotations
 import argparse
 import asyncio
 import csv
+import re
 import sys
 import uuid
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -39,6 +45,36 @@ from scripts.seed_demo_student import assert_dev_database  # noqa: E402
 _REPO_ROOT = _BACKEND_DIR.parent
 DEFAULT_SUGGESTIONS = _REPO_ROOT / "content" / "2019" / "CS" / "S3" / "_parsed" / "pyq_concept_suggestions.csv"
 DEFAULT_REVIEW_SHEET = _REPO_ROOT / "content" / "2019" / "CS" / "S3" / "_parsed" / "pyq_concept_review_sheet.csv"
+
+
+def _parse_numbered_options(numbered_str: str) -> Dict[str, str]:
+    """Parse '1: cst201.m1.slc (Topic) | 2: ...' into {'1': 'cst201.m1.slc', ...}."""
+    mapping: Dict[str, str] = {}
+    for part in (numbered_str or "").split("|"):
+        m = re.match(r"^\s*(\d+)\s*:\s*([^\s(]+)", part.strip())
+        if m:
+            mapping[m.group(1)] = m.group(2).strip().lower()
+    return mapping
+
+
+def _resolve_review_action(row: Dict[str, str]) -> Tuple[str, str]:
+    """Return (action, target_concept_key_or_empty) where action in {'approve','change','reject',''}."""
+    choice = (row.get("reviewer_choice") or "").strip().lower()
+    if choice:
+        if choice == "ok":
+            return "approve", ""
+        if choice == "0":
+            return "reject", ""
+        if choice.isdigit():
+            opts = _parse_numbered_options(row.get("module_concepts_numbered") or "")
+            key = opts.get(choice, "")
+            return ("change", key) if key else ("", "")
+
+    # Backward-compatible fallback for human_decision / human_concept_key
+    dec = (row.get("human_decision") or "").strip().lower()
+    if dec in {"approve", "change", "reject"}:
+        return dec, (row.get("human_concept_key") or "").strip().lower()
+    return "", ""
 
 
 async def apply_concept_reviews(
@@ -78,13 +114,14 @@ async def apply_concept_reviews(
         reviews = list(csv.DictReader(f))
 
     # Compute high-confidence agreement rate + Wilson 95% lower bound
-    high_reviewed = [
-        r for r in reviews
+    high_actions = [
+        _resolve_review_action(r)[0]
+        for r in reviews
         if (r.get("confidence") or "").lower() == "high"
-        and (r.get("human_decision") or "").strip().lower() in {"approve", "change", "reject"}
     ]
-    high_n = len(high_reviewed)
-    high_agreed = sum(1 for r in high_reviewed if r["human_decision"].strip().lower() == "approve")
+    high_actions = [a for a in high_actions if a in {"approve", "change", "reject"}]
+    high_n = len(high_actions)
+    high_agreed = sum(1 for a in high_actions if a == "approve")
     agreement_rate = (high_agreed / high_n) if high_n > 0 else 0.0
     wilson_low, _ = wilson_interval(high_agreed, high_n) if high_n > 0 else (0.0, 0.0)
     gate_passed = high_n >= min_samples and wilson_low >= min_wilson_low
@@ -96,24 +133,28 @@ async def apply_concept_reviews(
         }
         applied_explicit = 0
         bulk_accepted_high = 0
-
-        # Apply explicit human decisions
         reviewed_ids = set()
+
         for r in reviews:
-            dec = (r.get("human_decision") or "").strip().lower()
-            if dec not in {"approve", "change", "reject"}:
+            action, target_key = _resolve_review_action(r)
+            if not action:
                 continue
-            pid = uuid.UUID(r["pyq_item_id"])
+            try:
+                pid = uuid.UUID(r["pyq_item_id"])
+            except ValueError:
+                continue
             reviewed_ids.add(pid)
-            if dec == "reject":
+            if action == "reject":
                 continue
+
             target_cid: Optional[uuid.UUID] = None
-            if dec == "approve" and r.get("suggested_concept_id"):
+            if action == "approve" and r.get("suggested_concept_id"):
                 target_cid = uuid.UUID(r["suggested_concept_id"])
-            elif dec == "change":
-                c_obj = concepts_by_key.get((r.get("human_concept_key") or "").strip().lower())
+            elif action == "change" and target_key:
+                c_obj = concepts_by_key.get(target_key)
                 if c_obj is not None:
                     target_cid = c_obj.id
+
             if target_cid is not None:
                 applied_explicit += 1
                 if apply_writes:
@@ -121,12 +162,14 @@ async def apply_concept_reviews(
                     if item is not None:
                         item.concept_id = target_cid
 
-        # Bulk-accept remaining high-confidence suggestions ONLY if Wilson gate passes
         if gate_passed:
             for s in suggestions:
                 if (s.get("confidence") or "").lower() != "high":
                     continue
-                pid = uuid.UUID(s["pyq_item_id"])
+                try:
+                    pid = uuid.UUID(s["pyq_item_id"])
+                except ValueError:
+                    continue
                 if pid in reviewed_ids or not s.get("suggested_concept_id"):
                     continue
                 bulk_accepted_high += 1
