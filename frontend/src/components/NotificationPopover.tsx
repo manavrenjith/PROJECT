@@ -4,6 +4,7 @@ import { useApp } from '../store/AppContext';
 import { api, apiCache } from '../services/api';
 import { Icon } from './Icons';
 import Chip from './Chip';
+import { isDevDemoMode, getDevDemoNotifications } from '../mocks/demoDashboard';
 import type { NotificationItem, NotificationListResponse } from '../types';
 
 export default function NotificationPopover() {
@@ -47,6 +48,12 @@ export default function NotificationPopover() {
 
   // Initial load
   useEffect(() => {
+    if (import.meta.env.DEV && isDevDemoMode()) {
+      const demo = getDevDemoNotifications();
+      setNotifications(demo.items);
+      setUnreadCount(demo.unread_count);
+      return;
+    }
     if (!isAuthenticated) {
       setNotifications([]);
       setUnreadCount(0);
@@ -64,7 +71,9 @@ export default function NotificationPopover() {
   const handleToggle = () => {
     if (!open) {
       setOpen(true);
-      loadNotifications(notifications.length === 0);
+      if (!(import.meta.env.DEV && isDevDemoMode())) {
+        loadNotifications(notifications.length === 0);
+      }
     } else {
       setOpen(false);
     }

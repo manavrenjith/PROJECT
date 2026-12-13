@@ -8,10 +8,64 @@ import type {
   ExamPractice,
   ExamPracticeResult,
   LeaderboardResponse,
+  NotificationListResponse,
   ProgressOverview,
   SubjectDetail,
   SubjectProgressItem,
+  User,
 } from '../types';
+
+export function getDevDemoUser(): User {
+  return {
+    id: 'u-1',
+    username: 'Aarav',
+    email: 'aarav@ktu.edu.in',
+    role: 'student',
+    active_semester: 'S7',
+    branch: 'CSE',
+    total_points: 420,
+    current_streak: 6,
+    is_active: true,
+    created_at: '2026-01-15T00:00:00Z',
+  };
+}
+
+export function getDevDemoNotifications(): NotificationListResponse {
+  const now = Date.now();
+  return {
+    items: [
+      {
+        id: 'n-1',
+        title: 'Weak topic flagged: Arc Consistency (AC-3)',
+        message: 'Accuracy dropped to 42% in your latest CST401 practice.',
+        type: 'weak_topic',
+        is_read: false,
+        created_at: new Date(now - 1800 * 1000).toISOString(),
+        link: '/practice',
+      },
+      {
+        id: 'n-2',
+        title: '6-day study streak reached',
+        message: 'Keep practicing today to maintain your S7 CSE streak.',
+        type: 'streak',
+        is_read: false,
+        created_at: new Date(now - 3600 * 1000 * 5).toISOString(),
+        link: '/progress',
+      },
+      {
+        id: 'n-3',
+        title: 'CST401 May 2024 paper indexed',
+        message: 'New previous year questions are available in PYQs.',
+        type: 'system',
+        is_read: true,
+        created_at: new Date(now - 86400 * 1000).toISOString(),
+        link: '/pyqs',
+      },
+    ],
+    unread_count: 2,
+    total: 3,
+  };
+}
 
 export function isDevDemoMode(): boolean {
   if (!import.meta.env.DEV || typeof window === 'undefined') return false;

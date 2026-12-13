@@ -35,7 +35,9 @@ export default function Settings() {
                 {initials}
               </span>
               <div>
-                <div className="settings-row-label">{user?.username || 'Guest Student'}</div>
+                <div className="settings-row-label">
+                  {user?.username || (isAuthenticated ? 'Student' : 'Guest Student')}
+                </div>
                 <div className="settings-row-desc">KTU · Computer Science &amp; Engineering</div>
               </div>
             </div>
