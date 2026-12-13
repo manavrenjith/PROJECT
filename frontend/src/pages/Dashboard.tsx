@@ -4,6 +4,7 @@ import { useApp } from '../store/AppContext';
 import { Icon } from '../components/Icons';
 import StatMetricCard from '../components/StatMetricCard';
 import SubjectProgressRow from '../components/SubjectProgressRow';
+import ErrorState from '../components/ErrorState';
 import { api, apiCache } from '../services/api';
 import { readStoredExamDate } from '../utils/examDateStorage';
 import { syllabusCovered, practiceAccuracy, studyStreak } from '../utils/metrics';
@@ -330,17 +331,10 @@ export default function Dashboard() {
         </h1>
       </header>
 
-      {error && (
-        <div className="home-error-banner" role="alert">
-          <div className="home-error-msg">
-            <Icon name="help" size={18} />
-            <span>{error}</span>
-          </div>
-          <button type="button" className="outline-btn" onClick={loadDashboardData}>
-            Retry
-          </button>
-        </div>
-      )}
+      {error ? (
+        <ErrorState thing="your study dashboard" onRetry={loadDashboardData} />
+      ) : (
+        <>
 
       {/* 2. Hero */}
       {loading ? (
@@ -457,6 +451,8 @@ export default function Dashboard() {
           </div>
         )}
       </section>
+        </>
+      )}
     </div>
   );
 }

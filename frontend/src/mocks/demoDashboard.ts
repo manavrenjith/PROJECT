@@ -136,7 +136,7 @@ function isoDaysFromToday(days: number): string {
 export function getDevDemoData(): DevDemoData {
   const empty = isDevDemoEmptyState();
 
-  const subjects: SubjectProgressItem[] = [
+  const subjects: SubjectProgressItem[] = empty ? [] : [
     {
       subject_id: 'demo-cst401',
       subject_code: 'CST401',
@@ -207,20 +207,35 @@ export function getDevDemoData(): DevDemoData {
     },
   ];
 
-  const overview: ProgressOverview = {
-    subjects_active: 4,
-    topics_studied: 84,
-    grounded_activities: 42,
-    tasks_completed: 14,
-    tasks_generated: 18,
-    quizzes_completed: 12,
-    exam_practices_completed: 3,
-    pyqs_completed: 9,
-    average_quiz_percentage: 71,
-    weak_topics_count: empty ? 0 : 4,
-    recommendations: empty ? [] : ['Review Constraint Satisfaction Problems in CST401'],
-    overall_mastery_percentage: 71,
-  };
+  const overview: ProgressOverview = empty
+    ? {
+        subjects_active: 0,
+        topics_studied: 0,
+        grounded_activities: 0,
+        tasks_completed: 0,
+        tasks_generated: 0,
+        quizzes_completed: 0,
+        exam_practices_completed: 0,
+        pyqs_completed: 0,
+        average_quiz_percentage: undefined as unknown as number,
+        weak_topics_count: 0,
+        recommendations: [],
+        overall_mastery_percentage: 0,
+      }
+    : {
+        subjects_active: 4,
+        topics_studied: 84,
+        grounded_activities: 42,
+        tasks_completed: 14,
+        tasks_generated: 18,
+        quizzes_completed: 12,
+        exam_practices_completed: 3,
+        pyqs_completed: 9,
+        average_quiz_percentage: 71,
+        weak_topics_count: 4,
+        recommendations: ['Review Constraint Satisfaction Problems in CST401'],
+        overall_mastery_percentage: 71,
+      };
 
   const summary: DashboardSummaryResponse = {
     active_semester: 'S7',
@@ -228,20 +243,22 @@ export function getDevDemoData(): DevDemoData {
     overview,
     active_subjects: subjects,
     today_task: null,
-    recent_activity: [
-      {
-        id: 'demo-act-1',
-        activity_type: 'CHAT_QUERY',
-        source: 'AI Assistant',
-        subject_code: 'CST401',
-        subject_name: 'Artificial Intelligence',
-        module: 'Module 3',
-        topic: 'Constraint Satisfaction Problems',
-        created_at: new Date().toISOString(),
-      },
-    ],
-    total_points: 420,
-    current_streak: 6,
+    recent_activity: empty
+      ? []
+      : [
+          {
+            id: 'demo-act-1',
+            activity_type: 'CHAT_QUERY',
+            source: 'AI Assistant',
+            subject_code: 'CST401',
+            subject_name: 'Artificial Intelligence',
+            module: 'Module 3',
+            topic: 'Constraint Satisfaction Problems',
+            created_at: new Date().toISOString(),
+          },
+        ],
+    total_points: empty ? 0 : 420,
+    current_streak: empty ? 0 : 6,
   };
 
   const weakTopics: DemoWeakTopic[] = empty

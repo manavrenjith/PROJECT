@@ -6,6 +6,7 @@ import PageHeader from '../components/PageHeader';
 import Breadcrumb from '../components/Breadcrumb';
 import LoadingState from '../components/LoadingState';
 import EmptyState from '../components/EmptyState';
+import ErrorState from '../components/ErrorState';
 import { api, apiCache } from '../services/api';
 import { useSubject } from '../hooks/useSubject';
 import { isDevDemoMode, getDevDemoSubjectDetail } from '../mocks/demoDashboard';
@@ -116,12 +117,10 @@ export default function SubjectDetails() {
   if (error || subjectError || !subject) {
     return (
       <Page>
-        <EmptyState
-          icon="subjects"
-          title="Subject Not Found"
-          description={error || subjectError || 'Unable to locate this subject in the KTU database.'}
-          actionText="Back to Subjects"
-          actionTo="/subjects"
+        <PageHeader title="Subject details" />
+        <ErrorState
+          thing="subject details"
+          onRetry={() => window.location.reload()}
         />
       </Page>
     );

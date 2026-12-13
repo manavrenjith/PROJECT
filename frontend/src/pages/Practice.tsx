@@ -1616,30 +1616,29 @@ export default function Practice() {
       {/* ========================================================================= */}
       {activeTab === 'HISTORY' && (
         <div>
-          <div className="paper-list">
-            <div className="history-card-header">
-              <h3 className="history-card-title">Exam practice history</h3>
-              <button
-                type="button"
-                className="outline-btn"
-                onClick={loadExamHistory}
-                style={{ fontSize: '13px', padding: '6px 14px', minHeight: 36 }}
-              >
-                Refresh
-              </button>
-            </div>
+          {historyError ? (
+            <ErrorState thing="practice history" onRetry={loadExamHistory} />
+          ) : (
+            <div className="paper-list">
+              <div className="history-card-header">
+                <h3 className="history-card-title">Exam practice history</h3>
+                <button
+                  type="button"
+                  className="outline-btn"
+                  onClick={loadExamHistory}
+                  style={{ fontSize: '13px', padding: '6px 14px', minHeight: 36 }}
+                >
+                  Refresh
+                </button>
+              </div>
 
-            {loadingHistory ? (
-              <div style={{ padding: '16px 20px', display: 'grid', gap: 14 }} aria-busy="true">
-                {[1, 2, 3].map((n) => (
-                  <Skeleton key={n} width="100%" height={48} />
-                ))}
-              </div>
-            ) : historyError ? (
-              <div style={{ padding: '16px 20px' }}>
-                <ErrorState thing="practice history" onRetry={loadExamHistory} />
-              </div>
-            ) : historyItems.length > 0 ? (
+              {loadingHistory ? (
+                <div style={{ padding: '16px 20px', display: 'grid', gap: 14 }} aria-busy="true">
+                  {[1, 2, 3].map((n) => (
+                    <Skeleton key={n} width="100%" height={48} />
+                  ))}
+                </div>
+              ) : historyItems.length > 0 ? (
               historyItems.map((item) => {
                 const formattedDate = new Date(item.created_at).toLocaleDateString(undefined, {
                   month: 'short',
@@ -1692,7 +1691,8 @@ export default function Practice() {
                 </button>
               </div>
             )}
-          </div>
+            </div>
+          )}
         </div>
       )}
 

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useApp } from '../store/AppContext';
 import { Icon } from '../components/Icons';
 import SubjectCard, { type SubjectCardData } from '../components/SubjectCard';
+import ErrorState from '../components/ErrorState';
 import { api, apiCache } from '../services/api';
 import {
   isDevDemoMode,
@@ -216,19 +217,9 @@ export default function Subjects() {
         </select>
       </header>
 
-      {error && (
-        <div className="home-error-banner" role="alert">
-          <div className="home-error-msg">
-            <Icon name="alert" size={18} />
-            <span>{error}</span>
-          </div>
-          <button type="button" className="outline-btn" onClick={loadSubjects}>
-            Try again
-          </button>
-        </div>
-      )}
-
-      {loading ? (
+      {error ? (
+        <ErrorState thing="subjects" onRetry={loadSubjects} />
+      ) : loading ? (
         <div className="subjects-paper-grid">
           {[0, 1, 2, 3].map((i) => (
             <div key={i} className="subject-paper-card">

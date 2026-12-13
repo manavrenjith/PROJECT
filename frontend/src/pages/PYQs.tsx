@@ -8,6 +8,7 @@ import Breadcrumb from '../components/Breadcrumb';
 import Chip from '../components/Chip';
 import LoadingState from '../components/LoadingState';
 import EmptyState from '../components/EmptyState';
+import ErrorState from '../components/ErrorState';
 import { api } from '../services/api';
 import type { AcademicDocument, AcademicSubject } from '../types';
 import {
@@ -35,6 +36,7 @@ export default function PYQs() {
   const { semester: userSemester } = useApp();
 
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [subjectsWithPyqs, setSubjectsWithPyqs] = useState<SubjectWithPYQ[]>([]);
   const [allPapers, setAllPapers] = useState<ParsedPaper[]>([]);
   const [search, setSearch] = useState('');
@@ -45,6 +47,7 @@ export default function PYQs() {
 
   async function loadData() {
     setLoading(true);
+    setError(null);
     try {
       // 1. Fetch PYQ documents and student subjects concurrently
       const [docsRes, subsRes] = await Promise.all([
@@ -147,6 +150,7 @@ export default function PYQs() {
       setSubjectsWithPyqs(combined);
     } catch (err) {
       console.error('Failed to load PYQ data:', err);
+      setError("Couldn't load previous year papers.");
     } finally {
       setLoading(false);
     }
@@ -206,34 +210,38 @@ export default function PYQs() {
         actions={<Chip>{headerStats}</Chip>}
       />
 
-      {/* Search Bar */}
-      <div className="pyq-search-container">
-        <div className="pyq-search-box">
-          <Icon name="search" size={18} className="pyq-search-icon" />
-          <input
-            id="pyq-subject-search-input"
-            type="text"
-            placeholder="Search subjects by name or code (e.g., CST401, Artificial Intelligence)..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pyq-search-input"
-          />
-          {search && (
-            <button
-              onClick={() => setSearch('')}
-              className="pyq-search-clear"
-              aria-label="Clear search"
-            >
-              <Icon name="close" size={16} />
-            </button>
-          )}
-        </div>
-      </div>
+      {error ? (
+        <ErrorState thing="previous year papers" onRetry={loadData} />
+      ) : (
+        <>
+          {/* Search Bar */}
+          <div className="pyq-search-container">
+            <div className="pyq-search-box">
+              <Icon name="search" size={18} className="pyq-search-icon" />
+              <input
+                id="pyq-subject-search-input"
+                type="text"
+                placeholder="Search subjects by name or code (e.g., CST401, Artificial Intelligence)..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="pyq-search-input"
+              />
+              {search && (
+                <button
+                  onClick={() => setSearch('')}
+                  className="pyq-search-clear"
+                  aria-label="Clear search"
+                >
+                  <Icon name="close" size={16} />
+                </button>
+              )}
+            </div>
+          </div>
 
-      {/* Subject Cards Grid */}
-      {loading ? (
-        <LoadingState message="Loading KTU Question Papers..." subtext="Accessing verified repository papers" />
-      ) : filteredSubjects.length > 0 ? (
+          {/* Subject Cards Grid */}
+          {loading ? (
+            <LoadingState message="Loading KTU Question Papers..." subtext="Accessing verified repository papers" />
+          ) : filteredSubjects.length > 0 ? (
         <div className="pyq-subject-grid">
           {filteredSubjects.map((sub) => {
             const hasPapers = sub.paperCount > 0;
@@ -316,6 +324,8 @@ export default function PYQs() {
           actionText={search ? 'Clear Search' : undefined}
           onAction={search ? () => setSearch('') : undefined}
         />
+      )}
+        </>
       )}
     </Page>
   );

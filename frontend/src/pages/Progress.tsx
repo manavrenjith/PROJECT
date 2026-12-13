@@ -4,12 +4,14 @@ import { useApp } from '../store/AppContext';
 import { Icon } from '../components/Icons';
 import StatMetricCard from '../components/StatMetricCard';
 import SubjectProgressRow from '../components/SubjectProgressRow';
+import ErrorState from '../components/ErrorState';
 import { api, apiCache } from '../services/api';
 import { readStoredExamDate, writeStoredExamDate } from '../utils/examDateStorage';
 import { syllabusCovered, practiceAccuracy, studyStreak } from '../utils/metrics';
 import {
   isDevDemoMode,
   getDevDemoData,
+  isDevDemoEmptyState,
   isDevDemoLoadingState,
   isDevDemoErrorState,
   type DailyActivityPoint,
@@ -36,6 +38,7 @@ type FocusItem = {
 
 export default function Progress() {
   const { user, semester } = useApp();
+  const demoEmpty = import.meta.env.DEV && isDevDemoEmptyState();
   const demoLoading = import.meta.env.DEV && isDevDemoLoadingState();
   const demoError = import.meta.env.DEV && isDevDemoErrorState();
   const demoData = useMemo(
@@ -43,11 +46,17 @@ export default function Progress() {
     []
   );
 
-  const cachedOverview = demoData?.overview ?? apiCache.peek<ProgressOverview>('progress_overview');
-  const cachedSubjects = demoData
-    ? { items: demoData.subjects, total: demoData.subjects.length }
-    : apiCache.peek<{ items: SubjectProgressItem[]; total: number }>('progress_subjects');
-  const cachedSummary = demoData?.summary ?? apiCache.peek<DashboardSummaryResponse>('dashboard_summary');
+  const cachedOverview = demoEmpty
+    ? null
+    : (demoData?.overview ?? apiCache.peek<ProgressOverview>('progress_overview'));
+  const cachedSubjects = demoEmpty
+    ? { items: [], total: 0 }
+    : demoData
+      ? { items: demoData.subjects, total: demoData.subjects.length }
+      : apiCache.peek<{ items: SubjectProgressItem[]; total: number }>('progress_subjects');
+  const cachedSummary = demoEmpty
+    ? null
+    : (demoData?.summary ?? apiCache.peek<DashboardSummaryResponse>('dashboard_summary'));
 
   const [loading, setLoading] = useState(demoLoading || (!demoError && !cachedOverview && !cachedSubjects));
   const [error, setError] = useState<string | null>(
@@ -85,6 +94,15 @@ export default function Progress() {
     if (demoError) {
       setLoading(false);
       setError("Couldn't load your progress.");
+      return;
+    }
+    if (demoEmpty) {
+      setOverview(null);
+      setSubjects([]);
+      setDailyActivity([]);
+      setExamDates({});
+      setLoading(false);
+      setError(null);
       return;
     }
     if (demoData) {
@@ -288,17 +306,10 @@ export default function Progress() {
         <h1>Your progress</h1>
       </header>
 
-      {error && (
-        <div className="home-error-banner" role="alert">
-          <div className="home-error-msg">
-            <Icon name="help" size={18} />
-            <span>{error}</span>
-          </div>
-          <button type="button" className="outline-btn" onClick={loadProgress}>
-            Retry
-          </button>
-        </div>
-      )}
+      {error ? (
+        <ErrorState thing="your progress" onRetry={loadProgress} />
+      ) : (
+        <>
 
       {/* 2. Stats Row */}
       {loading ? (
@@ -550,6 +561,8 @@ export default function Progress() {
           </div>
         )}
       </section>
+        </>
+      )}
     </div>
   );
 }
