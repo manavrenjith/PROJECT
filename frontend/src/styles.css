@@ -1332,7 +1332,7 @@ summary:focus-visible {
    -------------------------------------------------------------------------- */
 .daily-task-card {
   border: 1px solid var(--line);
-  background: linear-gradient(135deg, var(--panel), var(--panel2));
+  background: var(--surface);
   border-radius: var(--radius-lg);
   padding: 20px 24px;
   box-shadow: var(--shadow-sm);
@@ -2833,7 +2833,7 @@ summary:focus-visible {
    -------------------------------------------------------------------------- */
 .detail-hero {
   border: 1px solid var(--line);
-  background: linear-gradient(135deg, var(--panel2), var(--panel));
+  background: var(--surface);
   border-radius: var(--radius-lg);
   padding: 26px;
   box-shadow: var(--shadow-sm);
@@ -2976,7 +2976,7 @@ summary:focus-visible {
 /* Info Banner */
 .info-banner {
   border: 1px solid var(--line);
-  background: linear-gradient(135deg, var(--panel), var(--panel2));
+  background: var(--surface);
   border-radius: var(--radius-lg);
   padding: 22px 26px;
   display: flex;

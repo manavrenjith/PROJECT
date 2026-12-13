@@ -1092,7 +1092,7 @@ export default function Practice() {
                         mode: 'WEAK_TOPIC_PRACTICE' as const,
                         label: 'Weak Topic Practice',
                         desc: 'Targeted assessment review',
-                        icon: 'sparkles',
+                        icon: 'target',
                       },
                     ].map((item) => {
                       const isSelected = examMode === item.mode;

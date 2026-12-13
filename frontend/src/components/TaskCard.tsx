@@ -233,7 +233,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
               )}
               {task.module && <span className="task-meta-tag">{task.module}</span>}
               {task.topic && <span className="task-meta-tag type">{task.topic}</span>}
-              <span className="task-meta-time">⏱ ~{task.estimated_minutes || 10} min</span>
+              <span className="task-meta-time">~{task.estimated_minutes || 10} min</span>
             </div>
 
             <h4 style={{ margin: '4px 0 6px', fontSize: 15, color: 'var(--text)' }}>
@@ -455,7 +455,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
               )}
               {task.module && <span className="task-meta-tag">{task.module}</span>}
               {task.topic && <span className="task-meta-tag type">{task.topic}</span>}
-              <span className="task-meta-time">⏱ ~{task.estimated_minutes || 10} minutes</span>
+              <span className="task-meta-time">~{task.estimated_minutes || 10} minutes</span>
             </div>
 
             <div

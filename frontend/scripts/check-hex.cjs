@@ -6,6 +6,7 @@ const exts = new Set(['.ts', '.tsx', '.css', '.html']);
 const colorPattern = /#[0-9a-fA-F]{3,8}\b|\brgba?\s*\(|\bhsla?\s*\(/g;
 const namedColorPattern =
   /(?:color|background|background-color|backgroundColor|border|border-color|borderColor|fill|stroke|outline-color)\s*:\s*[^;}\n]*(?<!--)\b(white|black|red|blue|green|yellow|orange|purple|pink|gray|grey|cyan|magenta|lime|teal|navy|maroon|olive|silver|aqua|fuchsia|gold|indigo|violet|crimson|coral)\b(?![-])/gi;
+const gradientPattern = /\b(linear|radial|conic)-gradient\s*\(|<linearGradient|<radialGradient/gi;
 
 function walk(dir) {
   const results = [];
@@ -39,7 +40,10 @@ for (const file of walk(srcDir)) {
 
     const hexMatches = line.match(colorPattern) || [];
     const namedMatches = line.match(namedColorPattern) || [];
-    const all = [...hexMatches, ...namedMatches];
+    const isAdaptive = file.replace(/\\/g, '/').includes('/src/components/adaptive/');
+    const isMaskOrCurrentColor = /mask-image|currentColor/.test(line);
+    const gradMatches = !isAdaptive && !isMaskOrCurrentColor ? line.match(gradientPattern) || [] : [];
+    const all = [...hexMatches, ...namedMatches, ...gradMatches];
     if (all.length > 0) {
       const rel = path.relative(path.resolve(__dirname, '..'), file).replace(/\\/g, '/');
       offenders.push(`${rel}:${i + 1}: ${all.join(', ')} | ${line.trim()}`);
