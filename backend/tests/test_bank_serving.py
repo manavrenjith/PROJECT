@@ -43,6 +43,7 @@ class FakeRetrieval:
         branch: Optional[str] = None,
         semester: Optional[str] = None,
         document_type: Optional[str] = None,
+        exclude_document_types: Optional[List[str]] = None,
         top_k: int = 6,
         db_session: Any = None,
     ) -> List[Dict[str, Any]]:
