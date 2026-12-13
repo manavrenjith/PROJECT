@@ -33,6 +33,182 @@ import type {
 type PracticeTab = 'KNOWLEDGE_CHECK' | 'EXAM_PRACTICE' | 'HISTORY';
 type ExamPracticeMode = 'PYQ_PRACTICE' | 'SUBJECT_PRACTICE' | 'MODULE_PRACTICE' | 'WEAK_TOPIC_PRACTICE';
 
+type SharedResultRow = {
+  question_id: string;
+  question_order: number;
+  question_text: string;
+  student_answer?: string | null;
+  correct_answer: string;
+  is_correct: boolean;
+  score: number;
+  earned_points?: number | null;
+  possible_points?: number | null;
+  explanation?: string | null;
+  feedback?: string | null;
+  source_document?: string | null;
+};
+
+function PracticeResultsView({
+  score,
+  totalQuestions,
+  percentage,
+  earnedPoints,
+  streakBonus,
+  weakTopics,
+  results,
+  subjectId,
+  expandedResultIds,
+  onToggleExpand,
+  onPracticeWeakTopics,
+  onStartAnother,
+  onOpenHistory,
+}: {
+  score: number;
+  totalQuestions: number;
+  percentage: number;
+  earnedPoints: number;
+  streakBonus?: number | null;
+  weakTopics?: string[] | null;
+  results: SharedResultRow[];
+  subjectId: string;
+  expandedResultIds: Record<string, boolean>;
+  onToggleExpand: (id: string) => void;
+  onPracticeWeakTopics?: () => void;
+  onStartAnother: () => void;
+  onOpenHistory: () => void;
+}) {
+  return (
+    <div className="practice-results">
+      <div className="practice-results-header">
+        <span className="eyebrow">Session complete</span>
+        <h2>
+          {score} of {totalQuestions} correct
+        </h2>
+        <div className="practice-results-bar">
+          <div
+            className="practice-results-bar-fill"
+            style={{ width: `${Math.min(100, Math.max(0, percentage))}%` }}
+          />
+        </div>
+        <div className="practice-results-chips">
+          <Chip>+{earnedPoints} pts</Chip>
+          {streakBonus ? <Chip>+{streakBonus} streak bonus</Chip> : null}
+        </div>
+      </div>
+
+      {weakTopics && weakTopics.length > 0 && (
+        <section className="practice-results-section" aria-labelledby="weak-topics-heading">
+          <h3 id="weak-topics-heading">Topics to review</h3>
+          <div className="practice-weak-chips">
+            {weakTopics.map((topic) => (
+              <Link
+                key={topic}
+                to={`/practice?subject=${encodeURIComponent(subjectId)}&topic=${encodeURIComponent(topic)}`}
+                className="practice-topic-chip-link"
+              >
+                <Chip>{topic}</Chip>
+              </Link>
+            ))}
+          </div>
+          <p className="practice-weak-note">These are added to your weak topics.</p>
+        </section>
+      )}
+
+      <section className="practice-results-section" aria-labelledby="review-answers-heading">
+        <h3 id="review-answers-heading">Review your answers</h3>
+        <div className="practice-review-list">
+          {results.map((r) => {
+            const isExpanded = Boolean(expandedResultIds[r.question_id]);
+            const statusLabel = r.is_correct ? 'Correct' : r.score > 0 ? 'Partial' : 'Incorrect';
+            const statusTone = r.is_correct ? 'is-success' : r.score > 0 ? 'is-warning' : 'is-danger';
+            const statusIcon = r.is_correct ? 'checkMark' : r.score > 0 ? 'alert' : 'close';
+            const ptsText =
+              r.earned_points != null && r.possible_points != null
+                ? `+${r.earned_points} / ${r.possible_points}`
+                : `+${r.score}`;
+
+            return (
+              <div key={r.question_id} className="practice-review-item">
+                <button
+                  type="button"
+                  className="practice-review-trigger"
+                  aria-expanded={isExpanded}
+                  onClick={() => onToggleExpand(r.question_id)}
+                >
+                  <span className="practice-review-num">{r.question_order}</span>
+                  <span className="practice-review-qtext">{r.question_text}</span>
+                  <span className={`practice-review-status ${statusTone}`}>
+                    <Icon name={statusIcon} size={14} />
+                    <span>{statusLabel}</span>
+                  </span>
+                  <span className="practice-review-pts">{ptsText}</span>
+                  <Icon
+                    name="chevronDown"
+                    size={16}
+                    className={`practice-review-chevron${isExpanded ? ' is-open' : ''}`}
+                  />
+                </button>
+
+                {isExpanded && (
+                  <div className="practice-review-body">
+                    <p className="practice-review-full-q">{r.question_text}</p>
+                    <div className="practice-review-answers">
+                      <div className="practice-review-col">
+                        <div className="practice-review-col-label">Your answer</div>
+                        <div className="practice-review-col-val">
+                          {r.student_answer || 'No answer provided'}
+                        </div>
+                      </div>
+                      <div className="practice-review-col">
+                        <div className="practice-review-col-label">Correct answer</div>
+                        <div className="practice-review-col-val">{r.correct_answer}</div>
+                      </div>
+                    </div>
+
+                    {(r.explanation || r.feedback) && (
+                      <div className="practice-review-explanation">
+                        <div className="practice-review-col-label">Explanation</div>
+                        <p>{r.explanation || r.feedback}</p>
+                      </div>
+                    )}
+
+                    {r.source_document && (
+                      <p className="practice-review-source">Source: {r.source_document}</p>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <div className="practice-results-actions">
+        {weakTopics && weakTopics.length > 0 && onPracticeWeakTopics ? (
+          <button type="button" className="primary-btn" onClick={onPracticeWeakTopics}>
+            Practice weak topics
+          </button>
+        ) : (
+          <button type="button" className="primary-btn" onClick={onStartAnother}>
+            Start another practice
+          </button>
+        )}
+        <Link to="/progress" className="outline-btn">
+          View progress
+        </Link>
+        <button type="button" className="outline-btn" onClick={onOpenHistory}>
+          Practice history
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function formatHistoryMode(mode: string): string {
+  const clean = (mode || '').replace(/_/g, ' ').toLowerCase();
+  return clean ? clean.charAt(0).toUpperCase() + clean.slice(1) : 'Practice';
+}
+
 export default function Practice() {
   const { refreshPoints, setPointHistoryOpen } = useApp();
   const [searchParams] = useSearchParams();
@@ -140,6 +316,7 @@ export default function Practice() {
   );
   const [examError, setExamError] = useState<string | null>(null);
   const [confirmUnanswered, setConfirmUnanswered] = useState(false);
+  const [confirmQuizUnanswered, setConfirmQuizUnanswered] = useState(false);
   const [expandedResultIds, setExpandedResultIds] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
     if (demoPractice?.examResult?.results) {
@@ -267,6 +444,12 @@ export default function Practice() {
         return base;
       });
       const submitRes = await api.quizzes.submit(quiz.id, payload);
+      const nextExpanded: Record<string, boolean> = {};
+      submitRes.results.forEach((r) => {
+        nextExpanded[r.question_id] = !r.is_correct;
+      });
+      setExpandedResultIds((prev) => ({ ...prev, ...nextExpanded }));
+      setConfirmQuizUnanswered(false);
       setQuizResult(submitRes);
       refreshPoints();
       if ((submitRes as any)?.newly_unlocked_badges && (submitRes as any).newly_unlocked_badges.length > 0) {
@@ -481,12 +664,20 @@ export default function Practice() {
   }, [examIndex, examAnsweredCount]);
 
   useEffect(() => {
-    if (activeTab !== 'EXAM_PRACTICE' || !examPractice || examResult || !currentExamQuestion) return;
+    setConfirmQuizUnanswered(false);
+  }, [quizIndex, quizAnsweredCount]);
+
+  useEffect(() => {
+    const isExamActive = activeTab === 'EXAM_PRACTICE' && examPractice && !examResult && currentExamQuestion;
+    const isQuizActive = activeTab === 'KNOWLEDGE_CHECK' && quiz && quiz.status !== 'COMPLETED' && !quizResult && currentQuizQuestion;
+    if (!isExamActive && !isQuizActive) return;
+
+    const q = isExamActive ? currentExamQuestion! : currentQuizQuestion!;
     const opts =
-      currentExamQuestion.question_type === 'MCQ'
-        ? currentExamQuestion.options || []
-        : currentExamQuestion.question_type === 'TRUE_FALSE'
-          ? ['True', 'False']
+      q.question_type === 'TRUE_FALSE'
+        ? ['True', 'False']
+        : q.options && q.options.length > 0
+          ? q.options
           : [];
     if (opts.length === 0) return;
 
@@ -494,7 +685,7 @@ export default function Practice() {
       const target = e.target as HTMLElement | null;
       if (
         target &&
-        (target.tagName === 'INPUT' && (target as HTMLInputElement).type !== 'radio' ||
+        ((target.tagName === 'INPUT' && (target as HTMLInputElement).type !== 'radio') ||
           target.tagName === 'TEXTAREA' ||
           target.tagName === 'SELECT' ||
           target.isContentEditable)
@@ -508,13 +699,18 @@ export default function Practice() {
       else if (key >= 'A' && key <= 'D') idx = key.charCodeAt(0) - 65;
       if (idx >= 0 && idx < opts.length) {
         const chosen = opts[idx];
-        setExamAnswers((prev) => ({ ...prev, [currentExamQuestion.id]: chosen }));
-        handleStageExamAnswer(currentExamQuestion.id, chosen);
+        if (isExamActive) {
+          setExamAnswers((prev) => ({ ...prev, [q.id]: chosen }));
+          handleStageExamAnswer(q.id, chosen);
+        } else {
+          setQuizAnswers((prev) => ({ ...prev, [q.id]: chosen }));
+          handleStageQuizAnswer(q.id, chosen);
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeTab, examPractice, examResult, currentExamQuestion?.id]);
+  }, [activeTab, examPractice, examResult, currentExamQuestion?.id, quiz, quizResult, currentQuizQuestion?.id]);
 
   useEffect(() => {
     const now = Date.now();
@@ -803,170 +999,26 @@ export default function Practice() {
               ) : null
             ) : examResult ? (
               /* Case B: Exam Practice Result Screen */
-              <div className="practice-results">
-                {/* 1. Header block */}
-                <div className="practice-results-header">
-                  <span className="eyebrow">Session complete</span>
-                  <h2>
-                    {examResult.score} of {examResult.total_questions} correct
-                  </h2>
-                  <div className="practice-results-bar">
-                    <div
-                      className="practice-results-bar-fill"
-                      style={{
-                        width: `${Math.min(100, Math.max(0, examResult.percentage))}%`,
-                      }}
-                    />
-                  </div>
-                  <div className="practice-results-chips">
-                    <Chip>+{examResult.earned_points ?? 0} pts</Chip>
-                    {examResult.streak_bonus ? (
-                      <Chip>+{examResult.streak_bonus} streak bonus</Chip>
-                    ) : null}
-                  </div>
-                </div>
-
-                {/* 2. Needs review (only if weak topics exist) */}
-                {examResult.weak_topics && examResult.weak_topics.length > 0 && (
-                  <section className="practice-results-section" aria-labelledby="weak-topics-heading">
-                    <h3 id="weak-topics-heading">Topics to review</h3>
-                    <div className="practice-weak-chips">
-                      {examResult.weak_topics.map((topic) => (
-                        <Link
-                          key={topic}
-                          to={`/practice?subject=${encodeURIComponent(examPractice?.subject_id || selectedSubjectId)}&topic=${encodeURIComponent(topic)}`}
-                          className="practice-topic-chip-link"
-                        >
-                          <Chip>{topic}</Chip>
-                        </Link>
-                      ))}
-                    </div>
-                    <p className="practice-weak-note">These are added to your weak topics.</p>
-                  </section>
-                )}
-
-                {/* 3. Review your answers */}
-                <section className="practice-results-section" aria-labelledby="review-answers-heading">
-                  <h3 id="review-answers-heading">Review your answers</h3>
-                  <div className="practice-review-list">
-                    {examResult.results.map((r) => {
-                      const isExpanded = Boolean(expandedResultIds[r.question_id]);
-                      const statusLabel = r.is_correct
-                        ? 'Correct'
-                        : r.score > 0
-                          ? 'Partial'
-                          : 'Incorrect';
-                      const statusTone = r.is_correct
-                        ? 'is-success'
-                        : r.score > 0
-                          ? 'is-warning'
-                          : 'is-danger';
-                      const statusIcon = r.is_correct
-                        ? 'checkMark'
-                        : r.score > 0
-                          ? 'alert'
-                          : 'close';
-
-                      return (
-                        <div key={r.question_id} className="practice-review-item">
-                          <button
-                            type="button"
-                            className="practice-review-trigger"
-                            aria-expanded={isExpanded}
-                            onClick={() =>
-                              setExpandedResultIds((prev) => ({
-                                ...prev,
-                                [r.question_id]: !prev[r.question_id],
-                              }))
-                            }
-                          >
-                            <span className="practice-review-num">{r.question_order}</span>
-                            <span className="practice-review-qtext">{r.question_text}</span>
-                            <span className={`practice-review-status ${statusTone}`}>
-                              <Icon name={statusIcon} size={14} />
-                              <span>{statusLabel}</span>
-                            </span>
-                            <span className="practice-review-pts">
-                              {r.earned_points != null && r.possible_points != null
-                                ? `+${r.earned_points} / ${r.possible_points}`
-                                : `+${r.score}`}
-                            </span>
-                            <Icon
-                              name="chevronDown"
-                              size={16}
-                              className={`practice-review-chevron${isExpanded ? ' is-open' : ''}`}
-                            />
-                          </button>
-
-                          {isExpanded && (
-                            <div className="practice-review-body">
-                              <div className="practice-review-answers">
-                                <div className="practice-review-col">
-                                  <div className="practice-review-col-label">Your answer</div>
-                                  <div className="practice-review-col-val">
-                                    {r.student_answer || 'No answer provided'}
-                                  </div>
-                                </div>
-                                <div className="practice-review-col">
-                                  <div className="practice-review-col-label">Correct answer</div>
-                                  <div className="practice-review-col-val">{r.correct_answer}</div>
-                                </div>
-                              </div>
-
-                              {(r.explanation || r.feedback) && (
-                                <div className="practice-review-explanation">
-                                  <div className="practice-review-col-label">Explanation</div>
-                                  <p>{r.explanation || r.feedback}</p>
-                                </div>
-                              )}
-
-                              {r.source_document && (
-                                <p className="practice-review-source">
-                                  Source: {r.source_document}
-                                </p>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </section>
-
-                {/* 4. Actions */}
-                <div className="practice-results-actions">
-                  {examResult.weak_topics && examResult.weak_topics.length > 0 ? (
-                    <button
-                      type="button"
-                      className="primary-btn"
-                      onClick={() => {
-                        setExamMode('WEAK_TOPIC_PRACTICE');
-                        handleResetExamPractice();
-                      }}
-                    >
-                      Practice weak topics
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="primary-btn"
-                      onClick={handleResetExamPractice}
-                    >
-                      Start another practice
-                    </button>
-                  )}
-                  <Link to="/progress" className="outline-btn">
-                    View progress
-                  </Link>
-                  <button
-                    type="button"
-                    className="outline-btn"
-                    onClick={() => setActiveTab('HISTORY')}
-                  >
-                    Practice history
-                  </button>
-                </div>
-              </div>
+              <PracticeResultsView
+                score={examResult.score}
+                totalQuestions={examResult.total_questions}
+                percentage={examResult.percentage}
+                earnedPoints={examResult.earned_points ?? 0}
+                streakBonus={examResult.streak_bonus}
+                weakTopics={examResult.weak_topics}
+                results={examResult.results}
+                subjectId={examPractice?.subject_id || selectedSubjectId}
+                expandedResultIds={expandedResultIds}
+                onToggleExpand={(qid) =>
+                  setExpandedResultIds((prev) => ({ ...prev, [qid]: !prev[qid] }))
+                }
+                onPracticeWeakTopics={() => {
+                  setExamMode('WEAK_TOPIC_PRACTICE');
+                  handleResetExamPractice();
+                }}
+                onStartAnother={handleResetExamPractice}
+                onOpenHistory={() => setActiveTab('HISTORY')}
+              />
             ) : (
               /* Case C: Exam Practice Configuration & Start Form */
               <div>
@@ -1314,240 +1366,140 @@ export default function Practice() {
       )}
 
       {/* ========================================================================= */}
-      {/* TAB 2: KNOWLEDGE CHECK (Original Phase 6C Flow)                           */}
+      {/* TAB 2: KNOWLEDGE CHECK                                                    */}
       {/* ========================================================================= */}
       {activeTab === 'KNOWLEDGE_CHECK' && (
-        <div className="practice-layout">
+        <div className="practice-start-wrap">
           <section className="quiz-card">
             {loadingQuiz ? (
               <div className="quiz-empty-box">
-                <Icon name="spark" size={32} />
-                <h2>Checking Knowledge Check...</h2>
+                <h2>Checking knowledge check...</h2>
                 <p>Fetching your grounded KTU academic evaluation.</p>
               </div>
             ) : quizResult ? (
-              <div className="quiz-result" style={{ padding: '30px 10px' }}>
-                <div className="result-icon">
-                  <Icon name="check" size={24} />
-                </div>
-                <span className="eyebrow">SESSION COMPLETE</span>
-                <h2>
-                  {quizResult.score} / {quizResult.total_questions} ({quizResult.percentage}%)
-                </h2>
-
-                {/* Authoritative Gamification Points Display */}
-                <div
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '20px',
-                    background: 'var(--surface)',
-                    border: '1px solid var(--line)',
-                    borderRadius: '12px',
-                    padding: '12px 24px',
-                    margin: '14px 0 16px',
-                  }}
-                >
-                  <div style={{ textAlign: 'left' }}>
-                    <div style={{ fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)', fontWeight: 700 }}>
-                      POINTS EARNED
-                    </div>
-                    <div style={{ fontSize: '20px', fontWeight: 800, color: 'var(--ink)' }}>
-                      +{quizResult.earned_points ?? (quizResult.score * 4)} pts
-                    </div>
-                  </div>
-                  {quizResult.streak_bonus ? (
-                    <div style={{ textAlign: 'left', borderLeft: '1px solid var(--line)', paddingLeft: '20px' }}>
-                      <div style={{ fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)', fontWeight: 700 }}>
-                        STREAK BONUS
-                      </div>
-                      <div style={{ fontSize: '20px', fontWeight: 800, color: 'var(--warning)' }}>
-                        +{quizResult.streak_bonus} pts
-                      </div>
-                    </div>
-                  ) : null}
-                </div>
-                <p>
-                  {quizResult.message ||
-                    (quizResult.percentage >= 80
-                      ? 'Outstanding mastery of this KTU topic!'
-                      : 'Good effort! Identified weak points will be reinforced in upcoming daily tasks.')}
-                </p>
-
-                {quizResult.weak_topics && quizResult.weak_topics.length > 0 && (
-                  <div className="quiz-weak-banner">
-                    <strong>Recommended for review:</strong> {quizResult.weak_topics.join(', ')}. KTU AI will
-                    automatically prioritize these topics in future daily study tasks.
-                  </div>
-                )}
-
-                <div className="quiz-results-list">
-                  {quizResult.results.map((r) => (
-                    <div
-                      key={r.question_id}
-                      className={`quiz-result-item ${r.is_correct ? 'correct' : 'wrong'}`}
-                    >
-                      <div className="quiz-result-head">
-                        <span>
-                          Question {r.question_order} • {r.question_type}
-                        </span>
-                        <strong
-                          style={{
-                            color: r.is_correct ? 'var(--success)' : r.score > 0 ? 'var(--warning)' : 'var(--danger)',
-                          }}
-                        >
-                          {r.is_correct
-                            ? `Correct (+${r.earned_points ?? (r.possible_points ?? 4)} pts)`
-                            : r.score > 0
-                              ? `Partial (+${r.earned_points ?? Math.round((r.possible_points ?? 4) * r.score)} pts)`
-                              : `Incorrect (+0 pts)`}
-                        </strong>
-                      </div>
-                      <p style={{ fontWeight: 600, margin: '6px 0 10px', fontSize: '13px' }}>
-                        {r.question_text}
-                      </p>
-                      <div style={{ fontSize: '12px', color: 'var(--muted)', marginBottom: '4px' }}>
-                        Your Answer: <span style={{ color: 'var(--text)' }}>{r.student_answer || '(No answer provided)'}</span>
-                      </div>
-                      {!r.is_correct && (
-                        <div style={{ fontSize: '12px', color: 'var(--success)', marginBottom: '8px' }}>
-                          Correct Answer: <span>{r.correct_answer}</span>
-                        </div>
-                      )}
-                      {(r.feedback || r.explanation) && (
-                        <div className="quiz-result-feedback">
-                          <b>Explanation:</b> {r.feedback || r.explanation}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-
-                <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', marginTop: '28px' }}>
-                  <Link to="/progress" className="primary-btn">
-                    View Progress
-                  </Link>
-                  <Link to="/assistant" className="outline-btn">
-                    Return to Assistant
-                  </Link>
-                </div>
-              </div>
+              <PracticeResultsView
+                score={quizResult.score}
+                totalQuestions={quizResult.total_questions}
+                percentage={quizResult.percentage}
+                earnedPoints={quizResult.earned_points ?? quizResult.score * 4}
+                streakBonus={quizResult.streak_bonus}
+                weakTopics={quizResult.weak_topics}
+                results={quizResult.results}
+                subjectId={selectedSubjectId}
+                expandedResultIds={expandedResultIds}
+                onToggleExpand={(qid) =>
+                  setExpandedResultIds((prev) => ({ ...prev, [qid]: !prev[qid] }))
+                }
+                onStartAnother={() => {
+                  setQuizResult(null);
+                  handleGenerateQuiz();
+                }}
+                onOpenHistory={() => setActiveTab('HISTORY')}
+              />
             ) : quiz && quiz.status === 'COMPLETED' ? (
               <div className="quiz-result">
                 <div className="result-icon">
-                  <Icon name="check" size={24} />
+                  <Icon name="checkMark" size={24} />
                 </div>
-                <span className="eyebrow">TODAY'S KNOWLEDGE CHECK</span>
-                <h2>Already Completed Today</h2>
+                <span className="eyebrow">Today's knowledge check</span>
+                <h2>Already completed today</h2>
                 <p>
-                  You have already finished today's knowledge check. Your score and weak topics have been recorded
-                  to personalize future study tasks.
+                  You have already finished today's knowledge check. Your score and weak topics have been recorded.
                 </p>
-                <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', marginTop: '20px' }}>
+                <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', marginTop: '20px', flexWrap: 'wrap' }}>
                   <Link to="/progress" className="primary-btn">
-                    View Progress
+                    View progress
                   </Link>
                   <Link to="/assistant" className="outline-btn">
-                    Return to Assistant
+                    Return to assistant
                   </Link>
                 </div>
               </div>
             ) : quiz && currentQuizQuestion ? (
               <>
-                <div className="quiz-top">
+                <div className="practice-q-header">
                   <span>
                     Question {quizIndex + 1} of {quiz.questions.length}
                   </span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                  <div className="practice-q-header-meta">
                     {currentQuizQuestion.possible_points != null && (
-                      <span style={{ color: 'var(--muted)', fontWeight: 500, fontSize: '13px' }}>
-                        {currentQuizQuestion.possible_points} pts
-                      </span>
+                      <span>{currentQuizQuestion.possible_points} pts</span>
                     )}
-                    <span>
-                      <Icon name="zap" size={16} /> ~{quiz.estimated_minutes || 5} min
+                    <span className="practice-q-time">
+                      <Icon name="clock" size={14} /> ~{quiz.estimated_minutes || 5} min total
                     </span>
                   </div>
                 </div>
 
-                <div className="quiz-progress">
-                  <div style={{ width: `${((quizIndex + 1) / quiz.questions.length) * 100}%` }} />
+                <div className="practice-progress-track">
+                  <div
+                    className="practice-progress-fill"
+                    style={{ width: `${((quizIndex + 1) / quiz.questions.length) * 100}%` }}
+                  />
                 </div>
 
-                <div className="quiz-header-bar">
-                  <div className="quiz-breadcrumb-title">
-                    {quiz.subject_code && (
-                      <span className="quiz-subject-tag">{quiz.subject_code}</span>
-                    )}
-                    {(currentQuizQuestion.module || quiz.module) && (
-                      <>
-                        <span className="quiz-dot-sep">·</span>
-                        <span className="quiz-module-tag">
-                          {currentQuizQuestion.module || quiz.module}
-                        </span>
-                      </>
-                    )}
-                    <span className="quiz-dot-sep">·</span>
-                    <span className="quiz-mode-tag">Knowledge Check</span>
-                  </div>
+                <div className="practice-q-meta-row">
+                  <span className="practice-q-meta-text">
+                    {[quiz.subject_code, currentQuizQuestion.module || quiz.module, 'Knowledge check']
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
 
                   <div className="quiz-badge-wrap">
-                    <span className="quiz-source-badge ai">
-                      <Icon name="spark" size={12} /> AI Generated
-                    </span>
+                    <Chip>AI Generated</Chip>
                   </div>
                 </div>
 
-                <h2>{currentQuizQuestion.question_text}</h2>
+                <h2 className="practice-question-text">{currentQuizQuestion.question_text}</h2>
 
-                {currentQuizQuestion.question_type === 'MCQ' && (
-                  <div className="options">
-                    {currentQuizQuestion.options?.map((opt, i) => {
-                      const isSelected = quizAnswers[currentQuizQuestion.id] === opt;
-                      return (
-                        <button
-                          key={i}
-                          className={isSelected ? 'selected' : ''}
-                          onClick={() => {
-                            setQuizAnswers((prev) => ({ ...prev, [currentQuizQuestion.id]: opt }));
-                            handleStageQuizAnswer(currentQuizQuestion.id, opt);
-                          }}
-                        >
-                          {opt}
-                          <span>{isSelected ? '●' : ''}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {currentQuizQuestion.question_type === 'TRUE_FALSE' && (
-                  <div className="options">
-                    {['True', 'False'].map((opt) => {
+                {((currentQuizQuestion.options && currentQuizQuestion.options.length > 0) ||
+                  currentQuizQuestion.question_type === 'TRUE_FALSE') ? (
+                  <div
+                    className="practice-mcq-list"
+                    role="radiogroup"
+                    aria-label={`Question ${quizIndex + 1} options`}
+                  >
+                    {(currentQuizQuestion.question_type === 'TRUE_FALSE'
+                      ? ['True', 'False']
+                      : currentQuizQuestion.options || []
+                    ).map((opt, i) => {
+                      const letter = String.fromCharCode(65 + i);
                       const isSelected =
-                        quizAnswers[currentQuizQuestion.id]?.toLowerCase() === opt.toLowerCase();
+                        currentQuizQuestion.question_type === 'TRUE_FALSE'
+                          ? quizAnswers[currentQuizQuestion.id]?.toLowerCase() === opt.toLowerCase()
+                          : quizAnswers[currentQuizQuestion.id] === opt;
                       return (
-                        <button
+                        <label
                           key={opt}
-                          className={isSelected ? 'selected' : ''}
-                          onClick={() => {
-                            setQuizAnswers((prev) => ({ ...prev, [currentQuizQuestion.id]: opt }));
-                            handleStageQuizAnswer(currentQuizQuestion.id, opt);
-                          }}
+                          className={`practice-mcq-option${isSelected ? ' is-selected' : ''}`}
                         >
-                          {opt}
-                          <span>{isSelected ? '●' : ''}</span>
-                        </button>
+                          <input
+                            type="radio"
+                            name={`quiz-q-${currentQuizQuestion.id}`}
+                            value={opt}
+                            checked={isSelected}
+                            onChange={() => {
+                              setQuizAnswers((prev) => ({ ...prev, [currentQuizQuestion.id]: opt }));
+                              handleStageQuizAnswer(currentQuizQuestion.id, opt);
+                            }}
+                          />
+                          <span className="practice-mcq-key" aria-hidden="true">
+                            {letter}
+                          </span>
+                          <span className="practice-mcq-label">{opt}</span>
+                        </label>
                       );
                     })}
                   </div>
-                )}
-
-                {currentQuizQuestion.question_type === 'SHORT_ANSWER' && (
-                  <div style={{ marginTop: '16px' }}>
+                ) : (
+                  <div className="practice-short-answer">
+                    <label htmlFor={`quiz-answer-${currentQuizQuestion.id}`} className="practice-answer-label">
+                      Your answer
+                    </label>
                     <textarea
-                      className="quiz-textarea"
-                      placeholder="Type your academic response here (evaluated against authoritative KTU material)..."
+                      id={`quiz-answer-${currentQuizQuestion.id}`}
+                      className="practice-textarea"
+                      placeholder="Type your academic response here (evaluated against KTU syllabus context)..."
                       value={quizAnswers[currentQuizQuestion.id] || ''}
                       onChange={(e) =>
                         setQuizAnswers((prev) => ({ ...prev, [currentQuizQuestion.id]: e.target.value }))
@@ -1555,9 +1507,6 @@ export default function Practice() {
                       onBlur={(e) => handleStageQuizAnswer(currentQuizQuestion.id, e.target.value)}
                       rows={4}
                     />
-                    <small style={{ color: 'var(--muted2)', fontSize: '11px', display: 'block', marginTop: '6px' }}>
-                      Short answers are evaluated against KTU syllabus context.
-                    </small>
                   </div>
                 )}
 
@@ -1583,102 +1532,90 @@ export default function Practice() {
                 )}
 
                 {quizError && (
-                  <div
-                    className="explanation"
-                    style={{ marginTop: '16px', borderColor: 'var(--danger)', background: 'var(--danger-subtle)' }}
-                  >
-                    <b style={{ color: 'var(--danger)' }}>Error</b>
-                    <p>{quizError}</p>
+                  <div className="error-banner" role="alert" style={{ marginTop: 16 }}>
+                    <Icon name="alert" size={18} />
+                    <span>{quizError}</span>
                   </div>
                 )}
 
-                <div className="quiz-nav-row">
+                {confirmQuizUnanswered && (
+                  <p className="practice-confirm-note" role="status">
+                    {quizAnsweredCount} of {quiz.questions.length} answered, submit anyway?
+                  </p>
+                )}
+
+                <div className="practice-q-footer">
                   <button
-                    className="outline-btn"
+                    type="button"
+                    className="outline-btn practice-prev-btn"
                     disabled={quizIndex === 0}
                     onClick={() => setQuizIndex((i) => Math.max(0, i - 1))}
                   >
-                    <Icon name="chevronLeft" size={15} /> Previous
+                    <Icon name="chevronLeft" size={15} />
+                    <span className="practice-prev-desktop">Previous</span>
+                    <span className="practice-prev-mobile">Back</span>
                   </button>
 
-                  <span className="quiz-nav-progress">
+                  <span className="practice-q-answered">
                     {quizAnsweredCount} of {quiz.questions.length} answered
                   </span>
 
                   {quizIndex < quiz.questions.length - 1 ? (
                     <button
-                      className="primary-btn"
+                      type="button"
+                      className="primary-btn practice-next-btn"
                       onClick={() => setQuizIndex((i) => Math.min(quiz.questions.length - 1, i + 1))}
                     >
-                      Next Question <Icon name="chevronRight" size={15} />
+                      Next <Icon name="chevronRight" size={15} />
                     </button>
                   ) : (
                     <button
-                      className="primary-btn"
+                      type="button"
+                      className="primary-btn practice-next-btn"
                       disabled={submittingQuiz}
-                      onClick={handleSubmitQuiz}
+                      onClick={() => {
+                        if (quizAnsweredCount < quiz.questions.length && !confirmQuizUnanswered) {
+                          setConfirmQuizUnanswered(true);
+                          return;
+                        }
+                        handleSubmitQuiz();
+                      }}
                     >
-                      {submittingQuiz ? 'Submitting...' : 'Submit Knowledge Check'}
+                      {submittingQuiz
+                        ? 'Submitting…'
+                        : confirmQuizUnanswered
+                          ? 'Confirm submit'
+                          : 'Submit answers'}
                     </button>
                   )}
                 </div>
               </>
             ) : (
               <div className="quiz-empty-box">
-                <Icon name="spark" size={32} />
-                <h2>Check What You've Learned</h2>
+                <h2>Check what you've learned</h2>
                 <p>
                   KTU AI generates personalized knowledge checks grounded in your recent KTU questions, chats, and
                   daily tasks.
                 </p>
 
                 {quizError && (
-                  <div
-                    className="explanation"
-                    style={{
-                      marginBottom: '18px',
-                      borderColor: 'var(--danger)',
-                      background: 'var(--danger-subtle)',
-                      textAlign: 'left',
-                    }}
-                  >
-                    <b style={{ color: 'var(--danger)' }}>Notice</b>
-                    <p>{quizError}</p>
+                  <div className="error-banner" role="alert" style={{ marginBottom: 18, textAlign: 'left' }}>
+                    <Icon name="alert" size={18} />
+                    <span>{quizError}</span>
                   </div>
                 )}
 
                 <button
+                  type="button"
                   className="primary-btn"
                   disabled={generatingQuiz}
                   onClick={handleGenerateQuiz}
-                  style={{ padding: '12px 22px', fontSize: '13px' }}
                 >
-                  <Icon name="zap" />{' '}
-                  {generatingQuiz ? 'Generating from KTU Context...' : "Generate Today's Knowledge Check"}
+                  {generatingQuiz ? 'Generating from KTU context…' : "Generate today's knowledge check"}
                 </button>
               </div>
             )}
           </section>
-
-          <aside className="practice-side">
-            <div>
-              <Icon name="target" />
-              <h3>Authoritative KTU Grounding</h3>
-              <p>
-                {quiz
-                  ? `${quiz.subject_code ? quiz.subject_code + ' — ' : ''}${quiz.topic || quiz.title}`
-                  : 'Questions test real KTU syllabus concepts rather than generic textbook trivia.'}
-              </p>
-            </div>
-            <div>
-              <Icon name="spark" />
-              <h3>Personalized Loop</h3>
-              <p>
-                Topics missed in knowledge checks are recorded to prioritize review in your future daily tasks.
-              </p>
-            </div>
-            <Link to="/assistant">Ask KTU AI in Assistant →</Link>
-          </aside>
         </div>
       )}
 
@@ -1688,21 +1625,8 @@ export default function Practice() {
       {activeTab === 'HISTORY' && (
         <div>
           <div className="paper-list">
-            <div
-              style={{
-                padding: '16px 20px',
-                borderBottom: '1px solid var(--line)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                flexWrap: 'wrap',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <Icon name="target" size={18} />
-                <h3 style={{ margin: 0, fontSize: '18px' }}>Exam Practice History</h3>
-              </div>
+            <div className="history-card-header">
+              <h3 className="history-card-title">Exam practice history</h3>
               <button
                 type="button"
                 className="outline-btn"
@@ -1718,68 +1642,55 @@ export default function Practice() {
                 <p style={{ margin: 0, fontSize: '14px' }}>Loading your practice history...</p>
               </div>
             ) : historyItems.length > 0 ? (
-              historyItems.map((item) => (
-                <div key={item.id} className="paper-row">
-                  <div
-                    className="paper-icon"
-                    style={{
-                      background: 'var(--tint)',
-                      color: 'var(--ink)',
-                      border: '1px solid var(--line)',
-                    }}
-                  >
-                    <Icon name={item.source_type === 'PYQ' ? 'file' : 'target'} size={18} />
+              historyItems.map((item) => {
+                const formattedDate = new Date(item.created_at).toLocaleDateString(undefined, {
+                  month: 'short',
+                  day: 'numeric',
+                  year: 'numeric',
+                });
+                const titleText = `${item.subject_code ? `${item.subject_code} — ` : ''}${item.title}`;
+                const metaText = `${formatHistoryMode(item.mode)} · ${item.question_count} questions · ${formattedDate}`;
+                return (
+                  <div key={item.id} className="history-row">
+                    <div className="history-icon">
+                      <Icon name={item.source_type === 'PYQ' ? 'file' : 'target'} size={18} />
+                    </div>
+                    <div className="history-text">
+                      <div className="history-title" title={titleText}>
+                        {titleText}
+                      </div>
+                      <div className="history-meta">{metaText}</div>
+                    </div>
+                    <div className="history-score">
+                      {item.percentage !== null && item.percentage !== undefined ? (
+                        <span className="history-pct">{item.percentage}%</span>
+                      ) : (
+                        <span className="history-pending">Pending</span>
+                      )}
+                      <Chip>
+                        {item.source_type === 'PYQ'
+                          ? `PYQ ${item.exam_year || ''}`.trim()
+                          : 'AI Practice'}
+                      </Chip>
+                    </div>
                   </div>
-                  <div>
-                    <b>
-                      {item.subject_code ? `${item.subject_code} — ` : ''}
-                      {item.title}
-                    </b>
-                    <small>
-                      {item.mode.replace(/_/g, ' ')} • {item.question_count} Questions •{' '}
-                      {new Date(item.created_at).toLocaleDateString(undefined, {
-                        month: 'short',
-                        day: 'numeric',
-                        year: 'numeric',
-                      })}
-                    </small>
-                  </div>
-                  <div style={{ textAlign: 'right', display: 'grid', justifyItems: 'end', gap: 6 }}>
-                    {item.percentage !== null && item.percentage !== undefined ? (
-                      <span
-                        style={{
-                          fontWeight: 700,
-                          fontSize: '14px',
-                          color: item.percentage >= 70 ? 'var(--success)' : 'var(--warning)',
-                          display: 'block',
-                        }}
-                      >
-                        {item.percentage}%
-                      </span>
-                    ) : (
-                      <span style={{ fontSize: '12px', color: 'var(--muted)' }}>Pending</span>
-                    )}
-                    <Chip>
-                      {item.source_type === 'PYQ'
-                        ? `PYQ ${item.exam_year || ''}`.trim()
-                        : 'AI Practice'}
-                    </Chip>
-                  </div>
-                </div>
-              ))
+                );
+              })
             ) : (
-              <div style={{ padding: '60px 20px', textAlign: 'center', color: 'var(--muted)' }}>
-                <Icon name="target" size={32} />
-                <h4 style={{ margin: '14px 0 6px', fontSize: '15px' }}>No Exam Practice History Yet</h4>
-                <p style={{ margin: 0, fontSize: '12px' }}>
-                  Complete your first KTU Subject Practice or Previous Year Questions session to track your scores.
+              <div style={{ padding: '48px 20px', textAlign: 'center', color: 'var(--muted)' }}>
+                <h4 style={{ margin: '0 0 6px', fontSize: '16px', color: 'var(--ink)' }}>
+                  No exam practice history yet
+                </h4>
+                <p style={{ margin: 0, fontSize: '13px' }}>
+                  Complete your first practice session to track your scores here.
                 </p>
                 <button
+                  type="button"
                   className="primary-btn"
                   onClick={() => setActiveTab('EXAM_PRACTICE')}
-                  style={{ marginTop: '18px', padding: '10px 18px', fontSize: '12px' }}
+                  style={{ marginTop: '18px' }}
                 >
-                  Start an Exam Practice
+                  Start an exam practice
                 </button>
               </div>
             )}
