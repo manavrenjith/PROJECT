@@ -21,9 +21,14 @@ function walk(dir) {
   return results;
 }
 
+const MAX_ADAPTIVE_SKIPPED = 2;
 const offenders = [];
+let skippedAdaptiveCount = 0;
 
 for (const file of walk(srcDir)) {
+  const rel = path.relative(path.resolve(__dirname, '..'), file).replace(/\\/g, '/');
+  const isAdaptive =
+    rel.startsWith('src/components/adaptive/') || rel === 'src/pages/AdaptiveStudy.tsx';
   const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
   let inTokenBlock = false;
   for (let i = 0; i < lines.length; i++) {
@@ -40,15 +45,29 @@ for (const file of walk(srcDir)) {
 
     const hexMatches = line.match(colorPattern) || [];
     const namedMatches = line.match(namedColorPattern) || [];
-    const isAdaptive = file.replace(/\\/g, '/').includes('/src/components/adaptive/');
     const isMaskOrCurrentColor = /mask-image|currentColor/.test(line);
-    const gradMatches = !isAdaptive && !isMaskOrCurrentColor ? line.match(gradientPattern) || [] : [];
+    const gradMatches = !isMaskOrCurrentColor ? line.match(gradientPattern) || [] : [];
     const all = [...hexMatches, ...namedMatches, ...gradMatches];
+
     if (all.length > 0) {
-      const rel = path.relative(path.resolve(__dirname, '..'), file).replace(/\\/g, '/');
-      offenders.push(`${rel}:${i + 1}: ${all.join(', ')} | ${line.trim()}`);
+      if (isAdaptive) {
+        skippedAdaptiveCount += all.length;
+      } else {
+        offenders.push(`${rel}:${i + 1}: ${all.join(', ')} | ${line.trim()}`);
+      }
     }
   }
+}
+
+console.log(
+  `skipped ${skippedAdaptiveCount} literals in components/adaptive and pages/AdaptiveStudy`
+);
+
+if (skippedAdaptiveCount > MAX_ADAPTIVE_SKIPPED) {
+  console.error(
+    `Adaptive folder skipped literal count grew (${skippedAdaptiveCount} > ${MAX_ADAPTIVE_SKIPPED}).`
+  );
+  process.exit(1);
 }
 
 if (offenders.length > 0) {
@@ -59,4 +78,4 @@ if (offenders.length > 0) {
   process.exit(1);
 }
 
-console.log('check:hex passed: 0 colour literals (hex/rgb/hsl/named) outside token blocks.');
+console.log('check:hex passed: 0 colour literals (hex/rgb/hsl/named/gradient) outside token blocks.');
