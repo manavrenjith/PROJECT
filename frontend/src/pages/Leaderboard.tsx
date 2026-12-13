@@ -143,11 +143,8 @@ export default function Leaderboard() {
         <StatMetricCard
           id="lb-rank"
           label="Your rank"
-          value={
-            currentUserEntry
-              ? `#${currentUserEntry.rank} of ${data?.cohort_size ?? 1}`
-              : '—'
-          }
+          value={currentUserEntry ? `#${currentUserEntry.rank}` : '—'}
+          hint={currentUserEntry ? `of ${data?.cohort_size ?? 1}` : null}
           tooltip="Your current position in your semester and branch cohort."
         />
         <StatMetricCard

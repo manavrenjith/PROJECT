@@ -799,7 +799,7 @@ export default function Practice() {
                         <span>{currentExamQuestion.possible_points} pts</span>
                       )}
                       <span className="practice-q-time">
-                        <Icon name="clock" size={14} /> ~{examPractice.estimated_minutes || 15} min
+                        <Icon name="clock" size={14} /> ~{examPractice.estimated_minutes || 15} min total
                       </span>
                     </div>
                   </div>
@@ -833,13 +833,11 @@ export default function Practice() {
                       />
                       {currentExamQuestion.source_type === 'PYQ' ? (
                         <Chip>
-                          <Icon name="check" size={12} /> KTU PYQ{' '}
+                          <Icon name="file" size={12} /> KTU PYQ{' '}
                           {currentExamQuestion.exam_year ? currentExamQuestion.exam_year : ''}
                         </Chip>
                       ) : currentExamQuestion.question_source === 'bank' ? null : (
-                        <Chip>
-                          <Icon name="check" size={12} /> AI Generated
-                        </Chip>
+                        <Chip>AI Generated</Chip>
                       )}
                     </div>
                   </div>
@@ -1070,13 +1068,7 @@ export default function Practice() {
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '8px' }}>
                     Practice Type
                   </label>
-                  <div
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(2, 1fr)',
-                      gap: '10px',
-                    }}
-                  >
+                  <div className="practice-mode-grid">
                     {[
                       {
                         mode: 'PYQ_PRACTICE' as const,
@@ -1111,52 +1103,19 @@ export default function Practice() {
                           role="radio"
                           aria-checked={isSelected}
                           onClick={() => setExamMode(item.mode)}
-                          style={{
-                            padding: '14px',
-                            borderRadius: 'var(--radius-sm)',
-                            background: isSelected
-                              ? 'color-mix(in srgb, var(--accent) 6%, var(--surface))'
-                              : 'var(--surface)',
-                            border: isSelected
-                              ? '1.5px solid var(--accent)'
-                              : '1px solid var(--line)',
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'flex-start',
-                            gap: '10px',
-                            textAlign: 'left',
-                          }}
+                          className={`practice-mode-card${isSelected ? ' is-selected' : ''}`}
                         >
                           <div
+                            className="practice-mode-radio"
                             style={{
-                              width: '16px',
-                              height: '16px',
-                              borderRadius: '50%',
-                              border: `2px solid ${isSelected ? 'var(--accent)' : 'var(--muted)'}`,
-                              display: 'grid',
-                              placeItems: 'center',
-                              marginTop: '2px',
-                              flexShrink: 0,
+                              borderColor: isSelected ? 'var(--accent)' : 'var(--muted)',
                             }}
                           >
-                            {isSelected && (
-                              <div
-                                style={{
-                                  width: '8px',
-                                  height: '8px',
-                                  borderRadius: '50%',
-                                  background: 'var(--accent)',
-                                }}
-                              />
-                            )}
+                            {isSelected && <div className="practice-mode-radio-dot" />}
                           </div>
-                          <div>
-                            <strong style={{ fontSize: 14, fontWeight: 600, display: 'block', color: 'var(--ink)' }}>
-                              {item.label}
-                            </strong>
-                            <small style={{ fontSize: 13, color: 'var(--muted)', display: 'block', marginTop: 2 }}>
-                              {item.desc}
-                            </small>
+                          <div className="practice-mode-text">
+                            <strong className="practice-mode-title">{item.label}</strong>
+                            <small className="practice-mode-desc">{item.desc}</small>
                           </div>
                         </button>
                       );
