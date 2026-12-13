@@ -158,6 +158,22 @@ input, textarea, select {
   border-radius: var(--radius-sm);
 }
 
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  min-height: 44px;
+  padding: 0 40px 0 14px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    calc(100% - 20px) 50%,
+    calc(100% - 15px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+
 button, a {
   color: inherit;
   transition: all 0.18s ease;
@@ -4962,9 +4978,13 @@ summary:focus-visible {
   padding: 0 12px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--line);
-  background: var(--bg);
+  background-color: var(--bg);
   color: var(--ink);
   font-size: 13px;
+}
+
+.goal-picker-form select {
+  padding-right: 40px;
 }
 
 .focus-row {
@@ -5040,6 +5060,12 @@ summary:focus-visible {
   font-size: 12px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.weekly-bar-val.is-today {
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .weekly-bar-track {
@@ -5047,13 +5073,15 @@ summary:focus-visible {
   width: 100%;
   max-width: 34px;
   display: flex;
-  align-items: flex-end;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
 }
 
 .weekly-bar-fill {
   width: 100%;
-  background: var(--muted);
+  background: color-mix(in srgb, var(--ink) 35%, var(--bg));
   border-radius: 6px 6px 2px 2px;
   transition: height 300ms ease-out;
 }
@@ -5131,10 +5159,10 @@ summary:focus-visible {
 .subjects-semester-select {
   height: 44px;
   min-width: 150px;
-  padding: 0 14px;
+  padding: 0 40px 0 14px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--line);
-  background: var(--surface);
+  background-color: var(--surface);
   color: var(--ink);
   font-size: 14px;
   font-weight: 500;
@@ -5199,6 +5227,15 @@ summary:focus-visible {
 }
 
 @media (max-width: 599px) {
+  .goal-quiet-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .goal-quiet-row .outline-btn {
+    white-space: nowrap;
+    min-height: 44px;
+  }
   .goal-row {
     flex-direction: column;
     align-items: flex-start;

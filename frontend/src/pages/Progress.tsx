@@ -447,11 +447,13 @@ export default function Progress() {
           <div className="weekly-chart-card">
             <div className="weekly-chart" aria-hidden="true">
               {dailyActivity.map((day, idx) => {
-                const heightPct = day.count > 0 ? Math.max(10, Math.round((day.count / maxWeeklyCount) * 100)) : 0;
+                const heightPct = day.count > 0 ? Math.max(8, Math.round((day.count / maxWeeklyCount) * 82)) : 0;
                 return (
                   <div key={idx} className="weekly-bar-col">
-                    <span className="weekly-bar-val">{day.count}</span>
                     <div className="weekly-bar-track">
+                      <span className={`weekly-bar-val ${day.isToday ? 'is-today' : ''}`}>
+                        {day.count}
+                      </span>
                       <div
                         className={`weekly-bar-fill ${day.isToday ? 'is-today' : ''} ${day.count === 0 ? 'is-zero' : ''}`}
                         style={{ height: day.count === 0 ? '2px' : `${heightPct}%` }}
