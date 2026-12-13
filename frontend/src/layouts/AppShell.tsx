@@ -1,4 +1,6 @@
+import { useEffect, useRef, type ReactNode } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
+
 import { useApp } from '../store/AppContext';
 import { Icon } from '../components/Icons';
 import AuthModal from '../components/AuthModal';
@@ -6,7 +8,6 @@ import PointHistoryModal from '../components/PointHistoryModal';
 import NotificationPopover from '../components/NotificationPopover';
 import { useAdaptiveFeatures } from '../hooks/useAdaptiveFeatures';
 import { IS_MOCK_API } from '../services/api';
-import type { ReactNode } from 'react';
 
 const nav = [
   ['/', 'Home', 'home'], ['/assistant', 'AI Assistant', 'assistant'], ['/subjects', 'Subjects', 'subjects'], ['/pyqs', 'PYQs', 'pyqs'], ['/practice', 'Practice', 'practice'], ['/progress', 'Progress', 'progress'], ['/achievements', 'Achievements', 'achievements'],
@@ -38,10 +39,84 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const location = useLocation();
   const isAssistant = location.pathname === '/assistant';
   const initials = (user?.username || 'ST').slice(0, 2).toUpperCase();
+  const drawerRef = useRef<HTMLElement>(null);
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const wasMobileOpenRef = useRef(false);
+
+  const isMobileViewport = () =>
+    typeof window !== 'undefined' && window.innerWidth < 900;
+
+  useEffect(() => {
+    if (!sidebarOpen || !isMobileViewport()) {
+      document.body.style.overflow = '';
+      if (wasMobileOpenRef.current) {
+        wasMobileOpenRef.current = false;
+        menuBtnRef.current?.focus();
+      }
+      return;
+    }
+
+    wasMobileOpenRef.current = true;
+    document.body.style.overflow = 'hidden';
+    const focusTimer = setTimeout(() => {
+      closeBtnRef.current?.focus();
+    }, 10);
+
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setSidebarOpen(false);
+        return;
+      }
+      if (e.key === 'Tab' && drawerRef.current) {
+        const focusables = drawerRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    }
+
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      clearTimeout(focusTimer);
+      document.body.style.overflow = '';
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [sidebarOpen, setSidebarOpen]);
 
   return <div className="app-shell">
-    <aside className={`sidebar ${sidebarOpen ? 'open' : 'collapsed'}`}>
-      <button type="button" className="brand" onClick={() => navigate('/')} aria-label="KTU AI Home"><span className="brand-wordmark">KTU·AI</span></button>
+    <div
+      className={`drawer-scrim ${sidebarOpen ? 'is-open' : ''}`}
+      aria-hidden="true"
+      onClick={() => setSidebarOpen(false)}
+    />
+    <aside
+      ref={drawerRef}
+      className={`sidebar ${sidebarOpen ? 'open' : 'collapsed'}`}
+      aria-label="Primary navigation"
+    >
+      <div className="drawer-header-row">
+        <button type="button" className="brand" onClick={() => navigate('/')} aria-label="KTU AI Home"><span className="brand-wordmark">KTU·AI</span></button>
+        <button
+          ref={closeBtnRef}
+          type="button"
+          className="drawer-close-btn"
+          aria-label="Close navigation"
+          onClick={() => setSidebarOpen(false)}
+        >
+          ✕
+        </button>
+      </div>
       <nav className="side-nav">
         {nav.map(([to, label, icon]) => (
           <NavLink
@@ -116,7 +191,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     </aside>
     <main className={`main ${sidebarOpen ? '' : 'sidebar-hidden'}`}>
       <header className="topbar">
-        <button className="mobile-menu" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="Open menu"><Icon name="menu"/></button>
+        <button ref={menuBtnRef} className="mobile-menu" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="Open menu"><Icon name="menu"/></button>
         <div className="top-actions">
           {IS_MOCK_API && (
             <span className="adaptive-pill warning" title="Running with synthetic offline fixtures">

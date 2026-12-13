@@ -23,6 +23,7 @@
   --ink: #1F1B16;
   --muted: #6B6154;
   --line: #DDD2BD;
+  --tint: #EFE7D6;
   --accent: #B3202A;
   --on-accent: #FFFFFF;
   --hero-bg: #1F1B16;
@@ -77,6 +78,7 @@
   --ink: #F3EBDD;
   --muted: #A89E8E;
   --line: #3A3027;
+  --tint: #2B231C;
   --accent: #E5535D;
   --on-accent: #17130F;
   --hero-bg: #F3EBDD;
@@ -449,7 +451,7 @@ summary:focus-visible {
 
 .collapse-btn:hover {
   color: var(--ink);
-  border-color: var(--accent);
+  border-color: var(--ink);
 }
 
 /* --------------------------------------------------------------------------
@@ -684,7 +686,7 @@ summary:focus-visible {
 
 .eyebrow {
   font-size: 12px;
-  color: var(--accent);
+  color: var(--muted);
   letter-spacing: 0.08em;
   font-weight: 600;
   text-transform: uppercase;
@@ -757,7 +759,9 @@ summary:focus-visible {
 }
 
 .primary-btn:disabled {
-  opacity: 0.5;
+  background: var(--tint);
+  color: var(--muted);
+  border: 1px solid var(--line);
   cursor: not-allowed;
 }
 
@@ -883,8 +887,9 @@ summary:focus-visible {
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  background: var(--accent-subtle);
-  color: var(--accent);
+  background: var(--tint);
+  color: var(--muted);
+  border: 1px solid var(--line);
   display: grid;
   place-items: center;
   margin: 0 auto 14px;
@@ -938,8 +943,9 @@ summary:focus-visible {
   width: 32px;
   height: 32px;
   border-radius: var(--radius-sm);
-  background: var(--accent-subtle);
-  color: var(--accent);
+  background: var(--tint);
+  color: var(--muted);
+  border: 1px solid var(--line);
   display: grid;
   place-items: center;
 }
@@ -1043,7 +1049,7 @@ summary:focus-visible {
 
 .spark {
   font-size: 24px;
-  color: var(--accent);
+  color: var(--muted);
 }
 
 .assistant-head strong {
@@ -1147,7 +1153,7 @@ summary:focus-visible {
 }
 
 .quick-actions button svg {
-  color: var(--accent);
+  color: var(--muted);
   flex-shrink: 0;
 }
 
@@ -1260,7 +1266,7 @@ summary:focus-visible {
 }
 
 .stat-grid svg {
-  color: var(--accent);
+  color: var(--muted);
 }
 
 .stat-grid b {
@@ -1322,8 +1328,9 @@ summary:focus-visible {
   width: 34px;
   height: 34px;
   border-radius: var(--radius-sm);
-  background: var(--accent-subtle);
-  color: var(--accent);
+  background: var(--tint);
+  color: var(--muted);
+  border: 1px solid var(--line);
   display: grid;
   place-items: center;
 }
@@ -1338,8 +1345,9 @@ summary:focus-visible {
 }
 
 .task-meta-tag.subject {
-  background: var(--accent-subtle);
-  color: var(--accent);
+  background: var(--tint);
+  color: var(--ink);
+  border: 1px solid var(--line);
 }
 
 .task-meta-tag.type {
@@ -1358,7 +1366,7 @@ summary:focus-visible {
   border-radius: var(--radius-sm);
   background: var(--panel3);
   font-size: 12px;
-  color: var(--accent);
+  color: var(--muted);
   margin-bottom: 12px;
 }
 
@@ -1394,7 +1402,7 @@ summary:focus-visible {
 
 .subject-card:hover {
   transform: translateY(-2px);
-  border-color: var(--accent);
+  border-color: var(--ink);
   box-shadow: var(--shadow);
 }
 
@@ -1408,8 +1416,9 @@ summary:focus-visible {
   width: 40px;
   height: 40px;
   border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--accent) 15%, transparent);
-  color: var(--accent);
+  background: var(--tint);
+  color: var(--muted);
+  border: 1px solid var(--line);
   display: grid;
   place-items: center;
 }
@@ -1479,8 +1488,9 @@ summary:focus-visible {
   border-radius: var(--radius-md);
   display: grid;
   place-items: center;
-  color: var(--accent);
-  background: var(--accent-subtle);
+  color: var(--muted);
+  background: var(--tint);
+  border: 1px solid var(--line);
   flex-shrink: 0;
 }
 
@@ -1611,9 +1621,9 @@ summary:focus-visible {
   justify-content: center;
   padding: 10px 14px;
   border-radius: var(--radius-md);
-  background: var(--accent-subtle);
+  background: var(--tint);
   border: 1px solid var(--line);
-  color: var(--accent);
+  color: var(--ink);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -1741,7 +1751,7 @@ summary:focus-visible {
   margin-top: auto;
   padding: 12px;
   border-radius: var(--radius-md);
-  background: var(--accent-subtle);
+  background: var(--tint);
   border: 1px solid var(--line);
   flex-shrink: 0;
 }
@@ -1973,8 +1983,8 @@ summary:focus-visible {
 
 .sources span {
   font-size: 10px;
-  color: var(--accent);
-  background: var(--accent-subtle);
+  color: var(--ink);
+  background: var(--tint);
   border: 1px solid var(--line);
   padding: 3px 8px;
   border-radius: var(--radius-pill);
@@ -2126,7 +2136,7 @@ summary:focus-visible {
 }
 
 .quiz-breadcrumb-title .quiz-subject-tag {
-  color: var(--accent);
+  color: var(--muted);
   font-weight: 700;
 }
 
@@ -2160,9 +2170,9 @@ summary:focus-visible {
 }
 
 .quiz-source-badge.ai {
-  background: var(--accent-subtle);
-  color: var(--accent);
-  border: 1px solid var(--accent);
+  background: var(--tint);
+  color: var(--ink);
+  border: 1px solid var(--line);
 }
 
 .quiz-source-badge.pyq {
@@ -2237,12 +2247,12 @@ summary:focus-visible {
 }
 
 .options button:hover {
-  border-color: var(--accent);
+  border-color: var(--ink);
 }
 
 .options button.selected {
-  border-color: var(--accent);
-  background: var(--accent-subtle);
+  border: 1.5px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
 }
 
 .options button.correct {
@@ -2259,7 +2269,7 @@ summary:focus-visible {
   margin-top: 16px;
   padding: 14px 18px;
   border-radius: var(--radius-md);
-  background: var(--accent-subtle);
+  background: var(--tint);
   border: 1px solid var(--line);
 }
 
@@ -2472,8 +2482,9 @@ summary:focus-visible {
   border-radius: 10px;
   display: grid;
   place-items: center;
-  background: var(--accent-subtle);
-  color: var(--accent);
+  background: var(--tint);
+  color: var(--muted);
+  border: 1px solid var(--line);
   flex-shrink: 0;
 }
 
@@ -2605,9 +2616,9 @@ summary:focus-visible {
 }
 
 .back {
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 600;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
   display: inline-block;
   margin-bottom: 20px;
 }
@@ -2681,8 +2692,8 @@ summary:focus-visible {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: var(--accent);
-  font-size: 11px;
+  color: var(--muted);
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -2847,7 +2858,7 @@ summary:focus-visible {
 
 .setting-row span:first-child svg {
   grid-row: span 2;
-  color: var(--accent);
+  color: var(--muted);
 }
 
 .setting-row b {
@@ -3111,8 +3122,8 @@ summary:focus-visible {
 .pyq-back-btn:hover,
 .pyq-nav-home-btn:hover {
   background: var(--panel2);
-  color: var(--text);
-  border-color: var(--accent);
+  color: var(--ink);
+  border-color: var(--ink);
   transform: translateX(-2px);
 }
 
@@ -3145,9 +3156,9 @@ summary:focus-visible {
   font-weight: 700;
   letter-spacing: 0.6px;
   text-transform: uppercase;
-  color: var(--accent);
-  background: var(--accent-subtle);
-  border: 1px solid var(--accent);
+  color: var(--ink);
+  background: var(--tint);
+  border: 1px solid var(--line);
   padding: 3px 9px;
   border-radius: 6px;
 }
@@ -3178,9 +3189,9 @@ summary:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: var(--accent-subtle);
+  background: var(--tint);
   border: 1px solid var(--line);
-  color: var(--accent);
+  color: var(--ink);
   padding: 8px 16px;
   border-radius: 12px;
   font-size: 13px;
@@ -3206,7 +3217,7 @@ summary:focus-visible {
 }
 
 .pyq-search-box:focus-within {
-  border-color: var(--accent);
+  border-color: var(--ink);
   box-shadow: none;
   background: var(--panel-solid);
 }
@@ -3266,7 +3277,7 @@ summary:focus-visible {
 
 .pyq-subject-card:hover {
   transform: translateY(-3px);
-  border-color: var(--accent);
+  border-color: var(--ink);
   box-shadow: none;
   background: var(--panel2);
 }
@@ -3284,9 +3295,9 @@ summary:focus-visible {
 }
 
 .pyq-card-code-badge {
-  background: var(--accent-subtle);
-  color: var(--accent);
-  border: 1px solid var(--accent);
+  background: var(--tint);
+  color: var(--ink);
+  border: 1px solid var(--line);
   font-weight: 700;
   font-size: 11px;
   letter-spacing: 0.6px;
@@ -3369,7 +3380,7 @@ summary:focus-visible {
   margin-top: auto;
   padding-top: 14px;
   border-top: 1px solid var(--line);
-  color: var(--accent);
+  color: var(--muted);
   font-size: 13px;
   font-weight: 600;
 }
@@ -3404,7 +3415,7 @@ summary:focus-visible {
   left: 0;
   width: 4px;
   height: 100%;
-  background: var(--accent);
+  background: var(--line);
 }
 
 .pyq-subject-hero-main {
@@ -3431,7 +3442,7 @@ summary:focus-visible {
   flex-direction: column;
   align-items: flex-end;
   justify-content: center;
-  background: var(--accent-subtle);
+  background: var(--tint);
   border: 1px solid var(--line);
   border-radius: 14px;
   padding: 10px 18px;
@@ -3441,7 +3452,7 @@ summary:focus-visible {
 .pyq-count-number {
   font-size: 24px;
   font-weight: 800;
-  color: var(--accent);
+  color: var(--ink);
   line-height: 1;
 }
 
@@ -3541,7 +3552,7 @@ summary:focus-visible {
 }
 
 .pyq-calendar-icon {
-  color: var(--accent);
+  color: var(--muted);
 }
 
 .pyq-year-session-count {
@@ -3607,8 +3618,8 @@ summary:focus-visible {
 }
 
 .pyq-exam-type-badge.general {
-  background: var(--accent-subtle);
-  color: var(--accent);
+  background: var(--tint);
+  color: var(--ink);
   border: 1px solid var(--line);
 }
 
@@ -3687,8 +3698,9 @@ summary:focus-visible {
   width: 48px;
   height: 48px;
   border-radius: 12px;
-  background: var(--accent-subtle);
-  color: var(--accent);
+  background: var(--tint);
+  color: var(--muted);
+  border: 1px solid var(--line);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3913,9 +3925,9 @@ summary:focus-visible {
 }
 
 .adaptive-pill.accent {
-  background: var(--accent-subtle);
-  color: var(--accent);
-  border: 1px solid var(--accent);
+  background: var(--tint);
+  color: var(--ink);
+  border: 1px solid var(--line);
 }
 
 .adaptive-pill.green {
@@ -3954,7 +3966,7 @@ summary:focus-visible {
 }
 
 .adaptive-chip-btn:hover:not(:disabled) {
-  border-color: var(--accent);
+  border-color: var(--ink);
 }
 
 .adaptive-chip-btn.active {
@@ -3974,8 +3986,8 @@ summary:focus-visible {
   gap: 10px;
   padding: 12px 14px;
   border-radius: var(--radius-md);
-  background: var(--accent-subtle);
-  border: 1px solid var(--accent);
+  background: var(--tint);
+  border: 1px solid var(--line);
   font-size: 13px;
   line-height: 1.45;
   color: var(--text);
@@ -4080,7 +4092,7 @@ summary:focus-visible {
 }
 
 .concept-tile:hover {
-  border-color: var(--accent);
+  border-color: var(--ink);
 }
 
 .concept-tile.selected {
@@ -4193,8 +4205,8 @@ summary:focus-visible {
 }
 
 .confidence-pill:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--text);
+  border-color: var(--ink);
+  color: var(--ink);
 }
 
 .confidence-pill.active {
@@ -5280,6 +5292,295 @@ summary:focus-visible {
   }
   .practice-total-cell:nth-child(n+3) {
     border-top: 1px solid var(--line);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Phase 5: Shared System Components & Mobile Drawer
+   -------------------------------------------------------------------------- */
+.ui-page {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 32px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.ui-page.is-wide {
+  max-width: 1120px;
+}
+
+.ui-page.is-narrow {
+  max-width: 720px;
+}
+
+.ui-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.ui-page-header-main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ui-page-eyebrow {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.ui-page-header h1 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: 34px;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.ui-page-desc {
+  margin: 0;
+  font-size: 15px;
+  color: var(--muted);
+  max-width: 60ch;
+  line-height: 1.5;
+}
+
+.ui-page-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.ui-breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.ui-breadcrumb-link {
+  color: var(--muted);
+}
+
+.ui-breadcrumb-link:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.ui-breadcrumb-sep {
+  color: var(--muted);
+}
+
+.ui-breadcrumb-current {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.ui-segmented {
+  display: inline-flex;
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  padding: 4px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ui-segmented::-webkit-scrollbar {
+  display: none;
+}
+
+.ui-segmented-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin: -4px 0;
+  padding: 4px 0;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ui-segmented-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.ui-segmented-item:hover .ui-segmented-pill {
+  color: var(--ink);
+}
+
+.ui-segmented-item.is-active .ui-segmented-pill {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.ui-switch {
+  width: 44px;
+  height: 26px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--muted);
+  background: transparent;
+  padding: 2px;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.ui-switch-knob {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--muted);
+  transform: translateX(0);
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.ui-switch.is-on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.ui-switch.is-on .ui-switch-knob {
+  background: var(--on-accent);
+  transform: translateX(18px);
+}
+
+.ui-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.2;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  background: var(--tint);
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.ui-btn-reason {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* Mobile Drawer & Scrim (A7) */
+.drawer-scrim {
+  display: none;
+}
+
+.drawer-close-btn {
+  display: none;
+}
+
+@media (max-width: 899px) {
+  .sidebar {
+    display: flex;
+    width: 280px;
+    padding: 24px 18px;
+    z-index: 50;
+    transform: translateX(-100%);
+    transition: transform 200ms ease;
+  }
+  .sidebar.open {
+    transform: translateX(0);
+    width: 280px;
+    padding: 24px 18px;
+  }
+  .sidebar.open .nav-item {
+    justify-content: flex-start;
+    padding: 0 14px;
+  }
+  .sidebar.open .nav-item span,
+  .sidebar.open .settings span,
+  .sidebar.open .sidebar-bottom .nav-item span,
+  .sidebar.open .sidebar-user-meta {
+    display: block;
+  }
+  .main,
+  .main.sidebar-hidden {
+    margin-left: 0;
+    width: 100%;
+  }
+  .drawer-scrim {
+    position: fixed;
+    inset: 0;
+    background: var(--scrim);
+    z-index: 40;
+  }
+  .drawer-scrim.is-open {
+    display: block;
+  }
+  .drawer-header-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 24px;
+  }
+  .drawer-header-row .brand {
+    padding-bottom: 0;
+  }
+  .drawer-close-btn {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-sm);
+    color: var(--ink);
+    background: transparent;
+    border: 1px solid transparent;
+  }
+  .drawer-close-btn:hover {
+    background: var(--surface);
+    border-color: var(--line);
+  }
+}
+
+@media (max-width: 699px) {
+  .ui-page {
+    padding: 20px;
+  }
+  .ui-page-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .ui-page-header-actions {
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar {
+    transition: none;
   }
 }
 

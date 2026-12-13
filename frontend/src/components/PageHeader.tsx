@@ -1,21 +1,27 @@
 import type { ReactNode } from 'react';
 
-interface PageHeaderProps {
+export default function PageHeader({
+  eyebrow,
+  title,
+  description,
+  actions,
+  children,
+}: {
   eyebrow?: string;
   title: string;
   description?: string;
+  actions?: ReactNode;
   children?: ReactNode;
-}
-
-export default function PageHeader({ eyebrow, title, description, children }: PageHeaderProps) {
+}) {
+  const rightSlot = actions ?? children;
   return (
-    <div className="page-heading">
-      <div>
-        {eyebrow && <span className="eyebrow">{eyebrow}</span>}
+    <header className="ui-page-header">
+      <div className="ui-page-header-main">
+        {eyebrow && <span className="ui-page-eyebrow">{eyebrow}</span>}
         <h1>{title}</h1>
-        {description && <p>{description}</p>}
+        {description && <p className="ui-page-desc">{description}</p>}
       </div>
-      {children && <div className="page-heading-actions">{children}</div>}
-    </div>
+      {rightSlot && <div className="ui-page-header-actions">{rightSlot}</div>}
+    </header>
   );
 }

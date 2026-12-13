@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../store/AppContext';
+import Segmented from './Segmented';
 
 export default function AuthModal() {
   const { authModalOpen, setAuthModalOpen, login, register } = useApp();
@@ -111,29 +112,19 @@ export default function AuthModal() {
           </p>
         </div>
 
-        <div className="segmented" style={{ width: '100%', marginBottom: 20, display: 'flex' }}>
-          <button
-            type="button"
-            className={mode === 'signin' ? 'active' : ''}
-            style={{ flex: 1, padding: '9px 0', fontSize: 12 }}
-            onClick={() => {
-              setMode('signin');
+        <div style={{ marginBottom: 20, display: 'flex', justifyContent: 'center' }}>
+          <Segmented
+            ariaLabel="Authentication mode"
+            value={mode}
+            onChange={(val) => {
+              setMode(val);
               setError(null);
             }}
-          >
-            Sign In
-          </button>
-          <button
-            type="button"
-            className={mode === 'register' ? 'active' : ''}
-            style={{ flex: 1, padding: '9px 0', fontSize: 12 }}
-            onClick={() => {
-              setMode('register');
-              setError(null);
-            }}
-          >
-            Register
-          </button>
+            options={[
+              { value: 'signin', label: 'Sign In' },
+              { value: 'register', label: 'Register' },
+            ]}
+          />
         </div>
 
         {error && (
