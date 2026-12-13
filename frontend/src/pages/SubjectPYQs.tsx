@@ -1,6 +1,10 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { Icon } from '../components/Icons';
+import Page from '../components/Page';
+import PageHeader from '../components/PageHeader';
+import Breadcrumb from '../components/Breadcrumb';
+import Chip from '../components/Chip';
 import LoadingState from '../components/LoadingState';
 import EmptyState from '../components/EmptyState';
 import { api } from '../services/api';
@@ -134,52 +138,28 @@ export default function SubjectPYQs() {
   }, [filteredPapers]);
 
   return (
-    <div className="pyq-page-wrapper">
-      {/* Top Header Navigation */}
-      <div className="pyq-top-nav" style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-        <button
-          onClick={() => navigate('/pyqs')}
-          className="pyq-back-btn"
-          aria-label="Back to Subjects"
-        >
-          <Icon name="chevronLeft" size={16} />
-          <span>Back to Subjects</span>
-        </button>
-
-        <button
-          onClick={() => navigate('/')}
-          className="pyq-nav-home-btn"
-          aria-label="Back to Dashboard"
-        >
-          <Icon name="home" size={15} />
-          <span>Back to Dashboard</span>
-        </button>
-      </div>
+    <Page>
+      <Breadcrumb
+        items={[
+          { label: 'PYQs', to: '/pyqs' },
+          { label: subject?.code || 'Subject' },
+        ]}
+      />
 
       {/* Main Subject Header */}
       {loading ? (
         <LoadingState message="Loading Subject Examination Papers..." subtext="Accessing indexed PDFs" />
       ) : (
         <>
-          <div className="pyq-subject-hero">
-            <div className="pyq-subject-hero-main">
-              <h1 className="pyq-subject-hero-title">
-                {subject?.name || 'Subject Question Papers'}
-              </h1>
-              <p className="pyq-subject-hero-subtitle">
-                {subject?.code ? `${subject.code} · ` : ''}
-                {subject?.semester ? `Semester ${subject.semester} · ` : ''}
-                KTU 2019 Scheme Examination Papers
-              </p>
-            </div>
-
-            <div className="pyq-subject-hero-badge">
-              <span className="pyq-count-number">{filteredPapers.length}</span>
-              <span className="pyq-count-label">
-                {filteredPapers.length === 1 ? 'Paper Found' : 'Papers Found'}
-              </span>
-            </div>
-          </div>
+          <PageHeader
+            title={subject?.name || 'Subject Question Papers'}
+            description="KTU 2019 scheme · Regular and supplementary papers"
+            actions={
+              <Chip>
+                {filteredPapers.length} {filteredPapers.length === 1 ? 'paper' : 'papers'}
+              </Chip>
+            }
+          />
 
           {/* Filter Bar: Only show when papers exist for the subject */}
           {papers.length > 0 && (
@@ -365,6 +345,6 @@ export default function SubjectPYQs() {
           </div>
         </>
       )}
-    </div>
+    </Page>
   );
 }

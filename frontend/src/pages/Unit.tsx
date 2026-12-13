@@ -1,6 +1,9 @@
 import { useState, useEffect } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { Icon } from '../components/Icons';
+import Page from '../components/Page';
+import PageHeader from '../components/PageHeader';
+import Breadcrumb from '../components/Breadcrumb';
 import LoadingState from '../components/LoadingState';
 import { api } from '../services/api';
 import type { AcademicSubject, AcademicDocument } from '../types';
@@ -50,50 +53,47 @@ export default function Unit() {
   const subjectTitle = subject ? `${subject.code} — ${subject.name}` : 'Course Module';
 
   return (
-    <>
-      <Link to={id ? `/subjects/${id}` : '/subjects'} className="back" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-        <span>←</span>
-        <span>Back to Subject</span>
-      </Link>
-
-      <div className="unit-detail">
-        <div>
-          <span className="eyebrow">{subject?.code || 'KTU SYLLABUS'} · {moduleName}</span>
-          <h1 style={{ margin: '4px 0 6px' }}>{moduleName}: Core Curriculum</h1>
-          <p style={{ margin: 0, color: 'var(--muted)', fontSize: 13 }}>
-            {subjectTitle} · Verified academic study resources & knowledge checks.
-          </p>
-        </div>
-
-        <div className="unit-actions">
-          <button
-            className="primary-btn"
-            onClick={() =>
-              navigate(
-                `/assistant?topic=${encodeURIComponent(
-                  `${subject?.code || ''} ${moduleName} key concepts and explanations`
-                )}`
-              )
-            }
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            <Icon name="assistant" size={16} />
-            <span>Ask AI</span>
-          </button>
-          <button
-            className="outline-btn"
-            onClick={() =>
-              navigate(
-                `/practice?subject=${subject?.id || ''}&module=${encodeURIComponent(moduleName)}`
-              )
-            }
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            <Icon name="target" size={16} />
-            <span>Practice</span>
-          </button>
-        </div>
-      </div>
+    <Page>
+      <Breadcrumb
+        items={[
+          { label: 'Subjects', to: '/subjects' },
+          { label: subject?.code || 'Subject', to: id ? `/subjects/${id}` : '/subjects' },
+          { label: moduleName },
+        ]}
+      />
+      <PageHeader
+        eyebrow={`${subject?.code || 'KTU Syllabus'} · ${moduleName}`}
+        title={`${moduleName}: Core Curriculum`}
+        description={`${subjectTitle} · Verified academic study resources & knowledge checks.`}
+        actions={
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="primary-btn"
+              onClick={() =>
+                navigate(
+                  `/assistant?topic=${encodeURIComponent(
+                    `${subject?.code || ''} ${moduleName} key concepts and explanations`
+                  )}`
+                )
+              }
+            >
+              Ask AI
+            </button>
+            <button
+              type="button"
+              className="outline-btn"
+              onClick={() =>
+                navigate(
+                  `/practice?subject=${subject?.id || ''}&module=${encodeURIComponent(moduleName)}`
+                )
+              }
+            >
+              Practice
+            </button>
+          </div>
+        }
+      />
 
       <div className="lesson-grid" style={{ marginTop: 24 }}>
         <section className="lesson-card">
@@ -137,6 +137,6 @@ export default function Unit() {
           )}
         </section>
       </div>
-    </>
+    </Page>
   );
 }

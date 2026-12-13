@@ -1,28 +1,24 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useApp } from '../store/AppContext';
 import { Icon } from '../components/Icons';
 import MarkdownContent from '../components/MarkdownContent';
+import PageHeader from '../components/PageHeader';
 import { api, apiCache } from '../services/api';
-import type { ChatMessage, ChatSession, ChatSourceItem } from '../types';
-
-function createStarterMessage(username?: string, semester?: string): ChatMessage {
-  const name = username ? ` ${username}` : '';
-  const sem = semester ? ` for ${semester}` : '';
-  return {
-    id: 'welcome',
-    role: 'assistant',
-    content: `Hi${name}! I'm your KTU AI study assistant${sem}. Ask me anything about your syllabus, lecture notes, or previous year questions. Every answer is strictly grounded in verified academic materials.`,
-    createdAt: new Date().toISOString(),
-  };
-}
+import type { ChatMessage, ChatSession, ChatSourceItem, DashboardSummaryResponse } from '../types';
 
 export default function Assistant() {
-  const { user, semester } = useApp();
+  const { user } = useApp();
   const userInitials = (user?.username || 'ST').slice(0, 2).toUpperCase();
-  const [messages, setMessages] = useState<ChatMessage[]>(() => [createStarterMessage(user?.username, semester)]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [isOffline, setIsOffline] = useState(() =>
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
+  const [chatsSheetOpen, setChatsSheetOpen] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const chatsSheetCloseRef = useRef<HTMLButtonElement>(null);
   const [sessions, setSessions] = useState<ChatSession[]>(() => {
     const cached = apiCache.peek<{ sessions: ChatSession[]; total: number }>('chat_sessions');
     return cached?.sessions || [];
@@ -86,7 +82,7 @@ export default function Assistant() {
     }
     currentSessionIdRef.current = null;
     setCurrentSessionId(null);
-    setMessages([createStarterMessage(user?.username, semester)]);
+    setMessages([]);
     setInput('');
     setLoading(false);
     setIsSessionLoading(false);
@@ -123,7 +119,7 @@ export default function Assistant() {
           }))
         );
       } else {
-        setMessages([createStarterMessage(user?.username, semester)]);
+        setMessages([]);
       }
 
       // 2. Background Revalidation (SWR) without disruptive spinner
@@ -137,7 +133,7 @@ export default function Assistant() {
                   content: m.content,
                   createdAt: m.created_at,
                 }))
-              : [createStarterMessage(user?.username, semester)]
+              : []
           );
         }
       }).catch(() => {});
@@ -159,7 +155,7 @@ export default function Assistant() {
             }))
           );
         } else {
-          setMessages([createStarterMessage(user?.username, semester)]);
+          setMessages([]);
         }
       }
     } catch {
@@ -293,27 +289,169 @@ export default function Assistant() {
     );
   }
 
+  useEffect(() => {
+    const onOnline = () => setIsOffline(false);
+    const onOffline = () => setIsOffline(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  // Auto-grow composer textarea up to 6 lines
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const maxHeight = 6 * 22 + 12;
+    el.style.height = `${Math.min(el.scrollHeight, maxHeight)}px`;
+  }, [input]);
+
+  // Mobile Chats bottom sheet Esc + body scroll lock
+  useEffect(() => {
+    if (!chatsSheetOpen) return;
+    document.body.style.overflow = 'hidden';
+    const timer = setTimeout(() => chatsSheetCloseRef.current?.focus(), 10);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setChatsSheetOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      clearTimeout(timer);
+      document.body.style.overflow = '';
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [chatsSheetOpen]);
+
+  const starterChips = useMemo(() => {
+    const summary = apiCache.peek<DashboardSummaryResponse>('dashboard_summary');
+    const subjects = summary?.active_subjects || [];
+    if (subjects.length === 0) {
+      return [
+        'Explain a syllabus topic',
+        'Solve a previous question with me',
+        'Derive a formula step by step',
+      ];
+    }
+    const lowest = [...subjects].sort(
+      (a, b) => (a.topics_covered ?? a.topics_studied ?? 0) - (b.topics_covered ?? b.topics_studied ?? 0)
+    )[0];
+    const chips: string[] = [];
+    if (lowest) {
+      chips.push(`Explain ${lowest.subject_name}`);
+    }
+    const weakRec = summary?.overview?.recommendations?.[0];
+    if (weakRec) {
+      chips.push(`Practice ${weakRec}`);
+    }
+    if (lowest?.subject_code) {
+      chips.push(`Solve a ${lowest.subject_code} previous question with me`);
+    }
+    return chips.slice(0, 3);
+  }, []);
+
   return (
     <div className="assistant-page">
-      <div className="page-heading">
-        <div>
-          <span className="eyebrow">KTU AI · RAG ASSISTANT</span>
-          <p>Grounded academic help for your KTU semester and subjects.</p>
-        </div>
-        <span className="rag-pill">
-          <i /> RAG connected
-        </span>
-      </div>
+      <PageHeader
+        title="Assistant"
+        description="Answers come from your KTU syllabus and papers."
+        actions={
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {isOffline && (
+              <span className="assistant-offline-chip">
+                <Icon name="help" size={14} />
+                <span>Offline</span>
+              </span>
+            )}
+            <button
+              type="button"
+              className="outline-btn assistant-chats-trigger"
+              onClick={() => setChatsSheetOpen(true)}
+            >
+              Chats
+            </button>
+          </div>
+        }
+      />
+
+      {chatsSheetOpen && (
+        <>
+          <div
+            className="drawer-scrim is-open"
+            aria-hidden="true"
+            onClick={() => setChatsSheetOpen(false)}
+          />
+          <div className="chats-bottom-sheet" role="dialog" aria-modal="true" aria-label="Chats">
+            <div className="chats-sheet-head">
+              <h3>Chats</h3>
+              <button
+                ref={chatsSheetCloseRef}
+                type="button"
+                className="drawer-close-btn"
+                style={{ display: 'grid' }}
+                aria-label="Close chats"
+                onClick={() => setChatsSheetOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
+            <button
+              type="button"
+              className="outline-btn"
+              style={{ width: '100%' }}
+              onClick={() => {
+                handleNewChat();
+                setChatsSheetOpen(false);
+              }}
+            >
+              New chat
+            </button>
+            <div className="chat-sessions-list">
+              {sessions.length === 0 ? (
+                <div className="chat-sessions-empty">No previous chats</div>
+              ) : (
+                sessions.map((s) => (
+                  <div
+                    key={s.id}
+                    role="button"
+                    tabIndex={0}
+                    className={`chat-session-item ${currentSessionId === s.id ? 'active' : ''}`}
+                    onClick={() => {
+                      handleSelectSession(s);
+                      setChatsSheetOpen(false);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleSelectSession(s);
+                        setChatsSheetOpen(false);
+                      }
+                    }}
+                    title={s.title}
+                  >
+                    <Icon name="messageSquare" size={14} />
+                    <span className="chat-session-title">{s.title || 'Untitled Chat'}</span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </>
+      )}
 
       <div className="chat-layout">
         <aside className="chat-sidebar">
-          <button className="new-chat-btn" onClick={handleNewChat}>
-            <Icon name="plus" size={15} />
-            <span>New Chat</span>
+          <button type="button" className="outline-btn" style={{ width: '100%' }} onClick={handleNewChat}>
+            New chat
           </button>
 
           <div className="chat-sidebar-section">
-            <h3>Previous Chats</h3>
+            <h3>Chats</h3>
             <div className="chat-sessions-list">
               {sessions.length === 0 ? (
                 <div className="chat-sessions-empty">No previous chats</div>
@@ -340,6 +478,7 @@ export default function Assistant() {
                       className="chat-session-delete"
                       onClick={(e) => handleDeleteSession(e, s.id)}
                       title="Delete chat"
+                      aria-label={`Delete ${s.title || 'chat'}`}
                     >
                       <Icon name="trash" size={12} />
                     </button>
@@ -347,12 +486,6 @@ export default function Assistant() {
                 ))
               )}
             </div>
-          </div>
-
-          <div className="chat-note">
-            <Icon name="shield" />
-            <b>Source-grounded</b>
-            <p>Answers include relevant KTU academic context retrieved via hybrid RAG.</p>
           </div>
         </aside>
 
@@ -362,6 +495,25 @@ export default function Assistant() {
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 180, color: 'var(--muted)', fontSize: 13, gap: 8 }}>
                 <div style={{ width: 16, height: 16, borderRadius: '50%', border: '2px solid var(--line)', borderTopColor: 'var(--accent)', animation: 'spin 0.8s linear infinite' }} />
                 <span>Loading conversation...</span>
+              </div>
+            ) : messages.length === 0 ? (
+              <div className="assistant-empty-state">
+                <h2>What are you studying today?</h2>
+                <div className="assistant-starter-chips">
+                  {starterChips.map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      className="assistant-starter-chip"
+                      onClick={() => {
+                        setInput(chip);
+                        textareaRef.current?.focus();
+                      }}
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
               </div>
             ) : (
               messages.map((m) => (
@@ -402,6 +554,7 @@ export default function Assistant() {
 
           <div className="composer">
             <textarea
+              ref={textareaRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
@@ -413,7 +566,13 @@ export default function Assistant() {
               placeholder="Ask anything about your KTU subjects..."
               rows={1}
             />
-            <button className="round-send" onClick={send} disabled={loading || !input.trim()}>
+            <button
+              type="button"
+              className="round-send"
+              onClick={send}
+              disabled={loading || !input.trim()}
+              aria-label="Send message"
+            >
               <Icon name="send" size={19} />
             </button>
           </div>

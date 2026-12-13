@@ -2,6 +2,10 @@ import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useApp } from '../store/AppContext';
 import { Icon } from '../components/Icons';
+import Page from '../components/Page';
+import PageHeader from '../components/PageHeader';
+import Breadcrumb from '../components/Breadcrumb';
+import Chip from '../components/Chip';
 import LoadingState from '../components/LoadingState';
 import EmptyState from '../components/EmptyState';
 import { api } from '../services/api';
@@ -194,34 +198,13 @@ export default function PYQs() {
   }, [subjectsWithPyqs, search, activeSem]);
 
   return (
-    <div className="pyq-page-wrapper">
-      {/* Top Navigation & Breadcrumb */}
-      <div className="pyq-top-nav">
-        <Link to="/" className="pyq-back-btn">
-          <Icon name="chevronLeft" size={16} />
-          <span>Back to Dashboard</span>
-        </Link>
-      </div>
-
-      {/* Main Page Header */}
-      <div className="pyq-hero-header">
-        <div className="pyq-hero-left">
-          <div className="pyq-hero-eyebrow">
-            <span className="pyq-badge-scheme">KTU 2019 Scheme</span>
-          </div>
-          <h1 className="pyq-hero-title">Previous Year Question Papers</h1>
-          <p className="pyq-hero-subtitle">
-            Select any KTU subject to explore year-wise question papers, Regular and Supplementary examination sessions, with instant View and Download.
-          </p>
-        </div>
-
-        <div className="pyq-hero-right">
-          <div className="pyq-total-papers-badge">
-            <Icon name="file" size={16} />
-            <span>{headerStats}</span>
-          </div>
-        </div>
-      </div>
+    <Page>
+      <Breadcrumb items={[{ label: 'Home', to: '/' }, { label: 'PYQs' }]} />
+      <PageHeader
+        title="Previous Year Question Papers"
+        description="KTU 2019 scheme · Regular and supplementary papers"
+        actions={<Chip>{headerStats}</Chip>}
+      />
 
       {/* Search Bar */}
       <div className="pyq-search-container">
@@ -334,6 +317,6 @@ export default function PYQs() {
           onAction={search ? () => setSearch('') : undefined}
         />
       )}
-    </div>
+    </Page>
   );
 }

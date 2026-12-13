@@ -2,6 +2,9 @@ import { useState, useEffect, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useApp } from '../store/AppContext';
 import { Icon } from '../components/Icons';
+import Page from '../components/Page';
+import PageHeader from '../components/PageHeader';
+import Segmented from '../components/Segmented';
 import ExamPracticeTargetingNotice from '../components/adaptive/ExamPracticeTargetingNotice';
 import QuestionSourceBadge from '../components/adaptive/QuestionSourceBadge';
 import QuestionTutorControls from '../components/adaptive/QuestionTutorControls';
@@ -448,62 +451,68 @@ export default function Practice() {
   }, [currentQuizQuestion?.id, quizResult]);
 
   return (
-    <>
-      <div className="page-heading">
-        <div>
-          <span className="eyebrow">KTU ACADEMIC EVALUATION & EXAM PREPARATION</span>
-          <h1>KTU Practice Engine</h1>
-          <p>Practice with verified KTU previous-year questions and syllabus-grounded academic assessments.</p>
-          {activeTab === 'EXAM_PRACTICE' && (
-            <ExamPracticeTargetingNotice
-              conceptName={examPractice?.topic || targetConceptName}
-              conceptTargeting={examPractice?.concept_targeting}
-              isConceptTargetedEnabled={adaptiveFeatures.conceptTargetedPractice}
-              hasConceptId={Boolean(targetConceptId)}
-            />
-          )}
-        </div>
-        <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-          <div className="segmented">
+    <Page wide>
+      <PageHeader
+        title="Practice"
+        description="Questions from KTU papers and your syllabus."
+        actions={
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <button
-              className={activeTab === 'EXAM_PRACTICE' ? 'active' : ''}
-              onClick={() => setActiveTab('EXAM_PRACTICE')}
+              type="button"
+              onClick={() => setPointHistoryOpen(true)}
+              className="outline-btn"
+              style={{ whiteSpace: 'nowrap' }}
             >
-              Exam Practice
+              Point history
             </button>
-            <button
-              className={activeTab === 'KNOWLEDGE_CHECK' ? 'active' : ''}
-              onClick={() => setActiveTab('KNOWLEDGE_CHECK')}
-            >
-              Knowledge Check
-            </button>
-            <button
-              className={activeTab === 'HISTORY' ? 'active' : ''}
-              onClick={() => setActiveTab('HISTORY')}
-            >
-              History
-            </button>
+            <Link to="/leaderboard" className="outline-btn" style={{ whiteSpace: 'nowrap' }}>
+              Leaderboard
+            </Link>
           </div>
-          <button
-            onClick={() => setPointHistoryOpen(true)}
-            className="outline-btn"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}
-          >
-            <span style={{ color: 'var(--warning)' }}>✦</span>
-            <span>Point History</span>
-          </button>
-          <Link to="/leaderboard" className="outline-btn">
-            <Icon name="trophy" size={15} /> Leaderboard
-          </Link>
-        </div>
+        }
+      />
+
+      <div>
+        <Segmented
+          ariaLabel="Practice sections"
+          value={activeTab}
+          onChange={setActiveTab}
+          options={[
+            { value: 'EXAM_PRACTICE', label: 'Exam practice' },
+            { value: 'KNOWLEDGE_CHECK', label: 'Knowledge check' },
+            { value: 'HISTORY', label: 'History' },
+          ]}
+        />
       </div>
+
+      {activeTab === 'EXAM_PRACTICE' && (
+        <ExamPracticeTargetingNotice
+          conceptName={examPractice?.topic || targetConceptName}
+          conceptTargeting={examPractice?.concept_targeting}
+          isConceptTargetedEnabled={adaptiveFeatures.conceptTargetedPractice}
+          hasConceptId={Boolean(targetConceptId)}
+        />
+      )}
 
       {/* ========================================================================= */}
       {/* TAB 1: EXAM PRACTICE                                                      */}
       {/* ========================================================================= */}
       {activeTab === 'EXAM_PRACTICE' && (
-        <div className="practice-layout">
-          <section className="quiz-card">
+        <div className="practice-start-wrap">
+          <section
+            className="quiz-card"
+            style={
+              !examPractice || examResult
+                ? {
+                    maxWidth: 720,
+                    background: 'var(--surface)',
+                    border: '1px solid var(--line)',
+                    borderRadius: 'var(--radius)',
+                    padding: 24,
+                  }
+                : undefined
+            }
+          >
             {/* Case A: Active Exam Practice Session in Progress */}
             {examPractice && !examResult ? (
               currentExamQuestion ? (
@@ -934,28 +943,8 @@ export default function Practice() {
               </div>
             ) : (
               /* Case C: Exam Practice Configuration & Start Form */
-              <div style={{ padding: '10px 4px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '20px' }}>
-                  <div
-                    style={{
-                      width: '42px',
-                      height: '42px',
-                      borderRadius: '12px',
-                      background: 'var(--accent-subtle)',
-                      display: 'grid',
-                      placeItems: 'center',
-                      color: 'var(--accent)',
-                    }}
-                  >
-                    <Icon name="target" size={22} />
-                  </div>
-                  <div>
-                    <h2 style={{ fontSize: '18px', margin: 0 }}>Configure Exam Practice</h2>
-                    <p style={{ margin: 0, fontSize: '12px', color: 'var(--muted)' }}>
-                      Select a KTU subject and mode to generate verified questions.
-                    </p>
-                  </div>
-                </div>
+              <div>
+                <h3 style={{ margin: '0 0 18px', fontSize: 20 }}>Set up a session</h3>
 
                 {examError && (
                   <div
@@ -974,27 +963,22 @@ export default function Practice() {
 
                 {/* Form Row 1: Subject Selection */}
                 <div style={{ marginBottom: '18px' }}>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '6px' }}>
-                    KTU Subject
+                  <label htmlFor="practice-subject-select" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
+                    Subject
                   </label>
                   <select
+                    id="practice-subject-select"
                     value={selectedSubjectId}
                     onChange={(e) => {
                       setSelectedSubjectId(e.target.value);
                       setTargetConceptId('');
                       setTargetConceptName('');
                     }}
-                    style={{
-                      width: '100%',
-                      background: 'var(--panel3)',
-                      border: '1px solid var(--line)',
-                      color: 'var(--text)',
-                      padding: '12px 14px',
-                      borderRadius: '12px',
-                      fontSize: '13px',
-                      outline: 'none',
-                    }}
+                    style={{ width: '100%' }}
                   >
+                    <option value="" disabled>
+                      Choose a subject
+                    </option>
                     {subjects.map((s) => (
                       <option key={s.subject_id} value={s.subject_id}>
                         {s.subject_code} — {s.subject_name}
@@ -1043,19 +1027,26 @@ export default function Practice() {
                     ].map((item) => {
                       const isSelected = examMode === item.mode;
                       return (
-                        <div
+                        <button
                           key={item.mode}
+                          type="button"
+                          role="radio"
+                          aria-checked={isSelected}
                           onClick={() => setExamMode(item.mode)}
                           style={{
                             padding: '14px',
-                            borderRadius: '13px',
-                            background: isSelected ? 'var(--panel2)' : 'var(--panel3)',
-                            border: `1px solid ${isSelected ? 'var(--accent)' : 'var(--line)'}`,
+                            borderRadius: 'var(--radius-sm)',
+                            background: isSelected
+                              ? 'color-mix(in srgb, var(--accent) 6%, var(--surface))'
+                              : 'var(--surface)',
+                            border: isSelected
+                              ? '1.5px solid var(--accent)'
+                              : '1px solid var(--line)',
                             cursor: 'pointer',
                             display: 'flex',
                             alignItems: 'flex-start',
                             gap: '10px',
-                            transition: 'all 0.15s ease',
+                            textAlign: 'left',
                           }}
                         >
                           <div
@@ -1063,7 +1054,7 @@ export default function Practice() {
                               width: '16px',
                               height: '16px',
                               borderRadius: '50%',
-                              border: `2px solid ${isSelected ? 'var(--accent)' : 'var(--muted2)'}`,
+                              border: `2px solid ${isSelected ? 'var(--accent)' : 'var(--muted)'}`,
                               display: 'grid',
                               placeItems: 'center',
                               marginTop: '2px',
@@ -1082,14 +1073,14 @@ export default function Practice() {
                             )}
                           </div>
                           <div>
-                            <strong style={{ fontSize: '13px', display: 'block', color: 'var(--text)' }}>
+                            <strong style={{ fontSize: 14, fontWeight: 600, display: 'block', color: 'var(--ink)' }}>
                               {item.label}
                             </strong>
-                            <small style={{ fontSize: '11px', color: 'var(--muted)', display: 'block', marginTop: '2px' }}>
+                            <small style={{ fontSize: 13, color: 'var(--muted)', display: 'block', marginTop: 2 }}>
                               {item.desc}
                             </small>
                           </div>
-                        </div>
+                        </button>
                       );
                     })}
                   </div>
@@ -1234,81 +1225,63 @@ export default function Practice() {
                   </div>
                 )}
 
-                {/* Form Row 3: Question Count Selector */}
-                <div style={{ marginBottom: '24px' }}>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '6px' }}>
-                    Question Count
-                  </label>
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    {[5, 10, 15, 20].map((cnt) => (
-                      <button
-                        key={cnt}
-                        type="button"
-                        onClick={() => setQuestionCount(cnt)}
-                        style={{
-                          flex: 1,
-                          padding: '10px 0',
-                          borderRadius: '10px',
-                          background: questionCount === cnt ? 'var(--accent)' : 'var(--panel3)',
-                          color: questionCount === cnt ? 'var(--on-accent)' : 'var(--text)',
-                          border: `1px solid ${questionCount === cnt ? 'var(--accent)' : 'var(--line)'}`,
-                          fontWeight: 600,
-                          fontSize: '13px',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        {cnt} Questions
-                      </button>
-                    ))}
-                  </div>
+                {/* Form Row 3: Questions */}
+                <div style={{ marginBottom: 24 }}>
+                  <span style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 8 }}>
+                    Questions
+                  </span>
+                  <Segmented
+                    role="radiogroup"
+                    ariaLabel="Questions"
+                    value={String(questionCount)}
+                    onChange={(val) => setQuestionCount(Number(val))}
+                    options={[
+                      { value: '5', label: '5' },
+                      { value: '10', label: '10' },
+                      { value: '15', label: '15' },
+                      { value: '20', label: '20' },
+                    ]}
+                  />
                 </div>
 
                 {/* Start Button */}
-                <button
-                  className="primary-btn"
-                  disabled={
-                    generatingExam ||
-                    !selectedSubjectId ||
-                    (examMode === 'PYQ_PRACTICE' && (!availability?.has_pyqs || availability.available_years.length === 0)) ||
-                    (examMode === 'WEAK_TOPIC_PRACTICE' && weakTopics.length === 0)
-                  }
-                  onClick={handleGenerateExam}
-                  style={{ width: '100%', padding: '14px', fontSize: '13px', fontWeight: 600 }}
-                >
-                  <Icon name="zap" size={16} />{' '}
-                  {generatingExam ? 'Generating Grounded Questions...' : 'Start Exam Practice'}
-                </button>
+                {(() => {
+                  const missingPyqs =
+                    examMode === 'PYQ_PRACTICE' &&
+                    (!availability?.has_pyqs || availability.available_years.length === 0);
+                  const missingWeak = examMode === 'WEAK_TOPIC_PRACTICE' && weakTopics.length === 0;
+                  const isDisabled = generatingExam || !selectedSubjectId || missingPyqs || missingWeak;
+                  const reason = !selectedSubjectId
+                    ? 'Choose a subject to start.'
+                    : missingPyqs
+                    ? 'No previous-year papers available for this subject.'
+                    : missingWeak
+                    ? 'No weak topics flagged for this subject yet.'
+                    : null;
+                  return (
+                    <div>
+                      <button
+                        type="button"
+                        className="primary-btn"
+                        disabled={isDisabled}
+                        onClick={handleGenerateExam}
+                        style={{ width: '100%', padding: '14px', fontSize: 14, fontWeight: 600 }}
+                      >
+                        {generatingExam ? 'Generating questions...' : 'Start practice'}
+                      </button>
+                      {reason && <p className="ui-btn-reason">{reason}</p>}
+                    </div>
+                  );
+                })()}
               </div>
             )}
           </section>
 
-          {/* Right Sidebar */}
-          <aside className="practice-side">
-            <div>
-              <Icon name="target" />
-              <h3>Authoritative KTU Exam Grounding</h3>
-              <p>
-                KTU AI evaluates and draws questions directly from official KTU syllabus documents and verified question papers.
-              </p>
-            </div>
-            <div>
-              <Icon name="check" />
-              <h3>Server-Side Evaluation</h3>
-              <p>
-                Deterministic scoring and keyword matching are strictly computed on the server. Answer keys are never exposed upfront.
-              </p>
-            </div>
-            <div>
-              <Icon name="spark" />
-              <h3>Adaptive Feedback Loop</h3>
-              <p>
-                Every exam practice attempt updates your weak-topic profile and informs your personalized 7-day study plan.
-              </p>
-            </div>
-            <Link to="/progress" style={{ fontSize: '12px' }}>
-              View Progress Intelligence →
-            </Link>
-          </aside>
+          {(!examPractice || examResult) && (
+            <p style={{ margin: '14px 0 0', fontSize: 13, color: 'var(--muted)', maxWidth: 720 }}>
+              Scored on the server against KTU marking keys. Results update your weak topics.
+            </p>
+          )}
         </div>
       )}
 
@@ -1877,6 +1850,6 @@ export default function Practice() {
           </div>
         </div>
       )}
-    </>
+    </Page>
   );
 }
