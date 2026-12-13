@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../services/api';
 import { Icon } from '../../components/Icons';
+import Page from '../../components/Page';
 import type { AdminStats, ContentHealthResponse, RAGOverview } from '../../types';
 
 export default function AdminDashboard() {
@@ -41,7 +42,7 @@ export default function AdminDashboard() {
   const totalIssues = (health?.issues?.duplicate_candidates ?? 0) + (health?.issues?.outdated_candidates ?? 0);
 
   return (
-    <>
+    <Page wide>
       <div className="page-heading">
         <div>
           <span className="eyebrow">ADMINISTRATION</span>
@@ -75,30 +76,30 @@ export default function AdminDashboard() {
         <div className="metric-card" style={{ cursor: 'pointer' }} onClick={() => navigate('/admin/subjects')}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontSize: 13, color: 'var(--muted)', fontWeight: 600 }}>Total Subjects</span>
-            <div style={{ width: 34, height: 34, borderRadius: 10, background: 'var(--accent-subtle)', display: 'grid', placeItems: 'center', color: 'var(--accent)' }}>
+            <div style={{ width: 34, height: 34, borderRadius: 10, background: 'var(--tint)', border: '1px solid var(--line)', display: 'grid', placeItems: 'center', color: 'var(--ink)' }}>
               <Icon name="subjects" size={18} />
             </div>
           </div>
           <b style={{ fontSize: 32, margin: '8px 0 4px' }}>{loading ? '...' : stats?.total_subjects ?? 0}</b>
-          <small style={{ color: 'var(--accent)' }}>Active KTU curriculum courses</small>
+          <small style={{ color: 'var(--muted)' }}>Active KTU curriculum courses</small>
         </div>
 
         <div className="metric-card" style={{ cursor: 'pointer' }} onClick={() => navigate('/admin/documents')}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontSize: 13, color: 'var(--muted)', fontWeight: 600 }}>Total Documents</span>
-            <div style={{ width: 34, height: 34, borderRadius: 10, background: 'var(--green-subtle)', display: 'grid', placeItems: 'center', color: 'var(--green)' }}>
+            <div style={{ width: 34, height: 34, borderRadius: 10, background: 'var(--tint)', border: '1px solid var(--line)', display: 'grid', placeItems: 'center', color: 'var(--ink)' }}>
               <Icon name="file" size={18} />
             </div>
           </div>
           <b style={{ fontSize: 32, margin: '8px 0 4px' }}>{loading ? '...' : stats?.total_documents ?? 0}</b>
-          <small style={{ color: 'var(--green)' }}>Cloud PDF objects stored</small>
+          <small style={{ color: 'var(--muted)' }}>Cloud PDF objects stored</small>
         </div>
 
         <div className="metric-card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontSize: 13, color: 'var(--muted)', fontWeight: 600 }}>Lecture Notes</span>
-            <div style={{ width: 34, height: 34, borderRadius: 10, background: 'var(--surface)', display: 'grid', placeItems: 'center', color: 'var(--ink)' }}>
-              <Icon name="sparkles" size={18} />
+            <div style={{ width: 34, height: 34, borderRadius: 10, background: 'var(--tint)', border: '1px solid var(--line)', display: 'grid', placeItems: 'center', color: 'var(--ink)' }}>
+              <Icon name="book" size={18} />
             </div>
           </div>
           <b style={{ fontSize: 32, margin: '8px 0 4px' }}>{loading ? '...' : stats?.by_type?.notes ?? 0}</b>
@@ -108,7 +109,7 @@ export default function AdminDashboard() {
         <div className="metric-card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontSize: 13, color: 'var(--muted)', fontWeight: 600 }}>PYQ Papers</span>
-            <div style={{ width: 34, height: 34, borderRadius: 10, background: 'var(--warning-subtle)', display: 'grid', placeItems: 'center', color: 'var(--warning)' }}>
+            <div style={{ width: 34, height: 34, borderRadius: 10, background: 'var(--tint)', border: '1px solid var(--line)', display: 'grid', placeItems: 'center', color: 'var(--ink)' }}>
               <Icon name="target" size={18} />
             </div>
           </div>
@@ -122,7 +123,7 @@ export default function AdminDashboard() {
         <div style={{ marginBottom: 24 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Icon name="sparkles" size={16} />
+              <Icon name="zap" size={16} />
               <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>Academic Content Health & Vector Quality</h2>
             </div>
             <span style={{ fontSize: 12, color: 'var(--muted)' }}>
@@ -139,7 +140,7 @@ export default function AdminDashboard() {
                 <span style={{ fontSize: 13, color: 'var(--muted)' }}>/ {health.documents.total} completed</span>
               </div>
               <div style={{ fontSize: 12, display: 'flex', gap: 12, marginTop: 4 }}>
-                <span style={{ color: health.documents.processing > 0 ? 'var(--accent)' : 'var(--muted)' }}>
+                <span style={{ color: health.documents.processing > 0 ? 'var(--ink)' : 'var(--muted)' }}>
                   {health.documents.processing} processing
                 </span>
                 <span style={{ color: health.documents.failed > 0 ? 'var(--danger)' : 'var(--muted)' }}>
@@ -152,7 +153,7 @@ export default function AdminDashboard() {
             <div className="metric-card" style={{ background: 'var(--panel)', border: '1px solid var(--line)' }}>
               <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase' }}>Knowledge Chunks</span>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, margin: '8px 0 4px' }}>
-                <b style={{ fontSize: 28, color: 'var(--accent)' }}>{health.chunks.embedded}</b>
+                <b style={{ fontSize: 28, color: 'var(--ink)' }}>{health.chunks.embedded}</b>
                 <span style={{ fontSize: 13, color: 'var(--muted)' }}>/ {health.chunks.total} embedded</span>
               </div>
               <small style={{ color: 'var(--muted)' }}>
@@ -220,7 +221,7 @@ export default function AdminDashboard() {
               style={{
                 background: 'transparent',
                 border: 'none',
-                color: 'var(--accent)',
+                color: 'var(--ink)',
                 fontSize: 12,
                 fontWeight: 600,
                 cursor: 'pointer',
@@ -245,7 +246,7 @@ export default function AdminDashboard() {
               <b style={{ fontSize: 28, margin: '8px 0 4px', color: 'var(--text)' }}>
                 {ragOverview.total_evaluated_queries}
               </b>
-              <small style={{ color: 'var(--accent)' }}>Audited requests</small>
+              <small style={{ color: 'var(--ink)' }}>Audited requests</small>
             </div>
 
             {/* Grounded Queries */}
@@ -282,7 +283,7 @@ export default function AdminDashboard() {
             <div className="metric-card" style={{ background: 'var(--panel)', border: '1px solid var(--line)' }}>
               <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase' }}>Avg Latency</span>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, margin: '8px 0 4px' }}>
-                <b style={{ fontSize: 26, color: 'var(--accent)' }}>{ragOverview.average_retrieval_latency_ms.toFixed(0)}</b>
+                <b style={{ fontSize: 26, color: 'var(--ink)' }}>{ragOverview.average_retrieval_latency_ms.toFixed(0)}</b>
                 <span style={{ fontSize: 12, color: 'var(--muted)' }}>ms search</span>
               </div>
               <small style={{ color: 'var(--muted)' }}>
@@ -308,7 +309,7 @@ export default function AdminDashboard() {
       <div className="settings-grid" style={{ marginTop: 24 }}>
         <section className="settings-card">
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-            <div style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--accent-subtle)', display: 'grid', placeItems: 'center', color: 'var(--accent)' }}>
+            <div style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--tint)', display: 'grid', placeItems: 'center', color: 'var(--ink)' }}>
               <Icon name="database" size={20} />
             </div>
             <div>
@@ -338,7 +339,7 @@ export default function AdminDashboard() {
 
         <section className="settings-card">
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-            <div style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--green-subtle)', display: 'grid', placeItems: 'center', color: 'var(--green)' }}>
+            <div style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--tint)', display: 'grid', placeItems: 'center', color: 'var(--green)' }}>
               <Icon name="graduation" size={20} />
             </div>
             <div>
@@ -374,6 +375,6 @@ export default function AdminDashboard() {
           </div>
         </section>
       </div>
-    </>
+    </Page>
   );
 }

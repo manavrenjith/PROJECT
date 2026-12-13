@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../../services/api';
 import { Icon } from '../../components/Icons';
+import Page from '../../components/Page';
 import type {
   AcademicDocument,
   AcademicSubject,
@@ -320,13 +321,13 @@ export default function AdminDocuments() {
   const getTypeBadgeStyle = (type: string) => {
     switch (type.toLowerCase()) {
       case 'notes':
-        return { background: 'var(--accent-subtle)', color: 'var(--accent)' };
+        return { background: 'var(--tint)', color: 'var(--ink)' };
       case 'syllabus':
-        return { background: 'var(--green-subtle)', color: 'var(--green)' };
+        return { background: 'var(--tint)', color: 'var(--ink)' };
       case 'pyq':
-        return { background: 'var(--warning-subtle)', color: 'var(--warning)' };
+        return { background: 'var(--tint)', color: 'var(--ink)' };
       default:
-        return { background: 'var(--panel3)', color: 'var(--text)' };
+        return { background: 'var(--tint)', color: 'var(--ink)' };
     }
   };
 
@@ -334,9 +335,9 @@ export default function AdminDocuments() {
     const s = (status || '').toUpperCase();
     switch (s) {
       case 'READY':
-        return { background: 'var(--green-subtle)', color: 'var(--green)', label: 'READY' };
+        return { background: 'var(--tint)', color: 'var(--success)', label: 'READY' };
       case 'PROCESSING':
-        return { background: 'var(--accent-subtle)', color: 'var(--accent)', label: 'PROCESSING' };
+        return { background: 'var(--tint)', color: 'var(--ink)', label: 'PROCESSING' };
       case 'FAILED':
         return { background: 'var(--danger-subtle)', color: 'var(--danger)', label: 'FAILED' };
       case 'EMPTY':
@@ -351,7 +352,7 @@ export default function AdminDocuments() {
   };
 
   return (
-    <>
+    <Page wide>
       <div className="page-heading">
         <div>
           <span className="eyebrow">ADMINISTRATION</span>
@@ -410,8 +411,8 @@ export default function AdminDocuments() {
                 width: 7,
                 height: 7,
                 borderRadius: '50%',
-                background: 'var(--accent)',
-                boxShadow: '0 0 8px var(--blue)',
+                background: 'var(--ink)',
+                boxShadow: 'none',
               }}
             />
             Updating...
@@ -524,8 +525,8 @@ export default function AdminDocuments() {
                     style={{
                       padding: '6px 12px',
                       fontSize: 12,
-                      color: isProcessing ? 'var(--muted)' : (doc.readiness_status === 'READY' ? 'var(--text)' : 'var(--accent)'),
-                      borderColor: doc.readiness_status === 'READY' ? 'var(--line)' : 'var(--accent)',
+                      color: isProcessing ? 'var(--muted)' : (doc.readiness_status === 'READY' ? 'var(--text)' : 'var(--ink)'),
+                      borderColor: doc.readiness_status === 'READY' ? 'var(--line)' : 'var(--ink)',
                       cursor: isProcessing ? 'not-allowed' : 'pointer',
                     }}
                   >
@@ -592,7 +593,7 @@ export default function AdminDocuments() {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
               <div>
-                <span className="eyebrow" style={{ color: 'var(--accent)' }}>ACADEMIC QUALITY INSPECTION</span>
+                <span className="eyebrow" style={{ color: 'var(--ink)' }}>ACADEMIC QUALITY INSPECTION</span>
                 <h2 style={{ fontSize: 20, fontWeight: 700, margin: '4px 0 0' }}>
                   {qualityData?.title || 'Document Quality'}
                 </h2>
@@ -884,9 +885,9 @@ export default function AdminDocuments() {
                       style={{
                         padding: '8px 12px',
                         borderRadius: 10,
-                        border: uploadType === t ? '2px solid var(--blue)' : '1px solid var(--line)',
-                        background: uploadType === t ? 'var(--accent-subtle)' : 'var(--panel2)',
-                        color: uploadType === t ? 'var(--accent)' : 'var(--text)',
+                        border: uploadType === t ? '2px solid var(--ink)' : '1px solid var(--line)',
+                        background: uploadType === t ? 'var(--tint)' : 'var(--panel2)',
+                        color: uploadType === t ? 'var(--ink)' : 'var(--text)',
                         fontWeight: 600,
                         fontSize: 12,
                         cursor: 'pointer',
@@ -933,6 +934,6 @@ export default function AdminDocuments() {
           </div>
         </div>
       )}
-    </>
+    </Page>
   );
 }

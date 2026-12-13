@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../services/api';
 import { Icon } from '../../components/Icons';
+import Page from '../../components/Page';
 import type { AcademicSubject } from '../../types';
 
 export default function AdminSubjects() {
@@ -120,7 +121,7 @@ export default function AdminSubjects() {
   );
 
   return (
-    <>
+    <Page wide>
       <div className="page-heading">
         <div>
           <span className="eyebrow">ADMINISTRATION</span>
@@ -133,7 +134,7 @@ export default function AdminSubjects() {
             <span>Dashboard</span>
           </button>
           <button className="primary-btn" onClick={openAddModal}>
-            <Icon name="sparkles" size={16} />
+            <Icon name="plus" size={16} />
             <span>Add Subject</span>
           </button>
         </div>
@@ -188,7 +189,7 @@ export default function AdminSubjects() {
             >
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                  <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1, color: 'var(--accent)', background: 'var(--accent-subtle)', padding: '3px 8px', borderRadius: 6 }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: 0.5, color: 'var(--ink)', background: 'var(--tint)', border: '1px solid var(--line)', padding: '3px 8px', borderRadius: 6 }}>
                     {s.code}
                   </span>
                   <span style={{ fontSize: 11, color: 'var(--muted)', background: 'var(--panel3)', padding: '3px 8px', borderRadius: 6 }}>
@@ -357,6 +358,6 @@ export default function AdminSubjects() {
           </div>
         </div>
       )}
-    </>
+    </Page>
   );
 }
