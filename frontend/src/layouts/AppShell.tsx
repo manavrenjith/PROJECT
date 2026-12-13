@@ -41,7 +41,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
   return <div className="app-shell">
     <aside className={`sidebar ${sidebarOpen ? 'open' : 'collapsed'}`}>
-      <div className="brand" onClick={() => navigate('/')}><div className="brand-mark">◆</div><div><strong>KTU <span>AI</span></strong><small>Learn · Practice · Grow</small></div></div>
+      <button type="button" className="brand" onClick={() => navigate('/')} aria-label="KTU AI Home"><span className="brand-wordmark">KTU·AI</span></button>
       <nav className="side-nav">
         {nav.map(([to, label, icon]) => (
           <NavLink
@@ -69,7 +69,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
       {sidebarOpen && <div className="sidebar-card"><strong>Your AI study<br/>companion for KTU</strong><p>Get syllabus-based answers, practice questions, PYQs and personalized study plans.</p><div className="wave"/></div>}
       <div className="sidebar-bottom">
         {user?.role === 'admin' && (
-          <NavLink to="/admin" className="nav-item admin" style={{ color: 'var(--blue)', marginBottom: 4 }}>
+          <NavLink to="/admin" className="nav-item admin" style={{ color: 'var(--accent)', marginBottom: 4 }}>
             <Icon name="database" />
             <span>Admin Console</span>
           </NavLink>
@@ -128,22 +128,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 className="points-badge-btn"
                 onClick={() => setPointHistoryOpen(true)}
                 title="View Point History"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  padding: '6px 12px',
-                  borderRadius: 20,
-                  border: '1px solid rgba(245, 158, 11, 0.35)',
-                  background: 'rgba(245, 158, 11, 0.1)',
-                  color: '#f59e0b',
-                  fontWeight: 600,
-                  fontSize: 13,
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease',
-                }}
               >
-                <span style={{ fontSize: 13 }}>✦</span>
+                <span>✦</span>
                 <span>{points.toLocaleString()}</span>
               </button>
               <button className="profile" onClick={() => navigate('/settings')}>

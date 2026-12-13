@@ -129,15 +129,14 @@ export default function NotificationPopover() {
             right: 0,
             width: 360,
             maxWidth: '90vw',
-            background: 'var(--panel)',
+            background: 'var(--surface)',
             border: '1px solid var(--line)',
-            borderRadius: 16,
-            boxShadow: '0 12px 36px rgba(0,0,0,0.22), 0 4px 12px rgba(0,0,0,0.12)',
+            borderRadius: 'var(--radius)',
+            boxShadow: 'var(--shadow-menu)',
             zIndex: 1000,
             overflow: 'hidden',
             display: 'flex',
             flexDirection: 'column',
-            backdropFilter: 'blur(20px)',
           }}
         >
           {/* Header */}

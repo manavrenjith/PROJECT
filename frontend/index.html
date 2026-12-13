@@ -1,50 +1,54 @@
 <!doctype html>
-<html lang="en" style="background-color: #090b10; color: #f5f6f8;">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#050608" />
+    <meta name="theme-color" content="#F6F0E4" />
     <meta name="description" content="KTU AI — syllabus-grounded learning assistant for KTU students." />
     <title>KTU AI</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Instrument+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
     <script>
       (function() {
         try {
           var saved = localStorage.getItem('ktu-theme');
           var t = saved === 'light' ? 'light' : 'dark';
           document.documentElement.dataset.theme = t;
-          if (t === 'light') {
-            document.documentElement.style.backgroundColor = '#f4f6fb';
-            document.documentElement.style.color = '#0e1526';
-          } else {
-            document.documentElement.style.backgroundColor = '#090b10';
-            document.documentElement.style.color = '#f5f6f8';
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) {
+            meta.setAttribute('content', t === 'light' ? '#F6F0E4' : '#17130F');
           }
         } catch (e) {}
       })();
     </script>
     <style>
-      :root {
-        color-scheme: dark;
-      }
+      :root,
       :root[data-theme="light"] {
         color-scheme: light;
       }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+      }
       html, body, #root {
-        background-color: #090b10;
-        color: #f5f6f8;
+        background-color: #F6F0E4;
+        color: #1F1B16;
         margin: 0;
         padding: 0;
         min-height: 100%;
       }
-      html[data-theme="light"],
-      html[data-theme="light"] body,
-      html[data-theme="light"] #root {
-        background-color: #f4f6fb;
-        color: #0e1526;
+      html[data-theme="dark"],
+      html[data-theme="dark"] body,
+      html[data-theme="dark"] #root {
+        background-color: #17130F;
+        color: #F3EBDD;
       }
     </style>
   </head>
-  <body style="background-color: #090b10; color: #f5f6f8;">
+  <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
