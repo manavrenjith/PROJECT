@@ -70,10 +70,13 @@ export default function AppShell({ children }: { children: ReactNode }) {
     }
 
     wasMobileOpenRef.current = true;
+    if (drawerRef.current) {
+      (drawerRef.current as HTMLElement & { inert: boolean }).inert = false;
+    }
     document.body.style.overflow = 'hidden';
     const focusTimer = setTimeout(() => {
       closeBtnRef.current?.focus();
-    }, 10);
+    }, 50);
 
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') {

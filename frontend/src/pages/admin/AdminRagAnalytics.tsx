@@ -307,7 +307,7 @@ export default function AdminRagAnalytics() {
               <h3 style={{ margin: 0, fontSize: 16 }}>Evaluated Student Queries ({queryTotal})</h3>
               <small style={{ color: 'var(--muted)' }}>Persistent audit log with latencies, scores, and chunk citations</small>
             </div>
-            <div style={{ display: 'flex', gap: 6 }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               {['ALL', 'GROUNDED', 'INSUFFICIENT_CONTEXT', 'REJECTED'].map((st) => (
                 <button
                   key={st}
@@ -380,19 +380,24 @@ export default function AdminRagAnalytics() {
       )}
 
       {/* 3. FAILURE DIAGNOSTICS TAB */}
-      {activeTab === 'failures' && failures && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
+      {activeTab === 'failures' && failures && (() => {
+        const rejectedList = Array.isArray(failures.frequently_rejected_queries) ? failures.frequently_rejected_queries : [];
+        const insufficientList = Array.isArray(failures.insufficient_context_queries) ? failures.insufficient_context_queries : [];
+        const lowScoreList = Array.isArray(failures.low_scoring_queries) ? failures.low_scoring_queries : [];
+        const weakSubjList = Array.isArray(failures.weak_coverage_subjects) ? failures.weak_coverage_subjects : [];
+        return (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))', gap: 16 }}>
           {/* Frequently Rejected Queries */}
           <div style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 16, padding: 20 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
               <Icon name="target" size={18} />
               <h3 style={{ margin: 0, fontSize: 15 }}>Frequently Rejected Queries</h3>
             </div>
-            {failures.frequently_rejected_queries.length === 0 ? (
+            {rejectedList.length === 0 ? (
               <p style={{ color: 'var(--muted)', fontSize: 13 }}>No repeated rejection patterns detected.</p>
             ) : (
               <div style={{ display: 'grid', gap: 8 }}>
-                {failures.frequently_rejected_queries.map((item, idx) => (
+                {rejectedList.map((item, idx) => (
                   <div key={idx} style={{ padding: '8px 12px', background: 'var(--bg)', borderRadius: 8, border: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span style={{ fontSize: 13, fontWeight: 500 }}>{item.query}</span>
                     <span style={{ fontSize: 11, background: 'var(--danger-subtle)', color: 'var(--danger)', padding: '2px 8px', borderRadius: 999, fontWeight: 700 }}>
@@ -410,11 +415,11 @@ export default function AdminRagAnalytics() {
               <Icon name="help" size={18} />
               <h3 style={{ margin: 0, fontSize: 15 }}>Queries with Insufficient Context</h3>
             </div>
-            {failures.insufficient_context_queries.length === 0 ? (
+            {insufficientList.length === 0 ? (
               <p style={{ color: 'var(--muted)', fontSize: 13 }}>No queries flagged for insufficient context.</p>
             ) : (
               <div style={{ display: 'grid', gap: 8 }}>
-                {failures.insufficient_context_queries.map((item, idx) => (
+                {insufficientList.map((item, idx) => (
                   <div key={idx} style={{ padding: '8px 12px', background: 'var(--bg)', borderRadius: 8, border: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span style={{ fontSize: 13, fontWeight: 500 }}>{item.query}</span>
                     <span style={{ fontSize: 11, background: 'var(--warning-subtle)', color: 'var(--warning)', padding: '2px 8px', borderRadius: 999, fontWeight: 700 }}>
@@ -432,11 +437,11 @@ export default function AdminRagAnalytics() {
               <Icon name="clock" size={18} />
               <h3 style={{ margin: 0, fontSize: 15 }}>Low-Scoring Query Requests</h3>
             </div>
-            {failures.low_scoring_queries.length === 0 ? (
+            {lowScoreList.length === 0 ? (
               <p style={{ color: 'var(--muted)', fontSize: 13 }}>No low-scoring query events recorded.</p>
             ) : (
               <div style={{ display: 'grid', gap: 8 }}>
-                {failures.low_scoring_queries.map((item, idx) => (
+                {lowScoreList.map((item, idx) => (
                   <div key={idx} style={{ padding: '8px 12px', background: 'var(--bg)', borderRadius: 8, border: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span style={{ fontSize: 13, fontWeight: 500 }}>{item.query}</span>
                     <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600 }}>
@@ -454,11 +459,11 @@ export default function AdminRagAnalytics() {
               <Icon name="subjects" size={18} />
               <h3 style={{ margin: 0, fontSize: 15 }}>Weak Retrieval Coverage by Subject</h3>
             </div>
-            {failures.weak_coverage_subjects.length === 0 ? (
+            {weakSubjList.length === 0 ? (
               <p style={{ color: 'var(--muted)', fontSize: 13 }}>All subjects have acceptable retrieval coverage.</p>
             ) : (
               <div style={{ display: 'grid', gap: 8 }}>
-                {failures.weak_coverage_subjects.map((item, idx) => (
+                {weakSubjList.map((item, idx) => (
                   <div key={idx} style={{ padding: '8px 12px', background: 'var(--bg)', borderRadius: 8, border: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span style={{ fontSize: 13, fontWeight: 600 }}>{item.subject_code || 'Unspecified Subject'}</span>
                     <span style={{ fontSize: 12, color: 'var(--danger)', fontWeight: 700 }}>
@@ -470,7 +475,8 @@ export default function AdminRagAnalytics() {
             )}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* 4. SUBJECT & TOPIC COVERAGE TAB */}
       {activeTab === 'coverage' && coverage && (
@@ -491,7 +497,7 @@ export default function AdminRagAnalytics() {
                   </tr>
                 </thead>
                 <tbody>
-                  {coverage.subjects.map((s) => (
+                  {(Array.isArray(coverage.subjects) ? coverage.subjects : []).map((s) => (
                     <tr key={s.subject_id} style={{ borderBottom: '1px solid var(--line)' }}>
                       <td style={{ padding: '10px 12px', fontWeight: 700, color: 'var(--ink)' }}>{s.subject_code}</td>
                       <td style={{ padding: '10px 12px', fontWeight: 500 }}>{s.subject_name}</td>
@@ -519,7 +525,7 @@ export default function AdminRagAnalytics() {
           </div>
 
           {/* STAIR Topic Level Coverage */}
-          {coverage.topics.length > 0 && (
+          {Array.isArray(coverage.topics) && coverage.topics.length > 0 && (
             <div style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 16, padding: 20 }}>
               <h3 style={{ margin: '0 0 16px', fontSize: 16 }}>STAIR Metadata Topic Coverage</h3>
               <div style={{ overflowX: 'auto' }}>
@@ -552,16 +558,19 @@ export default function AdminRagAnalytics() {
       )}
 
       {/* 5. DOCUMENT UTILIZATION TAB */}
-      {activeTab === 'documents' && docCoverage && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 16 }}>
+      {activeTab === 'documents' && docCoverage && (() => {
+        const topDocs = Array.isArray(docCoverage.top_retrieved_documents) ? docCoverage.top_retrieved_documents : [];
+        const neverDocs = Array.isArray(docCoverage.never_retrieved_documents) ? docCoverage.never_retrieved_documents : [];
+        return (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(360px, 100%), 1fr))', gap: 16 }}>
           {/* Top Retrieved Documents */}
           <div style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 16, padding: 20 }}>
             <h3 style={{ margin: '0 0 14px', fontSize: 16 }}>Top Retrieved Documents</h3>
             <div style={{ display: 'grid', gap: 10 }}>
-              {docCoverage.top_retrieved_documents.length === 0 ? (
+              {topDocs.length === 0 ? (
                 <p style={{ color: 'var(--muted)', fontSize: 13 }}>No documents retrieved in evaluated requests yet.</p>
               ) : (
-                docCoverage.top_retrieved_documents.map((d) => (
+                topDocs.map((d) => (
                   <div key={d.document_id} style={{ padding: '10px 14px', background: 'var(--bg)', borderRadius: 10, border: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <b style={{ fontSize: 13 }}>{d.title}</b>
@@ -583,10 +592,10 @@ export default function AdminRagAnalytics() {
               <span style={{ fontSize: 12, color: 'var(--muted)' }}>{docCoverage.never_retrieved_count} unused</span>
             </div>
             <div style={{ display: 'grid', gap: 10 }}>
-              {docCoverage.never_retrieved_documents.length === 0 ? (
+              {neverDocs.length === 0 ? (
                 <p style={{ color: 'var(--muted)', fontSize: 13 }}>All documents have had at least one retrieval event.</p>
               ) : (
-                docCoverage.never_retrieved_documents.map((d) => (
+                neverDocs.map((d) => (
                   <div key={d.document_id} style={{ padding: '10px 14px', background: 'var(--bg)', borderRadius: 10, border: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <b style={{ fontSize: 13 }}>{d.title}</b>
@@ -601,7 +610,8 @@ export default function AdminRagAnalytics() {
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* 6. CONTROLLED BENCHMARKS TAB */}
       {activeTab === 'benchmarks' && (
