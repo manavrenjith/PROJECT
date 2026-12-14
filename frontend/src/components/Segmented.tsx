@@ -71,6 +71,13 @@ export default function Segmented<T extends string = string>({
           behavior: reduced ? 'auto' : 'smooth',
         });
       }
+      const syncFade = () => {
+        setHasLeftOverflow(container.scrollLeft > 4);
+        setHasRightOverflow(container.scrollWidth - container.clientWidth - container.scrollLeft > 4);
+      };
+      syncFade();
+      const timer = setTimeout(syncFade, 260);
+      return () => clearTimeout(timer);
     }
   }, [value, options]);
 

@@ -56,7 +56,7 @@ export default function AdminDashboard() {
           <h1>Admin Dashboard</h1>
           <p>Manage KTU academic curriculum, knowledge base health, and cloud-hosted PDF documents.</p>
         </div>
-        <div style={{ display: 'flex', gap: 10 }}>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button className="outline-btn" onClick={() => navigate('/admin/rag')}>
             <Icon name="brain" size={16} />
             <span>RAG Intelligence</span>

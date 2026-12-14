@@ -150,7 +150,7 @@ export default function AdminRagAnalytics() {
           <h1>RAG Quality & Evaluation</h1>
           <p>Deterministic retrieval metrics, strict grounding observability, failure analytics, and benchmark execution.</p>
         </div>
-        <div style={{ display: 'flex', gap: 10 }}>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button className="outline-btn" onClick={() => navigate('/admin')}>
             <Icon name="chevronLeft" size={16} />
             <span>Admin Console</span>
@@ -192,7 +192,7 @@ export default function AdminRagAnalytics() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 16, marginBottom: 24 }}>
             <div className="metric-card">
               <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600 }}>Total Evaluated Queries</span>
-              <b style={{ fontSize: 32, margin: '8px 0 4px', color: 'var(--text)' }}>
+              <b style={{ fontSize: 32, margin: '8px 0 4px', color: 'var(--ink)' }}>
                 {overview?.total_evaluated_queries ?? 0}
               </b>
               <small style={{ color: 'var(--ink)' }}>Deterministic audit logs</small>
@@ -200,7 +200,7 @@ export default function AdminRagAnalytics() {
 
             <div className="metric-card">
               <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600 }}>Grounded Queries</span>
-              <b style={{ fontSize: 32, margin: '8px 0 4px', color: 'var(--success)' }}>
+              <b style={{ fontSize: 32, margin: '8px 0 4px', color: 'var(--ink)' }}>
                 {overview?.grounded_queries ?? 0}
               </b>
               <small style={{ color: 'var(--success)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
@@ -211,10 +211,13 @@ export default function AdminRagAnalytics() {
 
             <div className="metric-card">
               <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600 }}>Insufficient Context</span>
-              <b style={{ fontSize: 32, margin: '8px 0 4px', color: 'var(--warning)' }}>
+              <b style={{ fontSize: 32, margin: '8px 0 4px', color: 'var(--ink)' }}>
                 {overview?.insufficient_context_queries ?? 0}
               </b>
-              <small style={{ color: 'var(--muted)' }}>Sub-threshold relevance</small>
+              <small style={{ color: 'var(--warning)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <Icon name="alert" size={13} />
+                <span>Sub-threshold relevance</span>
+              </small>
             </div>
 
             <div className="metric-card">
@@ -235,7 +238,7 @@ export default function AdminRagAnalytics() {
 
             <div className="metric-card">
               <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600 }}>Avg LLM Latency</span>
-              <b style={{ fontSize: 32, margin: '8px 0 4px', color: 'var(--text)' }}>
+              <b style={{ fontSize: 32, margin: '8px 0 4px', color: 'var(--ink)' }}>
                 {(overview?.average_llm_latency_ms ?? 0).toFixed(0)} <span style={{ fontSize: 14 }}>ms</span>
               </b>
               <small style={{ color: 'var(--muted)' }}>Strict grounded generation</small>
@@ -720,7 +723,7 @@ export default function AdminRagAnalytics() {
                   <input
                     type="text"
                     className="input-field"
-                    placeholder="e.g. What are the Four's of Safety in Industrial Safety Engineering?"
+                    placeholder="e.g. Explain the Four's of Safety"
                     value={newQuestion}
                     onChange={(e) => setNewQuestion(e.target.value)}
                     required

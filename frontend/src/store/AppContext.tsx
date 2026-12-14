@@ -128,8 +128,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const cachedUser = authStorage.getUser();
       if (cachedUser) {
         setUser(cachedUser);
-        const semDisplay = cachedUser.active_semester.includes('CSE')
-          ? cachedUser.active_semester
+        const semDisplay = (cachedUser.active_semester || 'S7').includes('CSE')
+          ? cachedUser.active_semester || 'S7'
           : `${cachedUser.active_semester} ${cachedUser.branch || 'CSE'}`;
         setSemester(semDisplay);
         if (typeof cachedUser.total_points === 'number') {

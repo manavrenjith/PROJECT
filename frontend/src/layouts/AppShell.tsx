@@ -110,7 +110,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
       aria-label="Primary navigation"
     >
       <div className="drawer-header-row">
-        <Link to="/" className="brand" aria-label="KTU AI Home"><span className="brand-wordmark">KTU·AI</span></Link>
+        <Link to="/" className="brand" aria-label="KTU AI Home">
+          <span className="brand-wordmark brand-wordmark-full">KTU·AI</span>
+          <span className="brand-wordmark brand-wordmark-short" aria-hidden="true">KTU</span>
+        </Link>
         <button
           ref={closeBtnRef}
           type="button"
