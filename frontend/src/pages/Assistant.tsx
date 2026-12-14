@@ -6,6 +6,7 @@ import Chip from '../components/Chip';
 import MarkdownContent from '../components/MarkdownContent';
 import PageHeader from '../components/PageHeader';
 import SubjectContext from '../components/SubjectContext';
+import AiUnavailableNotice from '../components/AiUnavailableNotice';
 import { api, apiCache } from '../services/api';
 import {
   isDevDemoMode,
@@ -44,6 +45,18 @@ export default function Assistant() {
   const [isOffline, setIsOffline] = useState(() =>
     typeof navigator !== 'undefined' ? !navigator.onLine : false
   );
+  const [aiError, setAiError] = useState<{ message: string; prompt: string } | null>(() => {
+    if (import.meta.env.DEV && isDevDemoMode() && typeof window !== 'undefined') {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get('ai_error') === '1') {
+        return {
+          message: 'Assistant is temporarily unavailable. Please check your connection and try again.',
+          prompt: 'Explain deadlock prevention in operating systems',
+        };
+      }
+    }
+    return null;
+  });
   const [chatsSheetOpen, setChatsSheetOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
@@ -264,9 +277,10 @@ export default function Assistant() {
     }
   }
 
-  async function send() {
-    const text = input.trim();
+  async function send(overridePrompt?: string) {
+    const text = (typeof overridePrompt === 'string' ? overridePrompt : input).trim();
     if (!text || loading || !activeSubject) return;
+    setAiError(null);
 
     // 1. Immediately create and append stable user message
     const userMsg: ChatMessage = {
@@ -345,18 +359,12 @@ export default function Assistant() {
         loadSessions();
       },
       (error: Error) => {
-        // Graceful error handling: replace generating placeholder with clear error message
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantMsgId
-              ? {
-                  ...m,
-                  content: `Error generating response: ${error.message || 'Please check your connection and try again.'}`,
-                  isGenerating: false,
-                }
-              : m
-          )
-        );
+        // Remove empty placeholder and show calm inline retry notice
+        setMessages((prev) => prev.filter((m) => m.id !== assistantMsgId || Boolean(m.content)));
+        setAiError({
+          message: error.message || 'Assistant is temporarily unavailable. Please check your connection and try again.',
+          prompt: text,
+        });
         setLoading(false);
       },
       abortController.signal
@@ -684,6 +692,17 @@ export default function Assistant() {
                 </div>
               ))
             )}
+            {aiError && (
+              <div style={{ marginTop: 12 }}>
+                <AiUnavailableNotice
+                  message={aiError.message}
+                  retrying={loading}
+                  onTryAgain={() => {
+                    send(aiError.prompt);
+                  }}
+                />
+              </div>
+            )}
             <div ref={bottom} />
           </div>
           <div className="sr-only" aria-live="polite">
@@ -741,7 +760,7 @@ export default function Assistant() {
               <button
                 type="button"
                 className="round-send"
-                onClick={send}
+                onClick={() => send()}
                 disabled={!activeSubject || !input.trim()}
                 aria-label="Send message"
               >

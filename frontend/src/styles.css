@@ -7627,6 +7627,48 @@ summary:focus-visible {
   color: var(--muted);
 }
 
+.ui-empty-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ai-unavailable-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.ai-unavailable-copy {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--danger);
+  flex: 1 1 240px;
+}
+
+.ai-unavailable-copy svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.ai-unavailable-retry {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 /* ========================================================================== */
 /* Phase 7d: Global Reduced Motion                                            */
 /* ========================================================================== */

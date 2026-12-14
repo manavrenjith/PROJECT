@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { AppProvider } from '../store/AppContext';
 import SubjectContext from '../components/SubjectContext';
+import ExamNoNotesState from '../components/ExamNoNotesState';
+import AiUnavailableNotice from '../components/AiUnavailableNotice';
+import { ApiHttpError } from '../services/api';
+import { isModuleNotesUnavailableError } from '../utils/examPracticeErrors';
 
 function installMemoryStorage(initial: Record<string, string> = {}) {
   const store = new Map<string, string>(Object.entries(initial));
@@ -51,4 +55,50 @@ test('SubjectContext renders No subject chosen when value is null and subject la
     </AppProvider>
   );
   assert.match(htmlActive, /CST201 · Data Structures/);
+});
+
+test('isModuleNotesUnavailableError extracts structured 422 MODULE_NOTES_UNAVAILABLE detail', () => {
+  const err = new ApiHttpError(422, 'raw', {
+    code: 'MODULE_NOTES_UNAVAILABLE',
+    message: 'No notes have been loaded for Module 4 of this subject yet.',
+    subject_code: 'CST201',
+    module: 'Module 4',
+  });
+  const parsed = isModuleNotesUnavailableError(err);
+  assert.ok(parsed);
+  assert.equal(parsed.module, 'Module 4');
+  assert.equal(parsed.subjectCode, 'CST201');
+  assert.equal(isModuleNotesUnavailableError(new ApiHttpError(502, 'bad gateway')), null);
+});
+
+test('ExamNoNotesState shows Use PYQs only when hasPyqs is true', () => {
+  const withoutPyqs = renderToStaticMarkup(
+    <ExamNoNotesState
+      moduleLabel="Module 4"
+      hasPyqs={false}
+      onPickAnotherModule={() => {}}
+      onUsePyqs={() => {}}
+    />
+  );
+  assert.match(withoutPyqs, /Pick another module/);
+  assert.doesNotMatch(withoutPyqs, /Use PYQs/);
+
+  const withPyqs = renderToStaticMarkup(
+    <ExamNoNotesState
+      moduleLabel="Module 4"
+      hasPyqs={true}
+      onPickAnotherModule={() => {}}
+      onUsePyqs={() => {}}
+    />
+  );
+  assert.match(withPyqs, /Pick another module/);
+  assert.match(withPyqs, /Use PYQs/);
+});
+
+test('AiUnavailableNotice renders alert message and Try again button', () => {
+  const html = renderToStaticMarkup(
+    <AiUnavailableNotice message="AI unavailable" onTryAgain={() => {}} />
+  );
+  assert.match(html, /AI unavailable/);
+  assert.match(html, /Try again/);
 });

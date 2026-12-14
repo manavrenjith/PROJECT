@@ -66,10 +66,12 @@ export const IS_MOCK_API = import.meta.env.VITE_MOCK_API === '1';
 
 export class ApiHttpError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  detail?: unknown;
+  constructor(status: number, message: string, detail?: unknown) {
     super(message);
     this.name = 'ApiHttpError';
     this.status = status;
+    this.detail = detail;
   }
 }
 
@@ -171,8 +173,10 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 
   if (!response.ok) {
     let errorMessage = `API request failed: ${response.status}`;
+    let errorDetail: unknown = undefined;
     try {
       const errJson = await response.json();
+      errorDetail = errJson?.detail;
       if (errJson?.error?.message) {
         errorMessage = errJson.error.message;
       } else if (errJson?.detail) {
@@ -194,7 +198,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
       authStorage.clearToken();
     }
 
-    throw new ApiHttpError(response.status, errorMessage);
+    throw new ApiHttpError(response.status, errorMessage, errorDetail);
   }
   return response.json() as Promise<T>;
 }

@@ -12,7 +12,14 @@ import QuestionSourceBadge from '../components/adaptive/QuestionSourceBadge';
 import QuestionTutorControls from '../components/adaptive/QuestionTutorControls';
 import { useAdaptiveFeatures } from '../hooks/useAdaptiveFeatures';
 import { api, apiCache } from '../services/api';
-import { formatExamPracticeGenerateError } from '../utils/examPracticeErrors';
+import {
+  EXAM_PRACTICE_QUALITY_ERROR_MESSAGE,
+  formatExamPracticeGenerateError,
+  isModuleNotesUnavailableError,
+  type ModuleNotesUnavailableInfo,
+} from '../utils/examPracticeErrors';
+import ExamNoNotesState from '../components/ExamNoNotesState';
+import AiUnavailableNotice from '../components/AiUnavailableNotice';
 import {
   isDevDemoMode,
   getDevDemoData,
@@ -323,6 +330,27 @@ export default function Practice() {
     demoPractice?.examResult || null
   );
   const [examError, setExamError] = useState<string | null>(null);
+  const [noNotesInfo, setNoNotesInfo] = useState<ModuleNotesUnavailableInfo | null>(() => {
+    if (import.meta.env.DEV && isDevDemoMode() && typeof window !== 'undefined') {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get('no_notes') === '1') {
+        return {
+          module: 'Module 4',
+          message: 'No notes have been loaded for Module 4 of this subject yet.',
+        };
+      }
+    }
+    return null;
+  });
+  const [aiUnavailableError, setAiUnavailableError] = useState<string | null>(() => {
+    if (import.meta.env.DEV && isDevDemoMode() && typeof window !== 'undefined') {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get('ai_error') === '1') {
+        return EXAM_PRACTICE_QUALITY_ERROR_MESSAGE;
+      }
+    }
+    return null;
+  });
   const [confirmUnanswered, setConfirmUnanswered] = useState(false);
   const [confirmQuizUnanswered, setConfirmQuizUnanswered] = useState(false);
   const [expandedResultIds, setExpandedResultIds] = useState<Record<string, boolean>>(() => {
@@ -566,6 +594,8 @@ export default function Practice() {
 
     setGeneratingExam(true);
     setExamError(null);
+    setNoNotesInfo(null);
+    setAiUnavailableError(null);
     try {
       const practice = await api.examPractice.generate({
         subject_id: selectedSubjectId,
@@ -587,8 +617,13 @@ export default function Practice() {
       setExamHintsUsed({});
       examElapsedMs.current = {};
       setExamResult(null);
-    } catch (err: any) {
-      setExamError(formatExamPracticeGenerateError(err));
+    } catch (err: unknown) {
+      const noNotes = isModuleNotesUnavailableError(err);
+      if (noNotes) {
+        setNoNotesInfo(noNotes);
+      } else {
+        setAiUnavailableError(formatExamPracticeGenerateError(err));
+      }
     } finally {
       setGeneratingExam(false);
     }
@@ -1070,8 +1105,33 @@ export default function Practice() {
               />
             ) : (
               /* Case C: Exam Practice Configuration & Start Form */
+              noNotesInfo ? (
+                <ExamNoNotesState
+                  moduleLabel={noNotesInfo.module || selectedModule}
+                  message={noNotesInfo.message}
+                  hasPyqs={Boolean(availability?.has_pyqs)}
+                  onPickAnotherModule={() => {
+                    setNoNotesInfo(null);
+                    setExamMode('MODULE_PRACTICE');
+                  }}
+                  onUsePyqs={() => {
+                    setNoNotesInfo(null);
+                    setExamMode('PYQ_PRACTICE');
+                  }}
+                />
+              ) : (
               <div>
                 <h3 style={{ margin: '0 0 18px', fontSize: 20 }}>Set up a session</h3>
+
+                {aiUnavailableError && (
+                  <AiUnavailableNotice
+                    message={aiUnavailableError}
+                    retrying={generatingExam}
+                    onTryAgain={() => {
+                      handleGenerateExam();
+                    }}
+                  />
+                )}
 
                 {examError && (
                   <div
@@ -1373,6 +1433,7 @@ export default function Practice() {
                   );
                 })()}
               </div>
+              )
             )}
           </section>
 
