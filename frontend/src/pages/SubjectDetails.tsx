@@ -255,9 +255,9 @@ export default function SubjectDetails() {
             ))}
           </div>
         ) : (
-          <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>
-            No study materials uploaded yet.
-          </p>
+          <div className="home-empty-box">
+            <p>No study materials uploaded yet.</p>
+          </div>
         )}
       </section>
     </Page>

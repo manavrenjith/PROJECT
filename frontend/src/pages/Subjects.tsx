@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../store/AppContext';
 import { Icon } from '../components/Icons';
+import Page from '../components/Page';
 import SubjectCard, { type SubjectCardData } from '../components/SubjectCard';
 import ErrorState from '../components/ErrorState';
 import { api, apiCache } from '../services/api';
@@ -197,7 +198,7 @@ export default function Subjects() {
     : [semester, ...SEMESTER_OPTIONS];
 
   return (
-    <div className="home-page">
+    <Page>
       <header className="subjects-page-header">
         <div>
           <span className="home-eyebrow">Subjects</span>
@@ -244,6 +245,6 @@ export default function Subjects() {
           </Link>
         </div>
       )}
-    </div>
+    </Page>
   );
 }
