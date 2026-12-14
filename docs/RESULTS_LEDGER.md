@@ -34,3 +34,11 @@
 | Real student adaptive vs control delayed-test effect (`H1`) | `pilot_export.py` & `pilot_analyze.py` ready; prospective cohort study not run | Institutional ethics approval, student consent, pilot run ([PILOT_PROTOCOL.md](file:///d:/adaptive%20tutor%204th%20year/PROJECT/docs/PILOT_PROTOCOL.md)) |
 | Live LLM bank triage precision & human spot-check Wilson lower bound (`>= 0.80`) | `bank_generate_drafts`, `bank_triage`, and `bank_bulk_approve_auto` verified on `DEMO101` (`openai/gpt-oss-120b`, same-model triage) and fakes; real syllabus PDFs not yet human spot-checked | Run draft generation + triage + human spot check on live syllabus PDFs ([QUESTION_BANK.md](file:///d:/adaptive%20tutor%204th%20year/PROJECT/docs/QUESTION_BANK.md)) |
 | Live real-syllabus LLM concept-targeted practice & browser E2E | `e2e_smoke.py --with-llm` verified on synthetic `DEMO101` (`openai/gpt-oss-120b`); real-syllabus PDFs & live browser session not yet tested end-to-end | Run practice + hint flow in browser against real syllabus PDFs and staging Postgres |
+
+---
+
+## 3. Real Data (Non-Student)
+
+| Component / Artifact | Source / Sample | Recorded Details (Verbatim) | Evidence Tier | Do Not Claim | Reference |
+|---|---|---|---|---|---|
+| **CST201 Exam Concept Weights** | 9 KTU 2019-scheme CST201 papers (`272/272` `REVIEWED` items, `900.00/900.00` effective marks) | Concept tags human-reviewed by one reviewer (agreement on the 36-row high-confidence sample was `36/36`, Wilson 95% lower bound `0.90`); Part B alternatives discounted (`choice_discount=True`); `18` concepts observed (`1` thin-evidence concept `<5` papers: `cst201.m2.linear_binary_search` seen in `4/9` papers); single course, **no student data** | **`REAL DATA (NO STUDENT DATA)`** | Does not measure student learning, exam score gains, or multi-course generalization | [exam_weights.py](file:///d:/adaptive%20tutor%204th%20year/PROJECT/backend/scripts/exam_weights.py), `content/2019/CS/S3/_parsed/cst201_weights.csv` |
