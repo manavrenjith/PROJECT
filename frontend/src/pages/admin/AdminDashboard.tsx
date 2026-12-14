@@ -3,6 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../services/api';
 import { Icon } from '../../components/Icons';
 import Page from '../../components/Page';
+import ErrorState from '../../components/ErrorState';
+import { isDevDemoErrorState } from '../../mocks/demoDashboard';
 import {
   formatSuccessRate,
   formatCount,
@@ -14,37 +16,40 @@ import type { AdminStats, ContentHealthResponse, RAGOverview } from '../../types
 
 export default function AdminDashboard() {
   const navigate = useNavigate();
+  const demoError = import.meta.env.DEV && isDevDemoErrorState();
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [health, setHealth] = useState<ContentHealthResponse | null>(null);
   const [ragOverview, setRagOverview] = useState<RAGOverview | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(!demoError);
+  const [error, setError] = useState<string | null>(demoError ? "Couldn't load dashboard." : null);
+
+  async function loadData() {
+    if (demoError) {
+      setLoading(false);
+      setError("Couldn't load dashboard.");
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const [statsData, healthData, ragData] = await Promise.all([
+        api.admin.getStats(),
+        api.admin.getContentHealth().catch(() => null),
+        api.admin.getRAGOverview().catch(() => null),
+      ]);
+      setStats(statsData);
+      setHealth(healthData);
+      setRagOverview(ragData);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't load dashboard.");
+    } finally {
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
-    let isMounted = true;
-    async function loadData() {
-      try {
-        const [statsData, healthData, ragData] = await Promise.all([
-          api.admin.getStats(),
-          api.admin.getContentHealth().catch(() => null),
-          api.admin.getRAGOverview().catch(() => null),
-        ]);
-        if (isMounted) {
-          setStats(statsData);
-          setHealth(healthData);
-          setRagOverview(ragData);
-        }
-      } catch (err) {
-        if (isMounted) setError(err instanceof Error ? err.message : 'Failed to load dashboard data');
-      } finally {
-        if (isMounted) setLoading(false);
-      }
-    }
     loadData();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  }, [demoError]);
 
   const totalIssues = (health?.issues?.duplicate_candidates ?? 0) + (health?.issues?.outdated_candidates ?? 0);
 
@@ -56,7 +61,7 @@ export default function AdminDashboard() {
           <h1>Admin Dashboard</h1>
           <p>Manage KTU academic curriculum, knowledge base health, and cloud-hosted PDF documents.</p>
         </div>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        <div className="admin-header-actions">
           <button className="outline-btn" onClick={() => navigate('/admin/rag')}>
             <Icon name="brain" size={16} />
             <span>RAG Intelligence</span>
@@ -72,11 +77,10 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {error && (
-        <div style={{ padding: '12px 16px', background: 'var(--danger-subtle)', border: '1px solid var(--danger)', borderRadius: 12, color: 'var(--danger)', marginBottom: 20, fontSize: 13 }}>
-          {error}
-        </div>
-      )}
+      {error ? (
+        <ErrorState thing="dashboard" onRetry={loadData} />
+      ) : (
+        <>
 
       {/* Primary Metrics Grid */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16, marginBottom: 24 }}>
@@ -378,6 +382,8 @@ export default function AdminDashboard() {
           </div>
         </section>
       </div>
+        </>
+      )}
     </Page>
   );
 }

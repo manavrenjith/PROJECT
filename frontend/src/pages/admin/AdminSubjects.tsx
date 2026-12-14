@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../../services/api';
 import { Icon } from '../../components/Icons';
 import Page from '../../components/Page';
+import ErrorState from '../../components/ErrorState';
 import type { AcademicSubject } from '../../types';
 
 export default function AdminSubjects() {
@@ -140,11 +141,10 @@ export default function AdminSubjects() {
         </div>
       </div>
 
-      {error && (
-        <div style={{ padding: '12px 16px', background: 'var(--danger-subtle)', border: '1px solid var(--danger)', borderRadius: 12, color: 'var(--danger)', marginBottom: 20, fontSize: 13 }}>
-          {error}
-        </div>
-      )}
+      {error ? (
+        <ErrorState thing="subjects" onRetry={fetchSubjects} />
+      ) : (
+        <>
 
       {/* Filter and Search Bar */}
       <div className="filterbar">
@@ -229,6 +229,8 @@ export default function AdminSubjects() {
             </div>
           ))}
         </div>
+      )}
+        </>
       )}
 
       {/* Add / Edit Modal */}

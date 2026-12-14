@@ -4,6 +4,7 @@ import { api } from '../../services/api';
 import { Icon } from '../../components/Icons';
 import Page from '../../components/Page';
 import Segmented from '../../components/Segmented';
+import ErrorState from '../../components/ErrorState';
 import type {
   RAGOverview,
   RAGQueryItem,
@@ -162,11 +163,10 @@ export default function AdminRagAnalytics() {
         </div>
       </div>
 
-      {error && (
-        <div style={{ padding: '12px 16px', background: 'var(--danger-subtle)', border: '1px solid var(--danger)', borderRadius: 12, color: 'var(--danger)', marginBottom: 20, fontSize: 13 }}>
-          {error}
-        </div>
-      )}
+      {error ? (
+        <ErrorState thing="RAG analytics" onRetry={loadAllData} />
+      ) : (
+        <>
 
       {/* Navigation Tabs */}
       <div style={{ marginBottom: 24 }}>
@@ -692,7 +692,7 @@ export default function AdminRagAnalytics() {
           )}
 
           {/* Benchmark Items List & Add Form */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(360px, 100%), 1fr))', gap: 16 }}>
             {/* List */}
             <div style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 16, padding: 20 }}>
               <h3 style={{ margin: '0 0 14px', fontSize: 16 }}>Benchmark Reference Items ({benchmarks.length})</h3>
@@ -777,6 +777,8 @@ export default function AdminRagAnalytics() {
             </div>
           </div>
         </div>
+      )}
+        </>
       )}
     </Page>
   );

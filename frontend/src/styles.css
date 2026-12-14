@@ -3528,6 +3528,10 @@ summary:focus-visible {
   .sidebar:not(.open) {
     visibility: hidden;
   }
+
+  .admin-header-actions {
+    flex-wrap: wrap;
+  }
 }
 
 /* ==========================================================================
@@ -5299,6 +5303,10 @@ summary:focus-visible {
     visibility: hidden;
   }
 
+  .admin-header-actions {
+    flex-wrap: wrap;
+  }
+
   .home-hero {
     flex-direction: column;
     align-items: stretch;
@@ -6081,6 +6089,10 @@ summary:focus-visible {
 
   .sidebar:not(.open) {
     visibility: hidden;
+  }
+
+  .admin-header-actions {
+    flex-wrap: wrap;
   }
 
   .drawer-scrim {
@@ -7210,6 +7222,13 @@ summary:focus-visible {
   font-size: 13px;
   min-height: 36px;
   padding: 8px 16px;
+}
+
+.admin-header-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
 }
 
 .admin-search-wrap {

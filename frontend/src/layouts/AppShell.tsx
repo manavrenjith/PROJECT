@@ -189,7 +189,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             <span className="sidebar-avatar" aria-hidden="true">{initials}</span>
             <span className="sidebar-user-meta">
               <b>{user?.username || 'Student'}</b>
-              <small>{semester}</small>
+              {user?.role !== 'admin' && <small>{semester}</small>}
             </span>
           </button>
         )}
@@ -217,7 +217,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           )}
           <NotificationPopover />
           {isAuthenticated ? (
-            <>
+            user?.role !== 'admin' ? (
               <button
                 type="button"
                 className="points-badge-btn"
@@ -227,7 +227,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
               >
                 <Chip>{points.toLocaleString()} pts</Chip>
               </button>
-            </>
+            ) : null
           ) : authLoading ? null : (
             <button
               className="header-signin-btn"
