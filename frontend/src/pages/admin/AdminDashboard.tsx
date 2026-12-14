@@ -2,53 +2,66 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../services/api';
 import { Icon } from '../../components/Icons';
+import Page from '../../components/Page';
+import ErrorState from '../../components/ErrorState';
+import { isDevDemoErrorState } from '../../mocks/demoDashboard';
+import {
+  formatSuccessRate,
+  formatCount,
+  formatSum,
+  formatPercentRatio,
+  formatFixed,
+} from '../../utils/adminMetrics';
 import type { AdminStats, ContentHealthResponse, RAGOverview } from '../../types';
 
 export default function AdminDashboard() {
   const navigate = useNavigate();
+  const demoError = import.meta.env.DEV && isDevDemoErrorState();
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [health, setHealth] = useState<ContentHealthResponse | null>(null);
   const [ragOverview, setRagOverview] = useState<RAGOverview | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(!demoError);
+  const [error, setError] = useState<string | null>(demoError ? "Couldn't load dashboard." : null);
+
+  async function loadData() {
+    if (demoError) {
+      setLoading(false);
+      setError("Couldn't load dashboard.");
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const [statsData, healthData, ragData] = await Promise.all([
+        api.admin.getStats(),
+        api.admin.getContentHealth().catch(() => null),
+        api.admin.getRAGOverview().catch(() => null),
+      ]);
+      setStats(statsData);
+      setHealth(healthData);
+      setRagOverview(ragData);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't load dashboard.");
+    } finally {
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
-    let isMounted = true;
-    async function loadData() {
-      try {
-        const [statsData, healthData, ragData] = await Promise.all([
-          api.admin.getStats(),
-          api.admin.getContentHealth().catch(() => null),
-          api.admin.getRAGOverview().catch(() => null),
-        ]);
-        if (isMounted) {
-          setStats(statsData);
-          setHealth(healthData);
-          setRagOverview(ragData);
-        }
-      } catch (err) {
-        if (isMounted) setError(err instanceof Error ? err.message : 'Failed to load dashboard data');
-      } finally {
-        if (isMounted) setLoading(false);
-      }
-    }
     loadData();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  }, [demoError]);
 
   const totalIssues = (health?.issues?.duplicate_candidates ?? 0) + (health?.issues?.outdated_candidates ?? 0);
 
   return (
-    <>
+    <Page wide>
       <div className="page-heading">
         <div>
           <span className="eyebrow">ADMINISTRATION</span>
           <h1>Admin Dashboard</h1>
           <p>Manage KTU academic curriculum, knowledge base health, and cloud-hosted PDF documents.</p>
         </div>
-        <div style={{ display: 'flex', gap: 10 }}>
+        <div className="admin-header-actions">
           <button className="outline-btn" onClick={() => navigate('/admin/rag')}>
             <Icon name="brain" size={16} />
             <span>RAG Intelligence</span>
@@ -64,54 +77,33 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {error && (
-        <div style={{ padding: '12px 16px', background: 'rgba(255, 69, 58, 0.12)', border: '1px solid var(--danger)', borderRadius: 12, color: 'var(--danger)', marginBottom: 20, fontSize: 13 }}>
-          {error}
-        </div>
-      )}
+      {error ? (
+        <ErrorState thing="dashboard" onRetry={loadData} />
+      ) : (
+        <>
 
       {/* Primary Metrics Grid */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16, marginBottom: 24 }}>
         <div className="metric-card" style={{ cursor: 'pointer' }} onClick={() => navigate('/admin/subjects')}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: 13, color: 'var(--muted)', fontWeight: 600 }}>Total Subjects</span>
-            <div style={{ width: 34, height: 34, borderRadius: 10, background: 'rgba(22, 131, 255, 0.14)', display: 'grid', placeItems: 'center', color: 'var(--blue)' }}>
-              <Icon name="subjects" size={18} />
-            </div>
-          </div>
+          <span style={{ fontSize: 13, color: 'var(--muted)', fontWeight: 600 }}>Total Subjects</span>
           <b style={{ fontSize: 32, margin: '8px 0 4px' }}>{loading ? '...' : stats?.total_subjects ?? 0}</b>
-          <small style={{ color: 'var(--blue)' }}>Active KTU curriculum courses</small>
+          <small style={{ color: 'var(--muted)' }}>Active KTU curriculum courses</small>
         </div>
 
         <div className="metric-card" style={{ cursor: 'pointer' }} onClick={() => navigate('/admin/documents')}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: 13, color: 'var(--muted)', fontWeight: 600 }}>Total Documents</span>
-            <div style={{ width: 34, height: 34, borderRadius: 10, background: 'rgba(43, 212, 119, 0.14)', display: 'grid', placeItems: 'center', color: 'var(--green)' }}>
-              <Icon name="file" size={18} />
-            </div>
-          </div>
+          <span style={{ fontSize: 13, color: 'var(--muted)', fontWeight: 600 }}>Total Documents</span>
           <b style={{ fontSize: 32, margin: '8px 0 4px' }}>{loading ? '...' : stats?.total_documents ?? 0}</b>
-          <small style={{ color: 'var(--green)' }}>Cloud PDF objects stored</small>
+          <small style={{ color: 'var(--muted)' }}>Cloud PDF objects stored</small>
         </div>
 
         <div className="metric-card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: 13, color: 'var(--muted)', fontWeight: 600 }}>Lecture Notes</span>
-            <div style={{ width: 34, height: 34, borderRadius: 10, background: 'rgba(168, 85, 247, 0.14)', display: 'grid', placeItems: 'center', color: '#a855f7' }}>
-              <Icon name="sparkles" size={18} />
-            </div>
-          </div>
+          <span style={{ fontSize: 13, color: 'var(--muted)', fontWeight: 600 }}>Lecture Notes</span>
           <b style={{ fontSize: 32, margin: '8px 0 4px' }}>{loading ? '...' : stats?.by_type?.notes ?? 0}</b>
           <small style={{ color: 'var(--muted)' }}>Module study materials</small>
         </div>
 
         <div className="metric-card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: 13, color: 'var(--muted)', fontWeight: 600 }}>PYQ Papers</span>
-            <div style={{ width: 34, height: 34, borderRadius: 10, background: 'rgba(255, 159, 10, 0.14)', display: 'grid', placeItems: 'center', color: '#ff9f0a' }}>
-              <Icon name="target" size={18} />
-            </div>
-          </div>
+          <span style={{ fontSize: 13, color: 'var(--muted)', fontWeight: 600 }}>PYQ Papers</span>
           <b style={{ fontSize: 32, margin: '8px 0 4px' }}>{loading ? '...' : stats?.by_type?.pyq ?? 0}</b>
           <small style={{ color: 'var(--muted)' }}>Previous university questions</small>
         </div>
@@ -122,11 +114,11 @@ export default function AdminDashboard() {
         <div style={{ marginBottom: 24 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Icon name="sparkles" size={16} />
+              <Icon name="zap" size={16} />
               <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>Academic Content Health & Vector Quality</h2>
             </div>
             <span style={{ fontSize: 12, color: 'var(--muted)' }}>
-              Success Rate: <strong>{(health.summary.processing_success_rate * 100).toFixed(1)}%</strong>
+              Success Rate: <strong>{formatSuccessRate(health.summary?.processing_success_rate)}</strong>
             </span>
           </div>
 
@@ -134,12 +126,23 @@ export default function AdminDashboard() {
             {/* Documents Readiness Status */}
             <div className="metric-card" style={{ background: 'var(--panel)', border: '1px solid var(--line)' }}>
               <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase' }}>Documents Health</span>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, margin: '8px 0 4px' }}>
-                <b style={{ fontSize: 28, color: 'var(--green)' }}>{health.documents.completed}</b>
-                <span style={{ fontSize: 13, color: 'var(--muted)' }}>/ {health.documents.total} completed</span>
-              </div>
+              {(() => {
+                const completedVal = Number.isFinite(health.documents?.completed)
+                  ? health.documents.completed
+                  : Number.isFinite((health.documents as { ready?: number })?.ready)
+                    ? (health.documents as { ready?: number }).ready
+                    : null;
+                return completedVal !== null ? (
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, margin: '8px 0 4px' }}>
+                    <b style={{ fontSize: 28, color: 'var(--success)' }}>{completedVal}</b>
+                    <span style={{ fontSize: 13, color: 'var(--muted)' }}>
+                      / {formatCount(health.documents?.total)} completed
+                    </span>
+                  </div>
+                ) : null;
+              })()}
               <div style={{ fontSize: 12, display: 'flex', gap: 12, marginTop: 4 }}>
-                <span style={{ color: health.documents.processing > 0 ? 'var(--blue)' : 'var(--muted)' }}>
+                <span style={{ color: health.documents.processing > 0 ? 'var(--ink)' : 'var(--muted)' }}>
                   {health.documents.processing} processing
                 </span>
                 <span style={{ color: health.documents.failed > 0 ? 'var(--danger)' : 'var(--muted)' }}>
@@ -152,7 +155,7 @@ export default function AdminDashboard() {
             <div className="metric-card" style={{ background: 'var(--panel)', border: '1px solid var(--line)' }}>
               <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase' }}>Knowledge Chunks</span>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, margin: '8px 0 4px' }}>
-                <b style={{ fontSize: 28, color: 'var(--blue)' }}>{health.chunks.embedded}</b>
+                <b style={{ fontSize: 28, color: 'var(--ink)' }}>{health.chunks.embedded}</b>
                 <span style={{ fontSize: 13, color: 'var(--muted)' }}>/ {health.chunks.total} embedded</span>
               </div>
               <small style={{ color: 'var(--muted)' }}>
@@ -164,10 +167,10 @@ export default function AdminDashboard() {
             <div className="metric-card" style={{ background: 'var(--panel)', border: '1px solid var(--line)' }}>
               <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase' }}>Subject Coverage</span>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, margin: '8px 0 4px' }}>
-                <b style={{ fontSize: 28, color: '#a855f7' }}>{health.subjects.with_content}</b>
+                <b style={{ fontSize: 28, color: 'var(--ink)' }}>{health.subjects.with_content}</b>
                 <span style={{ fontSize: 13, color: 'var(--muted)' }}>with content</span>
               </div>
-              <small style={{ color: health.subjects.without_content > 0 ? 'var(--muted)' : 'var(--green)' }}>
+              <small style={{ color: health.subjects.without_content > 0 ? 'var(--muted)' : 'var(--success)' }}>
                 {health.subjects.without_content} empty subjects
               </small>
             </div>
@@ -176,27 +179,29 @@ export default function AdminDashboard() {
             <div
               className="metric-card"
               style={{
-                background: totalIssues > 0 ? 'rgba(255, 159, 10, 0.08)' : 'var(--panel)',
-                border: totalIssues > 0 ? '1px solid rgba(255, 159, 10, 0.3)' : '1px solid var(--line)',
+                background: totalIssues > 0 ? 'var(--warning-subtle)' : 'var(--panel)',
+                border: totalIssues > 0 ? '1px solid var(--warning)' : '1px solid var(--line)',
                 cursor: 'pointer',
               }}
               onClick={() => navigate('/admin/documents?quality=issues')}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: 12, color: totalIssues > 0 ? '#ff9f0a' : 'var(--muted)', fontWeight: 600, textTransform: 'uppercase' }}>
+                <span style={{ fontSize: 12, color: totalIssues > 0 ? 'var(--warning)' : 'var(--muted)', fontWeight: 600, textTransform: 'uppercase' }}>
                   Issues & Candidates
                 </span>
                 {totalIssues > 0 && (
-                  <span style={{ fontSize: 11, background: '#ff9f0a', color: '#fff', padding: '2px 8px', borderRadius: 999, fontWeight: 700 }}>
+                  <span style={{ fontSize: 11, background: 'var(--warning)', color: 'var(--on-accent)', padding: '2px 8px', borderRadius: 999, fontWeight: 700 }}>
                     ATTENTION
                   </span>
                 )}
               </div>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, margin: '8px 0 4px' }}>
-                <b style={{ fontSize: 28, color: totalIssues > 0 ? '#ff9f0a' : 'var(--green)' }}>
+                <b style={{ fontSize: 28, color: totalIssues > 0 ? 'var(--warning)' : 'var(--success)' }}>
                   {totalIssues}
                 </b>
-                <span style={{ fontSize: 13, color: 'var(--muted)' }}>flagged items</span>
+                <span style={{ fontSize: 13, color: 'var(--muted)' }}>
+                  {totalIssues === 0 ? 'Healthy · 0 flagged' : 'flagged items'}
+                </span>
               </div>
               <div style={{ fontSize: 12, display: 'flex', gap: 10, marginTop: 4 }}>
                 <span style={{ color: 'var(--muted)' }}>{health.issues.duplicate_candidates} duplicates</span>
@@ -220,7 +225,7 @@ export default function AdminDashboard() {
               style={{
                 background: 'transparent',
                 border: 'none',
-                color: 'var(--blue)',
+                color: 'var(--ink)',
                 fontSize: 12,
                 fontWeight: 600,
                 cursor: 'pointer',
@@ -243,9 +248,9 @@ export default function AdminDashboard() {
             >
               <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase' }}>Evaluated Queries</span>
               <b style={{ fontSize: 28, margin: '8px 0 4px', color: 'var(--text)' }}>
-                {ragOverview.total_evaluated_queries}
+                {formatCount(ragOverview.total_evaluated_queries)}
               </b>
-              <small style={{ color: 'var(--blue)' }}>Audited requests</small>
+              <small style={{ color: 'var(--ink)' }}>Audited requests</small>
             </div>
 
             {/* Grounded Queries */}
@@ -255,11 +260,11 @@ export default function AdminDashboard() {
               onClick={() => navigate('/admin/rag')}
             >
               <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase' }}>Grounded Queries</span>
-              <b style={{ fontSize: 28, margin: '8px 0 4px', color: 'var(--green)' }}>
-                {ragOverview.grounded_queries}
+              <b style={{ fontSize: 28, margin: '8px 0 4px', color: 'var(--success)' }}>
+                {formatCount(ragOverview.grounded_queries)}
               </b>
-              <small style={{ color: 'var(--green)' }}>
-                {ragOverview.total_evaluated_queries ? ((ragOverview.grounded_queries / ragOverview.total_evaluated_queries) * 100).toFixed(0) : 0}% grounded
+              <small style={{ color: 'var(--success)' }}>
+                {formatPercentRatio(ragOverview.grounded_queries, ragOverview.total_evaluated_queries)} grounded
               </small>
             </div>
 
@@ -270,11 +275,11 @@ export default function AdminDashboard() {
               onClick={() => navigate('/admin/rag')}
             >
               <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase' }}>Insufficient / Rejected</span>
-              <b style={{ fontSize: 28, margin: '8px 0 4px', color: '#ff9f0a' }}>
-                {ragOverview.insufficient_context_queries + ragOverview.rejected_queries}
+              <b style={{ fontSize: 28, margin: '8px 0 4px', color: 'var(--warning)' }}>
+                {formatSum(ragOverview.insufficient_context_queries, ragOverview.rejected_queries)}
               </b>
               <small style={{ color: 'var(--muted)' }}>
-                {ragOverview.insufficient_context_queries} insufficient · {ragOverview.rejected_queries} rejected
+                {formatCount(ragOverview.insufficient_context_queries)} insufficient · {formatCount(ragOverview.rejected_queries)} rejected
               </small>
             </div>
 
@@ -282,22 +287,22 @@ export default function AdminDashboard() {
             <div className="metric-card" style={{ background: 'var(--panel)', border: '1px solid var(--line)' }}>
               <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase' }}>Avg Latency</span>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, margin: '8px 0 4px' }}>
-                <b style={{ fontSize: 26, color: 'var(--blue)' }}>{ragOverview.average_retrieval_latency_ms.toFixed(0)}</b>
+                <b style={{ fontSize: 26, color: 'var(--ink)' }}>{formatFixed(ragOverview.average_retrieval_latency_ms, 0)}</b>
                 <span style={{ fontSize: 12, color: 'var(--muted)' }}>ms search</span>
               </div>
               <small style={{ color: 'var(--muted)' }}>
-                {ragOverview.average_llm_latency_ms.toFixed(0)} ms LLM
+                {formatFixed(ragOverview.average_llm_latency_ms, 0)} ms LLM
               </small>
             </div>
 
             {/* Avg Top Score */}
             <div className="metric-card" style={{ background: 'var(--panel)', border: '1px solid var(--line)' }}>
               <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase' }}>Avg Retrieval Score</span>
-              <b style={{ fontSize: 28, margin: '8px 0 4px', color: '#a855f7' }}>
-                {ragOverview.average_top_retrieval_score.toFixed(3)}
+              <b style={{ fontSize: 28, margin: '8px 0 4px', color: 'var(--ink)' }}>
+                {formatFixed(ragOverview.average_top_retrieval_score, 3)}
               </b>
               <small style={{ color: 'var(--muted)' }}>
-                {ragOverview.unique_documents_used} docs used
+                {formatCount(ragOverview.unique_documents_used)} docs used
               </small>
             </div>
           </div>
@@ -308,7 +313,7 @@ export default function AdminDashboard() {
       <div className="settings-grid" style={{ marginTop: 24 }}>
         <section className="settings-card">
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-            <div style={{ width: 40, height: 40, borderRadius: 12, background: 'rgba(22, 131, 255, 0.14)', display: 'grid', placeItems: 'center', color: 'var(--blue)' }}>
+            <div style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--tint)', display: 'grid', placeItems: 'center', color: 'var(--ink)' }}>
               <Icon name="database" size={20} />
             </div>
             <div>
@@ -323,7 +328,10 @@ export default function AdminDashboard() {
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0' }}>
               <span>Storage Provider:</span>
-              <strong style={{ color: 'var(--green)' }}>Cloud Storage Ready</strong>
+              <strong style={{ color: 'var(--success)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <Icon name="check" size={14} />
+                <span>Cloud Storage Ready</span>
+              </strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0' }}>
               <span>Allowed Upload Format:</span>
@@ -338,7 +346,7 @@ export default function AdminDashboard() {
 
         <section className="settings-card">
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-            <div style={{ width: 40, height: 40, borderRadius: 12, background: 'rgba(43, 212, 119, 0.14)', display: 'grid', placeItems: 'center', color: 'var(--green)' }}>
+            <div style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--tint)', display: 'grid', placeItems: 'center', color: 'var(--ink)' }}>
               <Icon name="graduation" size={20} />
             </div>
             <div>
@@ -374,6 +382,8 @@ export default function AdminDashboard() {
           </div>
         </section>
       </div>
-    </>
+        </>
+      )}
+    </Page>
   );
 }

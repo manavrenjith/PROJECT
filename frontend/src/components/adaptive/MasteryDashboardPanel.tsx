@@ -31,7 +31,7 @@ export default function MasteryDashboardPanel({
   if (error) {
     return (
       <section className="adaptive-card" aria-label="Projected exam mastery">
-        <div className="explanation" style={{ borderColor: 'rgba(255, 69, 58, 0.3)', background: 'var(--danger-subtle)' }}>
+        <div className="explanation" style={{ borderColor: 'var(--danger)', background: 'var(--danger-subtle)' }}>
           <b style={{ color: 'var(--danger)' }}>Could not load mastery summary</b>
           <p>{error}</p>
         </div>
@@ -213,7 +213,7 @@ export default function MasteryDashboardPanel({
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
             <span className="adaptive-pill warning">
-              ❄ {summary.streak.freezes_available} / 2 freezes ready
+              {summary.streak.freezes_available} / 2 freezes ready
             </span>
             <span className="adaptive-pill muted">
               {summary.streak.total_review_days} total review days
@@ -255,7 +255,7 @@ export default function MasteryDashboardPanel({
 
         <div className="adaptive-card">
           <div className="adaptive-card-head">
-            <Icon name="target" size={18} style={{ color: '#bf5af2' }} />
+            <Icon name="target" size={18} style={{ color: 'var(--accent)' }} />
             <span>Confidence Calibration</span>
           </div>
           {summary.calibration ? (
@@ -302,7 +302,7 @@ export default function MasteryDashboardPanel({
                       </span>
                       <span>
                         <b>{Math.round(m.projected_marks)}</b> / {Math.round(m.available_marks)} marks ({modPct}%)
-                        {ready && <span style={{ color: 'var(--green)', marginLeft: 6 }}>✓ Ready</span>}
+                        {ready && <span style={{ color: 'var(--green)', marginLeft: 6 }}>Ready</span>}
                       </span>
                     </div>
                     <div className="progress-track" style={{ height: 7 }}>
@@ -323,7 +323,7 @@ export default function MasteryDashboardPanel({
 
         <div className="adaptive-card">
           <div className="adaptive-card-head" style={{ marginBottom: 12 }}>
-            <Icon name="graduation" size={18} style={{ color: '#bf5af2' }} />
+            <Icon name="graduation" size={18} style={{ color: 'var(--accent)' }} />
             <span>Recent Mastery Badges</span>
           </div>
           {summary.recent_badges.length === 0 ? (
@@ -339,8 +339,8 @@ export default function MasteryDashboardPanel({
                   style={{
                     padding: '12px 14px',
                     borderRadius: 12,
-                    border: '1px solid rgba(191, 90, 242, 0.3)',
-                    background: 'radial-gradient(circle at 100% 0%, rgba(191, 90, 242, 0.12), transparent 60%), var(--panel2)',
+                    border: '1px solid var(--line)',
+                    background: 'var(--surface)',
                     display: 'flex',
                     alignItems: 'center',
                     gap: 12,
@@ -354,8 +354,8 @@ export default function MasteryDashboardPanel({
                       borderRadius: 10,
                       display: 'grid',
                       placeItems: 'center',
-                      background: 'rgba(191, 90, 242, 0.18)',
-                      color: '#bf5af2',
+                      background: 'var(--accent-subtle)',
+                      color: 'var(--accent)',
                       flexShrink: 0,
                     }}
                   >

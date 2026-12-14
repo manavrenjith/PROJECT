@@ -1,33 +1,51 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useApp } from '../store/AppContext';
 import { Icon } from '../components/Icons';
+import Chip from '../components/Chip';
 import MarkdownContent from '../components/MarkdownContent';
+import PageHeader from '../components/PageHeader';
 import { api, apiCache } from '../services/api';
-import type { ChatMessage, ChatSession, ChatSourceItem } from '../types';
-
-function createStarterMessage(username?: string, semester?: string): ChatMessage {
-  const name = username ? ` ${username}` : '';
-  const sem = semester ? ` for ${semester}` : '';
-  return {
-    id: 'welcome',
-    role: 'assistant',
-    content: `Hi${name}! I'm your KTU AI study assistant${sem}. Ask me anything about your syllabus, lecture notes, or previous year questions. Every answer is strictly grounded in verified academic materials.`,
-    createdAt: new Date().toISOString(),
-  };
-}
+import {
+  isDevDemoMode,
+  getDevDemoChatParam,
+  getDevDemoChatData,
+  getDevDemoData,
+} from '../mocks/demoDashboard';
+import type { ChatMessage, ChatSession, ChatSourceItem, DashboardSummaryResponse } from '../types';
 
 export default function Assistant() {
-  const { user, semester } = useApp();
-  const userInitials = (user?.username || 'ST').slice(0, 2).toUpperCase();
-  const [messages, setMessages] = useState<ChatMessage[]>(() => [createStarterMessage(user?.username, semester)]);
+  const { user } = useApp();
+  const demoChatParam = import.meta.env.DEV && isDevDemoMode() ? getDevDemoChatParam() : null;
+  const demoChatData = useMemo(() => {
+    if (demoChatParam === '1' || demoChatParam === 'streaming' || demoChatParam === 'partial') {
+      return getDevDemoChatData(demoChatParam);
+    }
+    return null;
+  }, [demoChatParam]);
+
+  const [messages, setMessages] = useState<ChatMessage[]>(() => demoChatData?.messages || []);
   const [input, setInput] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(
+    demoChatParam === 'streaming' || demoChatParam === 'partial'
+  );
+  const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
+  const [isNearBottom, setIsNearBottom] = useState(true);
+  const [isOffline, setIsOffline] = useState(() =>
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
+  const [chatsSheetOpen, setChatsSheetOpen] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
+  const chatsSheetCloseRef = useRef<HTMLButtonElement>(null);
   const [sessions, setSessions] = useState<ChatSession[]>(() => {
+    if (demoChatData) return demoChatData.sessions;
     const cached = apiCache.peek<{ sessions: ChatSession[]; total: number }>('chat_sessions');
     return cached?.sessions || [];
   });
-  const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
+  const [currentSessionId, setCurrentSessionId] = useState<string | null>(
+    demoChatData?.sessions[0]?.id || null
+  );
   const currentSessionIdRef = useRef<string | null>(null);
   const [params] = useSearchParams();
   const bottom = useRef<HTMLDivElement>(null);
@@ -42,15 +60,43 @@ export default function Assistant() {
     currentSessionIdRef.current = currentSessionId;
   }, [currentSessionId]);
 
-  // Auto-scroll on new messages or streamed tokens
+  // Auto-scroll only when user is within 80px of bottom
   useEffect(() => {
+    if (!isNearBottom) return;
     bottom.current?.scrollIntoView({ behavior: loading ? 'auto' : 'smooth' });
-  }, [messages, loading]);
+  }, [messages, loading, isNearBottom]);
+
+  // Auto-grow composer textarea up to 6 lines (~144px)
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 144)}px`;
+  }, [input]);
+
+  const handleMessagesScroll = () => {
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setIsNearBottom(dist <= 80);
+  };
+
+  const handleCopyMessage = (msgId: string, content: string) => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(content).catch(() => {});
+    }
+    setCopiedMsgId(msgId);
+    setTimeout(() => {
+      setCopiedMsgId((cur) => (cur === msgId ? null : cur));
+    }, 1500);
+  };
 
   // Handle URL query parameters (e.g. ?mode=explain or ?topic=...)
   useEffect(() => {
     if (params.get('mode') === 'explain') {
       setInput('Explain a KTU topic step by step: ');
+    } else if (params.get('q')) {
+      setInput(params.get('q') || '');
     } else if (params.get('topic')) {
       setInput(`Explain ${params.get('topic')}`);
     }
@@ -84,7 +130,7 @@ export default function Assistant() {
     }
     currentSessionIdRef.current = null;
     setCurrentSessionId(null);
-    setMessages([createStarterMessage(user?.username, semester)]);
+    setMessages([]);
     setInput('');
     setLoading(false);
     setIsSessionLoading(false);
@@ -121,7 +167,7 @@ export default function Assistant() {
           }))
         );
       } else {
-        setMessages([createStarterMessage(user?.username, semester)]);
+        setMessages([]);
       }
 
       // 2. Background Revalidation (SWR) without disruptive spinner
@@ -135,7 +181,7 @@ export default function Assistant() {
                   content: m.content,
                   createdAt: m.created_at,
                 }))
-              : [createStarterMessage(user?.username, semester)]
+              : []
           );
         }
       }).catch(() => {});
@@ -157,7 +203,7 @@ export default function Assistant() {
             }))
           );
         } else {
-          setMessages([createStarterMessage(user?.username, semester)]);
+          setMessages([]);
         }
       }
     } catch {
@@ -291,27 +337,170 @@ export default function Assistant() {
     );
   }
 
+  useEffect(() => {
+    const onOnline = () => setIsOffline(false);
+    const onOffline = () => setIsOffline(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  // Auto-grow composer textarea up to 6 lines
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const maxHeight = 6 * 22 + 12;
+    el.style.height = `${Math.min(el.scrollHeight, maxHeight)}px`;
+  }, [input]);
+
+  // Mobile Chats bottom sheet Esc + body scroll lock
+  useEffect(() => {
+    if (!chatsSheetOpen) return;
+    document.body.style.overflow = 'hidden';
+    const timer = setTimeout(() => chatsSheetCloseRef.current?.focus(), 10);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setChatsSheetOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      clearTimeout(timer);
+      document.body.style.overflow = '';
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [chatsSheetOpen]);
+
+  const starterChips = useMemo(() => {
+    const summary =
+      apiCache.peek<DashboardSummaryResponse>('dashboard_summary') ||
+      (import.meta.env.DEV && isDevDemoMode() ? getDevDemoData().summary : null);
+    const subjects = summary?.active_subjects || [];
+    if (subjects.length === 0) {
+      return [
+        'Explain a syllabus topic',
+        'Solve a previous question with me',
+        'Derive a formula step by step',
+      ];
+    }
+    const lowest = [...subjects].sort(
+      (a, b) => (a.topics_covered ?? a.topics_studied ?? 0) - (b.topics_covered ?? b.topics_studied ?? 0)
+    )[0];
+    const chips: string[] = [];
+    if (lowest) {
+      chips.push(`Explain ${lowest.subject_name}`);
+    }
+    const weakRec = summary?.overview?.recommendations?.[0];
+    if (weakRec) {
+      chips.push(`Practice ${weakRec}`);
+    }
+    if (lowest?.subject_code) {
+      chips.push(`Solve a ${lowest.subject_code} previous question with me`);
+    }
+    return chips.slice(0, 3);
+  }, []);
+
   return (
     <div className="assistant-page">
-      <div className="page-heading">
-        <div>
-          <span className="eyebrow">KTU AI · RAG ASSISTANT</span>
-          <p>Grounded academic help for your KTU semester and subjects.</p>
-        </div>
-        <span className="rag-pill">
-          <i /> RAG connected
-        </span>
-      </div>
+      <PageHeader
+        title="Assistant"
+        description="Answers come from your KTU syllabus and papers."
+        actions={
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {isOffline && (
+              <span className="assistant-offline-chip">
+                <Icon name="help" size={14} />
+                <span>Offline</span>
+              </span>
+            )}
+            <button
+              type="button"
+              className="outline-btn assistant-chats-trigger"
+              onClick={() => setChatsSheetOpen(true)}
+            >
+              Chats
+            </button>
+          </div>
+        }
+      />
+
+      {chatsSheetOpen && (
+        <>
+          <div
+            className="drawer-scrim is-open"
+            aria-hidden="true"
+            onClick={() => setChatsSheetOpen(false)}
+          />
+          <div className="chats-bottom-sheet" role="dialog" aria-modal="true" aria-label="Chats">
+            <div className="chats-sheet-head">
+              <h3>Chats</h3>
+              <button
+                ref={chatsSheetCloseRef}
+                type="button"
+                className="ui-close-btn"
+                aria-label="Close chats"
+                onClick={() => setChatsSheetOpen(false)}
+              >
+                <Icon name="close" size={18} />
+              </button>
+            </div>
+            <button
+              type="button"
+              className="outline-btn"
+              style={{ width: '100%' }}
+              onClick={() => {
+                handleNewChat();
+                setChatsSheetOpen(false);
+              }}
+            >
+              New chat
+            </button>
+            <div className="chat-sessions-list">
+              {sessions.length === 0 ? (
+                <div className="chat-sessions-empty">No previous chats</div>
+              ) : (
+                sessions.map((s) => (
+                  <div
+                    key={s.id}
+                    role="button"
+                    tabIndex={0}
+                    className={`chat-session-item ${currentSessionId === s.id ? 'active' : ''}`}
+                    onClick={() => {
+                      handleSelectSession(s);
+                      setChatsSheetOpen(false);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleSelectSession(s);
+                        setChatsSheetOpen(false);
+                      }
+                    }}
+                    title={s.title}
+                  >
+                    <Icon name="messageSquare" size={14} />
+                    <span className="chat-session-title">{s.title || 'Untitled Chat'}</span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </>
+      )}
 
       <div className="chat-layout">
         <aside className="chat-sidebar">
-          <button className="new-chat-btn" onClick={handleNewChat}>
-            <Icon name="plus" size={15} />
-            <span>New Chat</span>
+          <button type="button" className="outline-btn" style={{ width: '100%' }} onClick={handleNewChat}>
+            New chat
           </button>
 
           <div className="chat-sidebar-section">
-            <h3>Previous Chats</h3>
+            <h3>Chats</h3>
             <div className="chat-sessions-list">
               {sessions.length === 0 ? (
                 <div className="chat-sessions-empty">No previous chats</div>
@@ -338,6 +527,7 @@ export default function Assistant() {
                       className="chat-session-delete"
                       onClick={(e) => handleDeleteSession(e, s.id)}
                       title="Delete chat"
+                      aria-label={`Delete ${s.title || 'chat'}`}
                     >
                       <Icon name="trash" size={12} />
                     </button>
@@ -346,74 +536,182 @@ export default function Assistant() {
               )}
             </div>
           </div>
-
-          <div className="chat-note">
-            <Icon name="shield" />
-            <b>Source-grounded</b>
-            <p>Answers include relevant KTU academic context retrieved via hybrid RAG.</p>
-          </div>
         </aside>
 
         <section className="chat-panel">
-          <div className="messages">
+          <div
+            className="messages"
+            ref={messagesContainerRef}
+            onScroll={handleMessagesScroll}
+          >
             {isSessionLoading ? (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 180, color: 'var(--muted)', fontSize: 13, gap: 8 }}>
-                <div style={{ width: 16, height: 16, borderRadius: '50%', border: '2px solid rgba(255,255,255,0.15)', borderTopColor: 'var(--blue)', animation: 'spin 0.8s linear infinite' }} />
+              <div className="assistant-loading-state">
                 <span>Loading conversation...</span>
+              </div>
+            ) : messages.length === 0 ? (
+              <div className="assistant-empty-state">
+                <h2>What are you studying today?</h2>
+                <div className="assistant-starter-chips">
+                  {starterChips.map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      className="assistant-starter-chip"
+                      onClick={() => {
+                        setInput(chip);
+                        textareaRef.current?.focus();
+                      }}
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
               </div>
             ) : (
               messages.map((m) => (
-              <div className={`message ${m.role}`} key={m.id}>
-                <div className="message-avatar">
-                  {m.role === 'assistant' ? '✦' : userInitials}
-                </div>
-                <div>
-                  {m.role === 'assistant' && m.isGenerating && !m.content ? (
-                    <div className="typing">
-                      <i />
-                      <i />
-                      <i />
+                <div className={`message ${m.role}`} key={m.id}>
+                  {m.role === 'assistant' ? (
+                    <div className="assistant-msg-col">
+                      {m.isGenerating && !m.content ? (
+                        <div
+                          className="assistant-thinking"
+                          role="status"
+                          aria-live="polite"
+                          aria-label="Assistant is thinking"
+                        >
+                          <span className="assistant-thinking-dots" aria-hidden="true">
+                            <i />
+                            <i />
+                            <i />
+                          </span>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="assistant-msg-body">
+                            <MarkdownContent content={m.content} />
+                          </div>
+
+                          {m.sources?.length ? (
+                            <div className="assistant-sources-row">
+                              <span className="assistant-sources-label">Sources</span>
+                              <div className="assistant-sources-chips">
+                                {m.sources.map((s, idx) => {
+                                  const label = [
+                                    s.title,
+                                    s.module ? s.module : null,
+                                    s.slide ? `slide ${s.slide}` : s.page ? `p.${s.page}` : null,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ');
+                                  const url = (s as { url?: string }).url;
+                                  return url ? (
+                                    <a
+                                      key={idx}
+                                      href={url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="assistant-source-link"
+                                    >
+                                      <Chip>
+                                        <Icon name="file" size={12} /> {label}
+                                      </Chip>
+                                    </a>
+                                  ) : (
+                                    <Chip key={idx}>
+                                      <Icon name="file" size={12} /> {label}
+                                    </Chip>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          ) : null}
+
+                          {!m.isGenerating && m.content && (
+                            <div className="assistant-msg-actions">
+                              <button
+                                type="button"
+                                className="assistant-copy-btn"
+                                onClick={() => handleCopyMessage(m.id, m.content)}
+                                aria-label="Copy response"
+                              >
+                                <Icon name={copiedMsgId === m.id ? 'checkMark' : 'copy'} size={13} />
+                                <span aria-live="polite">
+                                  {copiedMsgId === m.id ? 'Copied' : 'Copy'}
+                                </span>
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      )}
                     </div>
                   ) : (
-                    <>
-                      <div className="message-bubble">
-                        <MarkdownContent content={m.content} />
-                      </div>
-                      {m.sources?.length ? (
-                        <div className="sources">
-                          {m.sources.map((s, idx) => (
-                            <span key={idx}>
-                              ⌕ {s.title}
-                              {s.module ? ` · ${s.module}` : ''}
-                              {s.slide ? ` · slide ${s.slide}` : s.page ? ` · p.${s.page}` : ''}
-                            </span>
-                          ))}
-                        </div>
-                      ) : null}
-                    </>
+                    <div className="message-bubble">
+                      <MarkdownContent content={m.content} />
+                    </div>
                   )}
                 </div>
-              </div>
-            )))}
+              ))
+            )}
             <div ref={bottom} />
           </div>
+          <div className="sr-only" aria-live="polite">
+            {!loading &&
+            messages.length > 0 &&
+            messages[messages.length - 1]?.role === 'assistant' &&
+            !messages[messages.length - 1]?.isGenerating
+              ? 'Response complete'
+              : ''}
+          </div>
+
+          {!isNearBottom && messages.length > 0 && (
+            <div className="assistant-jump-wrap">
+              <button
+                type="button"
+                className="outline-btn assistant-jump-btn"
+                onClick={() => {
+                  setIsNearBottom(true);
+                  bottom.current?.scrollIntoView({ behavior: 'smooth' });
+                }}
+              >
+                Jump to latest
+              </button>
+            </div>
+          )}
 
           <div className="composer">
             <textarea
+              ref={textareaRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
-                  send();
+                  if (!loading) send();
                 }
               }}
               placeholder="Ask anything about your KTU subjects..."
               rows={1}
             />
-            <button className="round-send" onClick={send} disabled={loading || !input.trim()}>
-              <Icon name="send" size={19} />
-            </button>
+            {loading ? (
+              <button
+                type="button"
+                className="round-send is-stop"
+                onClick={() => abortControllerRef.current?.abort()}
+                aria-label="Stop generating"
+              >
+                <span className="stop-square" aria-hidden="true" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="round-send"
+                onClick={send}
+                disabled={!input.trim()}
+                aria-label="Send message"
+              >
+                <Icon name="send" size={18} />
+              </button>
+            )}
           </div>
           <div className="composer-hint">
             Enter to send · Shift + Enter for a new line

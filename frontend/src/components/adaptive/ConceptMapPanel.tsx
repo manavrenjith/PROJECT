@@ -21,7 +21,7 @@ function getRecallStatus(item: ConceptViewItem): {
     return { label: 'Unseen', cue: '○ New', tone: 'unseen', color: 'var(--muted)' };
   }
   if (item.predicted_recall_now >= 0.8) {
-    return { label: 'Strong', cue: '✓ Strong', tone: 'strong', color: 'var(--green)' };
+    return { label: 'Strong', cue: 'Strong', tone: 'strong', color: 'var(--green)' };
   }
   if (item.predicted_recall_now >= 0.5) {
     return { label: 'Review soon', cue: '◐ Review', tone: 'review', color: 'var(--warning)' };
@@ -312,7 +312,7 @@ export default function ConceptMapPanel({
         </div>
       ) : error ? (
         <div className="adaptive-card">
-          <div className="explanation" style={{ borderColor: 'rgba(255, 69, 58, 0.3)', background: 'var(--danger-subtle)' }}>
+          <div className="explanation" style={{ borderColor: 'var(--danger)', background: 'var(--danger-subtle)' }}>
             <b style={{ color: 'var(--danger)' }}>Could not load concept map</b>
             <p>{error}</p>
           </div>

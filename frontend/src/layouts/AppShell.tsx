@@ -1,12 +1,14 @@
-import { NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
+
 import { useApp } from '../store/AppContext';
 import { Icon } from '../components/Icons';
+import Chip from '../components/Chip';
 import AuthModal from '../components/AuthModal';
 import PointHistoryModal from '../components/PointHistoryModal';
 import NotificationPopover from '../components/NotificationPopover';
 import { useAdaptiveFeatures } from '../hooks/useAdaptiveFeatures';
 import { IS_MOCK_API } from '../services/api';
-import type { ReactNode } from 'react';
 
 const nav = [
   ['/', 'Home', 'home'], ['/assistant', 'AI Assistant', 'assistant'], ['/subjects', 'Subjects', 'subjects'], ['/pyqs', 'PYQs', 'pyqs'], ['/practice', 'Practice', 'practice'], ['/progress', 'Progress', 'progress'], ['/achievements', 'Achievements', 'achievements'],
@@ -38,10 +40,109 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const location = useLocation();
   const isAssistant = location.pathname === '/assistant';
   const initials = (user?.username || 'ST').slice(0, 2).toUpperCase();
+  const drawerRef = useRef<HTMLElement>(null);
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const wasMobileOpenRef = useRef(false);
+
+  const isMobileViewport = () =>
+    typeof window !== 'undefined' && window.innerWidth < 900;
+
+  useEffect(() => {
+    const syncInert = () => {
+      if (!drawerRef.current) return;
+      (drawerRef.current as HTMLElement & { inert: boolean }).inert =
+        isMobileViewport() && !sidebarOpen;
+    };
+    syncInert();
+    window.addEventListener('resize', syncInert);
+    return () => window.removeEventListener('resize', syncInert);
+  }, [sidebarOpen]);
+
+  useEffect(() => {
+    if (!sidebarOpen || !isMobileViewport()) {
+      document.body.style.overflow = '';
+      if (wasMobileOpenRef.current) {
+        wasMobileOpenRef.current = false;
+        menuBtnRef.current?.focus();
+      }
+      return;
+    }
+
+    wasMobileOpenRef.current = true;
+    if (drawerRef.current) {
+      (drawerRef.current as HTMLElement & { inert: boolean }).inert = false;
+    }
+    document.body.style.overflow = 'hidden';
+    const focusTimer = setTimeout(() => {
+      closeBtnRef.current?.focus();
+    }, 50);
+
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setSidebarOpen(false);
+        return;
+      }
+      if (e.key === 'Tab' && drawerRef.current) {
+        const focusables = Array.from(
+          drawerRef.current.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((el) => el.offsetParent !== null);
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+        if (e.shiftKey) {
+          if (active === first || !active || !drawerRef.current.contains(active)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (active === last || !active || !drawerRef.current.contains(active)) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    }
+
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      clearTimeout(focusTimer);
+      document.body.style.overflow = '';
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [sidebarOpen, setSidebarOpen]);
 
   return <div className="app-shell">
-    <aside className={`sidebar ${sidebarOpen ? 'open' : 'collapsed'}`}>
-      <div className="brand" onClick={() => navigate('/')}><div className="brand-mark">◆</div><div><strong>KTU <span>AI</span></strong><small>Learn · Practice · Grow</small></div></div>
+    <a href="#main-content" className="skip-link">
+      Skip to content
+    </a>
+    <div
+      className={`drawer-scrim ${sidebarOpen ? 'is-open' : ''}`}
+      aria-hidden="true"
+      onClick={() => setSidebarOpen(false)}
+    />
+    <aside
+      ref={drawerRef}
+      className={`sidebar ${sidebarOpen ? 'open' : 'collapsed'}`}
+      aria-label="Primary navigation"
+    >
+      <div className="drawer-header-row">
+        <Link to="/" className="brand" aria-label="KTU AI Home">
+          <span className="brand-wordmark brand-wordmark-full">KTU·AI</span>
+          <span className="brand-wordmark brand-wordmark-short" aria-hidden="true">KTU</span>
+        </Link>
+        <button
+          ref={closeBtnRef}
+          type="button"
+          className="drawer-close-btn ui-close-btn"
+          aria-label="Close navigation"
+          onClick={() => setSidebarOpen(false)}
+        >
+          <Icon name="close" size={18} />
+        </button>
+      </div>
       <nav className="side-nav">
         {nav.map(([to, label, icon]) => (
           <NavLink
@@ -66,10 +167,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </NavLink>
         )}
       </nav>
-      {sidebarOpen && <div className="sidebar-card"><strong>Your AI study<br/>companion for KTU</strong><p>Get syllabus-based answers, practice questions, PYQs and personalized study plans.</p><div className="wave"/></div>}
       <div className="sidebar-bottom">
         {user?.role === 'admin' && (
-          <NavLink to="/admin" className="nav-item admin" style={{ color: 'var(--blue)', marginBottom: 4 }}>
+          <NavLink to="/admin" className="nav-item admin" style={{ marginBottom: 4 }}>
             <Icon name="database" />
             <span>Admin Console</span>
           </NavLink>
@@ -98,12 +198,26 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <Icon name="settings" />
           <span>Settings</span>
         </NavLink>
+        {isAuthenticated && (
+          <button
+            type="button"
+            className="sidebar-user"
+            onClick={() => navigate('/settings')}
+            aria-label={`Account settings for ${user?.username || 'Student'}`}
+          >
+            <span className="sidebar-avatar" aria-hidden="true">{initials}</span>
+            <span className="sidebar-user-meta">
+              <b>{user?.username || 'Student'}</b>
+              {user?.role !== 'admin' && <small>{semester}</small>}
+            </span>
+          </button>
+        )}
       </div>
       <button className="collapse-btn" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="Toggle sidebar"><Icon name={sidebarOpen ? 'closePanel' : 'openPanel'} /></button>
     </aside>
     <main className={`main ${sidebarOpen ? '' : 'sidebar-hidden'}`}>
       <header className="topbar">
-        <button className="mobile-menu" onClick={() => setSidebarOpen(!sidebarOpen)}><Icon name="menu"/></button>
+        <button ref={menuBtnRef} className="mobile-menu" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="Open menu"><Icon name="menu"/></button>
         <div className="top-actions">
           {IS_MOCK_API && (
             <span className="adaptive-pill warning" title="Running with synthetic offline fixtures">
@@ -122,41 +236,21 @@ export default function AppShell({ children }: { children: ReactNode }) {
           )}
           <NotificationPopover />
           {isAuthenticated ? (
-            <>
+            user?.role !== 'admin' ? (
               <button
                 type="button"
                 className="points-badge-btn"
                 onClick={() => setPointHistoryOpen(true)}
                 title="View Point History"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  padding: '6px 12px',
-                  borderRadius: 20,
-                  border: '1px solid rgba(245, 158, 11, 0.35)',
-                  background: 'rgba(245, 158, 11, 0.1)',
-                  color: '#f59e0b',
-                  fontWeight: 600,
-                  fontSize: 13,
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease',
-                }}
+                aria-label={`${points.toLocaleString()} points, view history`}
               >
-                <span style={{ fontSize: 13 }}>✦</span>
-                <span>{points.toLocaleString()}</span>
+                <Chip>{points.toLocaleString()} pts</Chip>
               </button>
-              <button className="profile" onClick={() => navigate('/settings')}>
-                <div className="avatar">{initials}</div>
-                <span><b>{user?.username}</b><small>{semester}</small></span>
-                <Icon name="chevronDown" size={17}/>
-              </button>
-            </>
+            ) : null
           ) : authLoading ? null : (
             <button
-              className="primary-btn"
+              className="header-signin-btn"
               onClick={() => setAuthModalOpen(true)}
-              style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', fontSize: 13 }}
             >
               <Icon name="user" size={15} />
               <span>Sign in</span>
@@ -164,7 +258,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           )}
         </div>
       </header>
-      <div className={`page-content ${isAssistant ? 'page-content-assistant' : ''}`}>{children}</div>
+      <div id="main-content" tabIndex={-1} className={`page-content ${isAssistant ? 'page-content-assistant' : ''}`}>{children}</div>
     </main>
     <AuthModal />
     <PointHistoryModal />

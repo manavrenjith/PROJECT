@@ -1,87 +1,71 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, type CSSProperties } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { Icon } from '../components/Icons';
+import Page from '../components/Page';
 import PageHeader from '../components/PageHeader';
+import Breadcrumb from '../components/Breadcrumb';
 import LoadingState from '../components/LoadingState';
 import EmptyState from '../components/EmptyState';
+import ErrorState from '../components/ErrorState';
 import { api, apiCache } from '../services/api';
+import { useSubject } from '../hooks/useSubject';
+import {
+  isDevDemoMode,
+  isDevDemoLoadingState,
+  isDevDemoEmptyState,
+  isDevDemoErrorState,
+  getDevDemoSubjectDetail,
+} from '../mocks/demoDashboard';
 import type { AcademicSubject, AcademicDocument, SubjectDetail } from '../types';
-
-function getInitialSubject(id?: string): AcademicSubject | null {
-  if (!id) return null;
-  const direct = apiCache.peek<AcademicSubject>(`academic_subject_${id}`);
-  if (direct) return direct;
-  // Check any cached academic_subjects_* lists
-  const queryKeys = ['?branch=CSE&semester=S7', 'default'];
-  for (const qk of queryKeys) {
-    const list = apiCache.peek<{ items: AcademicSubject[] }>(`academic_subjects_${qk}`);
-    const found = list?.items?.find((s) => s.id === id || s.code.toLowerCase() === id.toLowerCase());
-    if (found) return found;
-  }
-  // Check dashboard summary active_subjects
-  const dash = apiCache.peek<{ active_subjects?: Array<{ subject_id: string; subject_code: string; subject_name: string; document_count?: number }> }>('dashboard_summary');
-  const dashSub = dash?.active_subjects?.find((s) => s.subject_id === id || s.subject_code.toLowerCase() === id.toLowerCase());
-  if (dashSub) {
-    return {
-      id: dashSub.subject_id,
-      code: dashSub.subject_code,
-      name: dashSub.subject_name,
-      branch: 'CSE',
-      semester: 'S7',
-      document_count: dashSub.document_count ?? 0,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    };
-  }
-  return null;
-}
 
 export default function SubjectDetails() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
-  const cachedSubject = getInitialSubject(id);
-  const cachedDocs = id ? apiCache.peek<{ items: AcademicDocument[]; total: number }>(`academic_documents_?subject_id=${id}`) : null;
+  const demoEnabled = import.meta.env.DEV && isDevDemoMode();
+  const demoLoading = import.meta.env.DEV && isDevDemoLoadingState();
+  const demoError = import.meta.env.DEV && isDevDemoErrorState();
+  const demoEmpty = import.meta.env.DEV && isDevDemoEmptyState();
+  const demoDetail =
+    demoEnabled && !demoLoading && !demoError ? getDevDemoSubjectDetail() : null;
+  const { subject: hookedSubject, loading: subjectLoading, error: subjectError } = useSubject(
+    demoEnabled ? undefined : id
+  );
+
+  const cachedDocs = id
+    ? apiCache.peek<{ items: AcademicDocument[]; total: number }>(
+        `academic_documents_?subject_id=${id}`
+      )
+    : null;
   const cachedProgress = id ? apiCache.peek<SubjectDetail>(`progress_subject_${id}`) : null;
 
-  const [loading, setLoading] = useState(!cachedSubject);
-  const [subject, setSubject] = useState<AcademicSubject | null>(cachedSubject || null);
-  const [documents, setDocuments] = useState<AcademicDocument[]>(cachedDocs?.items || []);
-  const [progressDetail, setProgressDetail] = useState<SubjectDetail | null>(cachedProgress || null);
-  const [error, setError] = useState<string | null>(null);
+  const subject = demoDetail?.subject || hookedSubject;
+  const [loading, setLoading] = useState(demoLoading || (!demoError && !demoDetail && !hookedSubject));
+  const [documents, setDocuments] = useState<AcademicDocument[]>(
+    demoEmpty || demoLoading || demoError ? [] : demoDetail?.documents || cachedDocs?.items || []
+  );
+  const [progressDetail, setProgressDetail] = useState<SubjectDetail | null>(
+    demoEmpty || demoLoading || demoError ? null : demoDetail?.detail || cachedProgress || null
+  );
+  const [error, setError] = useState<string | null>(
+    demoError ? "Couldn't load subject details." : null
+  );
 
   useEffect(() => {
+    if (demoEnabled) return;
     if (id) {
       loadSubjectData(id);
     }
-  }, [id]);
+  }, [id, demoEnabled]);
 
   async function loadSubjectData(subjectId: string) {
-    if (!getInitialSubject(subjectId)) {
-      setLoading(true);
-    }
+    setLoading(true);
     setError(null);
     try {
-      // Fetch subject, documents, and progress concurrently in parallel
-      const [subRes, docsRes, progRes] = await Promise.allSettled([
-        api.academic.getSubject(subjectId).catch(async () => {
-          // Fallback: list all subjects and find by ID or code
-          const all = await api.academic.getSubjects();
-          const match = all.items.find((s) => s.id === subjectId || s.code.toLowerCase() === subjectId.toLowerCase());
-          if (!match) throw new Error('Subject not found');
-          return match;
-        }),
+      const [docsRes, progRes] = await Promise.allSettled([
         api.academic.getDocuments({ subject_id: subjectId }),
         api.progress.subject(subjectId),
       ]);
-
-      if (subRes.status === 'fulfilled') {
-        setSubject(subRes.value);
-      } else if (!subject) {
-        setError('Subject not found in the current KTU curriculum.');
-        setLoading(false);
-        return;
-      }
 
       if (docsRes.status === 'fulfilled') {
         setDocuments(docsRes.value.items || []);
@@ -96,182 +80,186 @@ export default function SubjectDetails() {
     }
   }
 
-  if (loading && !subject) {
-    return <LoadingState message="Loading subject..." subtext="Retrieving course modules and documents" />;
-  }
+  // Real modules only: from subject.modules (if provided) or progressDetail.topics grouped by module
+  const realModules = useMemo(() => {
+    if (demoEmpty) return [];
+    const rawMods = (subject as (AcademicSubject & { modules?: Array<{ module?: string; title?: string; topics?: string[] }> }) | null)?.modules;
+    if (Array.isArray(rawMods) && rawMods.length > 0) {
+      return rawMods.map((m, idx) => {
+        const label = m.module || m.title || `Module ${idx + 1}`;
+        const numMatch = label.match(/(\d+)/);
+        const num = numMatch ? Number(numMatch[1]) : idx + 1;
+        const subtitle =
+          Array.isArray(m.topics) && m.topics.length > 0
+            ? m.topics.slice(0, 3).join(' · ')
+            : 'Syllabus module';
+        return { number: num, title: label, subtitle };
+      });
+    }
 
-  if (error || !subject) {
+    const topicList = progressDetail?.topics || [];
+    if (topicList.length > 0) {
+      const grouped = new Map<string, string[]>();
+      for (const t of topicList) {
+        const key = (t.module || 'Module 1').trim();
+        if (!grouped.has(key)) grouped.set(key, []);
+        grouped.get(key)!.push(t.topic);
+      }
+      return Array.from(grouped.entries()).map(([modLabel, topics], idx) => {
+        const numMatch = modLabel.match(/(\d+)/);
+        const num = numMatch ? Number(numMatch[1]) : idx + 1;
+        return {
+          number: num,
+          title: modLabel,
+          subtitle: topics.slice(0, 3).join(' · '),
+        };
+      });
+    }
+
+    return [];
+  }, [subject, progressDetail, demoEmpty]);
+
+  if (demoLoading || ((loading || subjectLoading) && !subject && !demoError)) {
     return (
-      <EmptyState
-        icon="subjects"
-        title="Subject Not Found"
-        description={error || 'Unable to locate this subject in the KTU database.'}
-        actionText="Back to Subjects"
-        actionTo="/subjects"
-      />
+      <Page>
+        <LoadingState message="Loading subject..." subtext="Retrieving course modules and documents" />
+      </Page>
     );
   }
 
-  const topicsStudied = progressDetail?.statistics?.topics_studied ?? 0;
-  const quizzesCompleted = progressDetail?.statistics?.quizzes_completed ?? 0;
-  const accuracy = progressDetail?.statistics?.average_quiz_percentage !== null && progressDetail?.statistics?.average_quiz_percentage !== undefined
-    ? Math.round(progressDetail.statistics.average_quiz_percentage)
-    : 0;
+  if (error || subjectError || !subject) {
+    return (
+      <Page>
+        <PageHeader title="Subject details" />
+        <ErrorState
+          thing="subject details"
+          onRetry={() => window.location.reload()}
+        />
+      </Page>
+    );
+  }
 
-  // Real modules: default to standard KTU 5 modules or derived from progress topics
-  const defaultModules = [
-    { number: 1, title: 'Module 1: Fundamentals & Core Principles' },
-    { number: 2, title: 'Module 2: Theoretical Models & Design' },
-    { number: 3, title: 'Module 3: Implementation & Analysis' },
-    { number: 4, title: 'Module 4: Advanced Concepts & Optimization' },
-    { number: 5, title: 'Module 5: Applications & Case Studies' },
-  ];
+  const displayName = subject.name?.trim() || 'Subject';
+  const displayCode = subject.code?.trim() || 'KTU';
+  const stats = progressDetail?.statistics as
+    | (SubjectDetail['statistics'] & { topics_covered?: number; topics_total?: number })
+    | undefined;
+  const topicsCovered = stats?.topics_covered ?? stats?.topics_studied;
+  const topicsTotal = stats?.topics_total;
+  const hasTopicRatio =
+    typeof topicsTotal === 'number' && topicsTotal > 0 && typeof topicsCovered === 'number';
+  const pct = hasTopicRatio
+    ? Math.round((Math.min(topicsTotal!, Math.max(0, topicsCovered!)) / topicsTotal!) * 100)
+    : null;
 
   return (
-    <>
-      <Link to="/subjects" className="back" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-        <span>←</span>
-        <span>Back to Subjects</span>
-      </Link>
+    <Page>
+      <Breadcrumb
+        items={[
+          { label: 'Subjects', to: '/subjects' },
+          { label: displayCode },
+        ]}
+      />
 
-      <div className="detail-hero">
-        <div className="detail-title">
-          <div className="subject-icon" style={{ background: 'rgba(22, 131, 255, 0.15)', color: 'var(--accent)' }}>
-            <Icon name="subjects" size={28} />
-          </div>
-          <div>
-            <span className="eyebrow">{subject.code} · {subject.semester} {subject.branch}</span>
-            <h1 style={{ margin: '4px 0 6px', fontSize: 28 }}>{subject.name}</h1>
-            <p style={{ margin: 0, color: 'var(--muted)', fontSize: 13 }}>
-              {topicsStudied > 0
-                ? `${topicsStudied} topics studied · ${quizzesCompleted} quizzes completed`
-                : 'No topics studied yet for this subject.'}
-            </p>
-          </div>
-        </div>
+      <PageHeader eyebrow={displayCode} title={displayName} />
 
-        <div className="big-progress" style={{ marginTop: 20 }}>
-          <div className="progress-track" style={{ flex: 1 }}>
-            <div
-              className="progress-fill"
-              style={{
-                width: accuracy > 0 ? `${accuracy}%` : topicsStudied > 0 ? `${Math.min(100, topicsStudied * 20)}%` : '0%',
-              }}
-            />
-          </div>
-          <b style={{ fontSize: 13, color: 'var(--text)' }}>
-            {accuracy > 0 ? `${accuracy}% accuracy` : topicsStudied > 0 ? `${topicsStudied} topics` : '0%'}
-          </b>
-        </div>
-
-        <div style={{ display: 'flex', gap: 10, marginTop: 20, flexWrap: 'wrap' }}>
-          <button
-            className="primary-btn"
-            onClick={() => navigate(`/assistant?topic=${encodeURIComponent(`${subject.code} ${subject.name}`)}`)}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            <Icon name="assistant" size={16} />
-            <span>Study with AI Assistant</span>
-          </button>
-          <button
-            className="outline-btn"
-            onClick={() => navigate(`/practice?subject=${subject.id}`)}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            <Icon name="target" size={16} />
-            <span>Practice Questions</span>
-          </button>
-        </div>
-      </div>
-
-      <div className="subject-layout" style={{ marginTop: 28 }}>
-        {/* Course Modules */}
-        <section>
-          <div className="section-header" style={{ margin: '0 0 16px' }}>
-            <div>
-              <h2 style={{ fontSize: 18, margin: 0 }}>Course Modules</h2>
-              <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--muted)' }}>
-                KTU curriculum module syllabus breakdown
-              </p>
+      <section className="subject-summary-card">
+        {pct !== null && (
+          <div className="subject-summary-progress">
+            <div className="home-subject-bar-track" aria-hidden="true">
+              <div
+                className="home-subject-bar-fill"
+                style={{ '--bar-width': `${pct}%` } as CSSProperties}
+              />
             </div>
+            <span className="subject-summary-ratio">
+              {topicsCovered}/{topicsTotal} topics · {pct}%
+            </span>
           </div>
+        )}
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="primary-btn"
+            onClick={() =>
+              navigate(`/assistant?topic=${encodeURIComponent(`${displayCode} ${displayName}`)}`)
+            }
+          >
+            Study with assistant
+          </button>
+          <button
+            type="button"
+            className="outline-btn"
+            onClick={() => navigate(`/practice?subjectId=${subject.id}`)}
+          >
+            Practice questions
+          </button>
+        </div>
+      </section>
 
-          <div className="unit-list">
-            {defaultModules.map((mod) => (
+      <section className="progress-section" aria-label="Course modules">
+        <h3 className="progress-section-title">Modules</h3>
+        {realModules.length > 0 ? (
+          <div className="progress-card-list">
+            {realModules.map((mod) => (
               <Link
+                key={`${mod.number}-${mod.title}`}
                 to={`/subjects/${subject.id}/unit/${mod.number}`}
-                className="unit-row"
-                key={mod.number}
+                className="subject-module-row"
               >
-                <span className="unit-number">{String(mod.number).padStart(2, '0')}</span>
-                <span>
-                  <b>{mod.title}</b>
-                  <small>Module {mod.number} · KTU Syllabus</small>
+                <span className="subject-module-num">
+                  {String(mod.number).padStart(2, '0')}
                 </span>
-                <span className="unit-progress">
-                  <span>Explore</span>
-                  <Icon name="chevronRight" size={14} />
-                </span>
+                <div className="subject-module-info">
+                  <span className="subject-module-title">{mod.title}</span>
+                  <span className="subject-module-sub">{mod.subtitle}</span>
+                </div>
+                <Icon name="chevronRight" size={16} style={{ color: 'var(--muted)', flexShrink: 0 }} />
               </Link>
             ))}
           </div>
-        </section>
+        ) : (
+          <div className="home-empty-box">
+            <p>Syllabus modules aren&apos;t available for this subject yet.</p>
+            <Link
+              to={`/assistant?topic=${encodeURIComponent(`${displayCode} ${displayName}`)}`}
+              className="outline-btn"
+            >
+              Ask the assistant about this subject
+            </Link>
+          </div>
+        )}
+      </section>
 
-        {/* Study Materials */}
-        <aside className="materials-card" style={{ marginTop: 0 }}>
-          <h3 style={{ fontSize: 16, margin: '0 0 6px' }}>Study Materials ({documents.length})</h3>
-          <p style={{ margin: '0 0 14px', fontSize: 12, color: 'var(--muted)', lineHeight: 1.4 }}>
-            Verified PDF documents indexed in the KTU knowledge base for this subject.
-          </p>
-
-          {documents.length > 0 ? (
-            documents.map((doc) => (
+      <section className="progress-section" aria-label="Study materials">
+        <h3 className="progress-section-title">Study materials</h3>
+        {documents.length > 0 ? (
+          <div className="progress-card-list">
+            {documents.map((doc) => (
               <a
                 key={doc.id}
                 href={doc.file_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="material-item-btn"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  padding: '12px 0',
-                  borderTop: '1px solid var(--line)',
-                  color: 'var(--text)',
-                  textDecoration: 'none',
-                }}
+                className="subject-module-row"
               >
-                <div style={{ color: doc.document_type === 'pyq' ? 'var(--warning)' : 'var(--accent)' }}>
-                  <Icon name="file" size={18} />
+                <Icon name="file" size={18} style={{ color: 'var(--muted)', flexShrink: 0 }} />
+                <div className="subject-module-info">
+                  <span className="subject-module-title">{doc.title}</span>
+                  <span className="subject-module-sub">
+                    {doc.document_type.toUpperCase()} · {doc.chunk_count ?? 0} chunks
+                  </span>
                 </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <b style={{ fontSize: 12, display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {doc.title}
-                  </b>
-                  <small style={{ fontSize: 10, color: 'var(--muted)', textTransform: 'uppercase' }}>
-                    {doc.document_type} · {doc.chunk_count ?? 0} chunks
-                  </small>
-                </div>
-                <Icon name="download" size={16} style={{ color: 'var(--muted)' }} />
+                <Icon name="download" size={16} style={{ color: 'var(--muted)', flexShrink: 0 }} />
               </a>
-            ))
-          ) : loading ? (
-            <div style={{ padding: '24px 0', textAlign: 'center', color: 'var(--muted)', fontSize: 12 }}>
-              <div style={{ width: 16, height: 16, borderRadius: '50%', border: '2px solid rgba(255,255,255,0.15)', borderTopColor: 'var(--blue)', animation: 'spin 0.8s linear infinite', margin: '0 auto 8px' }} />
-              <p style={{ margin: 0 }}>Loading study materials...</p>
-            </div>
-          ) : (
-            <div style={{ padding: '20px 0', textAlign: 'center', color: 'var(--muted)', fontSize: 12 }}>
-              <Icon name="file" size={24} style={{ opacity: 0.5, marginBottom: 6 }} />
-              <p style={{ margin: 0 }}>No documents uploaded yet for this subject.</p>
-              <small style={{ display: 'block', marginTop: 4, color: 'var(--muted2)' }}>
-                You can ask questions directly in the Assistant.
-              </small>
-            </div>
-          )}
-        </aside>
-      </div>
-    </>
+            ))}
+          </div>
+        ) : (
+          <div className="home-empty-box">
+            <p>No study materials uploaded yet.</p>
+          </div>
+        )}
+      </section>
+    </Page>
   );
 }

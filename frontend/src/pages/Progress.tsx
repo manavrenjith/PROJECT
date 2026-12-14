@@ -1,591 +1,597 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
+import { useApp } from '../store/AppContext';
 import { Icon } from '../components/Icons';
+import StatMetricCard from '../components/StatMetricCard';
+import SubjectProgressRow from '../components/SubjectProgressRow';
+import ErrorState from '../components/ErrorState';
 import { api, apiCache } from '../services/api';
+import { readStoredExamDate, writeStoredExamDate } from '../utils/examDateStorage';
+import { syllabusCovered, practiceAccuracy, studyStreak } from '../utils/metrics';
+import {
+  isDevDemoMode,
+  getDevDemoData,
+  isDevDemoEmptyState,
+  isDevDemoLoadingState,
+  isDevDemoErrorState,
+  type DailyActivityPoint,
+} from '../mocks/demoDashboard';
 import type {
   ProgressOverview,
   SubjectProgressItem,
   WeakTopicItem,
-  RecentActivityItem,
-  AdaptiveNextResponse,
-  AdaptiveRecommendation,
-  AdaptiveStudyPlan,
+  DashboardSummaryResponse,
 } from '../types';
 
-export default function Progress() {
-  const cachedOverview = apiCache.peek<ProgressOverview>('progress_overview');
-  const cachedSubjects = apiCache.peek<{ items: SubjectProgressItem[]; total: number }>('progress_subjects');
+function formatSemesterNumber(semester: string): string {
+  const match = (semester || '').match(/(\d+)/);
+  return match ? `Semester ${match[1]}` : semester || 'Semester 7';
+}
 
-  const [loading, setLoading] = useState(!cachedOverview && !cachedSubjects);
-  const [secondaryLoading, setSecondaryLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+type FocusItem = {
+  id: string;
+  topic: string;
+  subjectCode: string;
+  mastery: number | null;
+  to: string;
+};
+
+export default function Progress() {
+  const { user, semester } = useApp();
+  const demoEmpty = import.meta.env.DEV && isDevDemoEmptyState();
+  const demoLoading = import.meta.env.DEV && isDevDemoLoadingState();
+  const demoError = import.meta.env.DEV && isDevDemoErrorState();
+  const demoData = useMemo(
+    () => (import.meta.env.DEV && isDevDemoMode() ? getDevDemoData() : null),
+    []
+  );
+
+  const cachedOverview = demoEmpty
+    ? null
+    : (demoData?.overview ?? apiCache.peek<ProgressOverview>('progress_overview'));
+  const cachedSubjects = demoEmpty
+    ? { items: [], total: 0 }
+    : demoData
+      ? { items: demoData.subjects, total: demoData.subjects.length }
+      : apiCache.peek<{ items: SubjectProgressItem[]; total: number }>('progress_subjects');
+  const cachedSummary = demoEmpty
+    ? null
+    : (demoData?.summary ?? apiCache.peek<DashboardSummaryResponse>('dashboard_summary'));
+
+  const [loading, setLoading] = useState(demoLoading || (!demoError && !cachedOverview && !cachedSubjects));
+  const [error, setError] = useState<string | null>(
+    demoError ? "Couldn't load your progress." : null
+  );
   const [overview, setOverview] = useState<ProgressOverview | null>(cachedOverview || null);
   const [subjects, setSubjects] = useState<SubjectProgressItem[]>(cachedSubjects?.items || []);
   const [weakTopics, setWeakTopics] = useState<WeakTopicItem[]>([]);
-  const [recentActivities, setRecentActivities] = useState<RecentActivityItem[]>([]);
-  const [nextAction, setNextAction] = useState<AdaptiveNextResponse | null>(null);
-  const [recommendations, setRecommendations] = useState<AdaptiveRecommendation[]>([]);
-  const [studyPlan, setStudyPlan] = useState<AdaptiveStudyPlan | null>(null);
+  const [dailyActivity, setDailyActivity] = useState<DailyActivityPoint[]>(
+    demoData?.dailyActivity || []
+  );
+  const [examDates, setExamDates] = useState<Record<string, string>>({});
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerSubjectId, setPickerSubjectId] = useState('');
+  const [pickerDate, setPickerDate] = useState('');
+  const [isNarrow, setIsNarrow] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 600 : false
+  );
 
   useEffect(() => {
-    loadProgress();
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 599px)');
+    const onChange = (e: MediaQueryListEvent) => setIsNarrow(e.matches);
+    setIsNarrow(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
   }, []);
+
+  useEffect(() => {
+    if (demoLoading) {
+      setLoading(true);
+      setError(null);
+      return;
+    }
+    if (demoError) {
+      setLoading(false);
+      setError("Couldn't load your progress.");
+      return;
+    }
+    if (demoEmpty) {
+      setOverview(null);
+      setSubjects([]);
+      setDailyActivity([]);
+      setExamDates({});
+      setLoading(false);
+      setError(null);
+      return;
+    }
+    if (demoData) {
+      setOverview(demoData.overview);
+      setSubjects(demoData.subjects);
+      setDailyActivity(demoData.dailyActivity);
+      setExamDates(demoData.examDatesBySubjectId);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+    loadProgress();
+  }, [demoData, demoLoading, demoError]);
+
+  useEffect(() => {
+    if (demoData || subjects.length === 0) return;
+    const nextMap: Record<string, string> = {};
+    for (const s of subjects) {
+      const res = readStoredExamDate(s.subject_id);
+      if (res.date) nextMap[s.subject_id] = res.date;
+    }
+    setExamDates(nextMap);
+  }, [subjects, demoData]);
 
   async function loadProgress() {
     if (!apiCache.peek('progress_overview') && !apiCache.peek('progress_subjects')) {
       setLoading(true);
     }
-    setSecondaryLoading(true);
     setError(null);
-
-    // 1. Fetch primary progress essentials immediately so UI renders without delay
     try {
-      const [ovRes, subRes, recRes] = await Promise.allSettled([
+      const [ovRes, subRes, wtRes] = await Promise.allSettled([
         api.progress.overview(),
         api.progress.subjects(),
-        api.progress.recent(8, 0),
+        api.progress.weakTopics(),
       ]);
 
-      if (ovRes.status === 'fulfilled') {
-        setOverview(ovRes.value);
-      }
-      if (subRes.status === 'fulfilled') {
-        setSubjects(subRes.value.items || []);
-      }
-      if (recRes.status === 'fulfilled') {
-        setRecentActivities(recRes.value.items || []);
+      if (ovRes.status === 'fulfilled') setOverview(ovRes.value);
+      if (subRes.status === 'fulfilled') setSubjects(subRes.value.items || []);
+      if (wtRes.status === 'fulfilled') setWeakTopics(wtRes.value.items || []);
+      if (ovRes.status === 'rejected' && subRes.status === 'rejected') {
+        setError("Can't reach the KTU AI server. Check your connection.");
       }
     } catch (err: any) {
-      setError(err?.message || 'Failed to load progress analytics.');
+      setError(err?.message || "Can't reach the KTU AI server. Check your connection.");
     } finally {
-      // Unblock primary page view immediately
       setLoading(false);
     }
-
-    // 2. Load secondary learning intelligence non-blockingly in the background
-    Promise.allSettled([
-      api.progress.weakTopics(),
-      api.adaptive.next(),
-      api.adaptive.recommendations(3),
-      api.adaptive.studyPlan(7),
-    ]).then(([wtRes, nextRes, recsRes, planRes]) => {
-      if (wtRes.status === 'fulfilled') {
-        setWeakTopics(wtRes.value.items || []);
-      }
-      if (nextRes.status === 'fulfilled') {
-        setNextAction(nextRes.value);
-      }
-      if (recsRes.status === 'fulfilled') {
-        setRecommendations(recsRes.value.items || []);
-      }
-      if (planRes.status === 'fulfilled') {
-        setStudyPlan(planRes.value);
-      }
-      setSecondaryLoading(false);
-    }).catch(() => {
-      setSecondaryLoading(false);
-    });
   }
 
-  function getActivityIcon(type: string) {
-    if (type.includes('QUIZ')) return 'target';
-    if (type.includes('TASK')) return 'zap';
-    if (type.includes('CHAT')) return 'messageSquare';
-    return 'file';
+  const coveredPct = useMemo(() => syllabusCovered(subjects), [subjects]);
+  const accuracyPct = useMemo(
+    () => practiceAccuracy({ overview, subjects }),
+    [overview, subjects]
+  );
+  const streak = useMemo(
+    () =>
+      demoEmpty
+        ? 0
+        : studyStreak(cachedSummary?.current_streak ?? user?.current_streak ?? 0),
+    [demoEmpty, cachedSummary?.current_streak, user?.current_streak]
+  );
+
+  const statItems = [
+    {
+      id: 'syllabus',
+      label: isNarrow ? 'Syllabus' : 'Syllabus covered',
+      value: coveredPct !== null ? `${coveredPct}%` : '—',
+      hint: coveredPct === null ? 'Open a subject to begin' : null,
+      tip: 'Share of topics completed across all subjects in your current semester.',
+    },
+    {
+      id: 'accuracy',
+      label: isNarrow ? 'Accuracy' : 'Practice accuracy',
+      value: accuracyPct !== null ? `${accuracyPct}%` : '—',
+      hint: accuracyPct === null ? 'No practice yet' : null,
+      tip: 'Percentage of correct answers across your attempted practice questions.',
+    },
+    {
+      id: 'streak',
+      label: isNarrow ? 'Streak' : 'Study streak',
+      value: streak > 0 ? `${streak} day${streak === 1 ? '' : 's'}` : '—',
+      hint: streak === 0 ? 'Study today to start one' : null,
+      tip: 'Consecutive days with recorded study, practice, or assistant activity.',
+    },
+  ];
+
+  // Goals computed from examDates + subjects
+  const goalRows = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return subjects
+      .filter((s) => Boolean(examDates[s.subject_id]))
+      .map((s) => {
+        const iso = examDates[s.subject_id];
+        const target = new Date(`${iso}T00:00:00`);
+        const daysLeft = Math.max(
+          0,
+          Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24))
+        );
+        const weeksLeft = Math.max(1, daysLeft / 7);
+        const hasTotal = typeof s.topics_total === 'number' && s.topics_total > 0;
+        const done = s.topics_covered ?? s.topics_studied ?? 0;
+        const remaining = hasTotal ? Math.max(0, s.topics_total! - done) : null;
+        const pace =
+          remaining !== null && remaining > 0 ? Math.ceil(remaining / weeksLeft) : null;
+        const dateLabel = target.toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+        });
+        return {
+          id: s.subject_id,
+          name: s.subject_name,
+          code: s.subject_code,
+          daysLeft,
+          dateLabel,
+          pace,
+        };
+      })
+      .sort((a, b) => a.daysLeft - b.daysLeft);
+  }, [subjects, examDates]);
+
+  const subjectsWithoutDate = useMemo(
+    () => subjects.filter((s) => !examDates[s.subject_id]),
+    [subjects, examDates]
+  );
+
+  function openExamPicker() {
+    const first = subjectsWithoutDate[0] || subjects[0];
+    if (first && !pickerSubjectId) setPickerSubjectId(first.subject_id);
+    setPickerOpen(true);
   }
 
-  function formatDate(isoString: string) {
-    try {
-      const d = new Date(isoString);
-      return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-    } catch {
-      return isoString;
+  function handleSaveExamDate(e: React.FormEvent) {
+    e.preventDefault();
+    const sid = pickerSubjectId || subjectsWithoutDate[0]?.subject_id || subjects[0]?.subject_id;
+    if (!sid || !pickerDate) return;
+    writeStoredExamDate(sid, pickerDate);
+    setExamDates((prev) => ({ ...prev, [sid]: pickerDate }));
+    setPickerOpen(false);
+    setPickerDate('');
+  }
+
+  // Weak topics (up to 5, sorted by lowest mastery)
+  const focusItems: FocusItem[] = useMemo(() => {
+    if (demoData) {
+      return [...demoData.weakTopics]
+        .sort((a, b) => a.mastery - b.mastery)
+        .slice(0, 5)
+        .map((w) => ({
+          id: w.id,
+          topic: w.topic,
+          subjectCode: w.subject_code,
+          mastery: w.mastery,
+          to: w.to,
+        }));
     }
-  }
+    return [...weakTopics]
+      .sort((a, b) => (a.quiz_average_percentage ?? 100) - (b.quiz_average_percentage ?? 100))
+      .slice(0, 5)
+      .map((w, idx) => ({
+        id: `${w.topic}-${idx}`,
+        topic: w.topic,
+        subjectCode: w.subject_code || 'KTU',
+        mastery:
+          w.quiz_average_percentage !== null && w.quiz_average_percentage !== undefined
+            ? Math.round(w.quiz_average_percentage)
+            : null,
+        to: `/practice?topic=${encodeURIComponent(w.topic)}`,
+      }));
+  }, [demoData, weakTopics]);
 
-  const overallMastery = overview?.overall_mastery_percentage !== null && overview?.overall_mastery_percentage !== undefined
-    ? Math.round(overview.overall_mastery_percentage)
-    : 0;
+  const maxWeeklyCount = useMemo(
+    () => Math.max(1, ...dailyActivity.map((d) => d.count)),
+    [dailyActivity]
+  );
+
+  const practiceCounts = useMemo(() => {
+    if (!overview) return [];
+    const items: Array<{ key: string; label: string; value: number }> = [];
+    if (typeof overview.quizzes_completed === 'number') {
+      items.push({ key: 'quizzes', label: 'Quizzes', value: overview.quizzes_completed });
+    }
+    if (typeof overview.exam_practices_completed === 'number') {
+      items.push({
+        key: 'exams',
+        label: 'Exam practices',
+        value: overview.exam_practices_completed,
+      });
+    }
+    if (typeof overview.pyqs_completed === 'number') {
+      items.push({ key: 'pyqs', label: 'PYQs', value: overview.pyqs_completed });
+    }
+    if (typeof overview.tasks_completed === 'number') {
+      items.push({ key: 'tasks', label: 'Tasks', value: overview.tasks_completed });
+    }
+    return items;
+  }, [overview]);
 
   return (
-    <>
-      <div className="page-heading">
-        <div>
-          <span className="eyebrow">ACADEMIC MASTERY & PROGRESS</span>
-          <h1>Your Academic Progress</h1>
-          <p>Verified, evidence-based tracking across Practice Competency, Topic Coverage, PYQ Readiness, and Weak Topic Recovery.</p>
-        </div>
-        <Link to="/practice" className="outline-btn">
-          <Icon name="target" /> Practice Questions
-        </Link>
-      </div>
+    <div className="home-page">
+      {/* 1. Header */}
+      <header className="home-header">
+        <span className="home-eyebrow">Progress · {formatSemesterNumber(semester)}</span>
+        <h1>Your progress</h1>
+      </header>
 
-      {error && (
-        <div className="explanation" style={{ marginBottom: '20px', borderColor: '#ff453a44', background: '#ff453a12' }}>
-          <b style={{ color: '#ff453a' }}>Notice</b>
-          <p>{error}</p>
-        </div>
-      )}
-
-      {loading ? (
-        <div style={{ display: 'grid', gap: 16 }}>
-          <div style={{ height: 160, background: 'var(--panel)', borderRadius: 16, border: '1px solid var(--line)', animation: 'pulse 1.5s infinite' }} />
-          <div style={{ height: 240, background: 'var(--panel)', borderRadius: 16, border: '1px solid var(--line)' }} />
-        </div>
+      {error ? (
+        <ErrorState thing="your progress" onRetry={loadProgress} />
       ) : (
         <>
-          {/* Top Overview Grid */}
-          <div className="analytics-grid">
-            <div className="analytics-hero">
-              <div
-                className="ring large"
-                style={{
-                  background:
-                    overallMastery > 0
-                      ? `conic-gradient(var(--accent, #1683ff) ${overallMastery}%, var(--line) 0)`
-                      : 'var(--panel3)',
-                }}
-              >
-                <span>{overallMastery}%</span>
-                <small>Mastery</small>
-              </div>
-              <div>
-                <h2>
-                  {overview?.subjects_active
-                    ? `${overview.subjects_active} Active KTU Subject${overview.subjects_active > 1 ? 's' : ''}`
-                    : 'Start Learning'}
-                </h2>
-                <p>
-                  Overall Semester Academic Mastery is calculated as the average across your active semester subjects, weighted by practice competency, topic coverage, and remediation.
-                </p>
-                <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginTop: 10 }}>
-                  <Link to="/practice" className="primary-btn">
-                    {overview?.weak_topics_count ? 'Practice Weak Areas' : 'Start Practice'}
-                  </Link>
-                  <span style={{ fontSize: 12, color: 'var(--muted)' }}>
-                    Avg accuracy: <b>{overview?.average_quiz_percentage !== null && overview?.average_quiz_percentage !== undefined ? `${Math.round(overview.average_quiz_percentage)}%` : '—'}</b>
-                  </span>
-                </div>
-              </div>
-            </div>
 
-            <div className="metric-card">
-              <Icon name="spark" />
-              <b>{overview?.topics_studied ?? 0}</b>
-              <span>Topics Studied</span>
-              <small>{overview?.grounded_activities ?? 0} verified actions</small>
+      {/* 2. Stats Row */}
+      {loading ? (
+        <section className="home-stats-grid" aria-label="Loading study metrics">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="home-stat-card">
+              <div className="skeleton-block" style={{ width: 110, height: 12 }} />
+              <div className="skeleton-block" style={{ width: 72, height: 32 }} />
             </div>
+          ))}
+        </section>
+      ) : (
+        <section className="home-stats-grid" aria-label="Study metrics">
+          {statItems.map((stat) => (
+            <StatMetricCard
+              key={stat.id}
+              id={stat.id}
+              label={stat.label}
+              value={stat.value}
+              hint={stat.hint}
+              tooltip={stat.tip}
+            />
+          ))}
+        </section>
+      )}
 
-            <div className="metric-card">
-              <Icon name="zap" />
-              <b>{overview?.tasks_completed ?? 0}</b>
-              <span>Tasks Completed</span>
-              <small>{overview?.tasks_generated ?? 0} generated tasks</small>
-            </div>
-
-            <div className="metric-card">
-              <Icon name="target" />
-              <b>{overview?.quizzes_completed ?? 0}</b>
-              <span>Knowledge Checks</span>
-              <small>
-                {overview?.average_quiz_percentage !== null && overview?.average_quiz_percentage !== undefined
-                  ? `${Math.round(overview.average_quiz_percentage)}% average accuracy`
-                  : 'No evaluations yet'}
-              </small>
+      {/* 3. Goals */}
+      <section className="progress-section" aria-label="Goals">
+        <h3 className="progress-section-title">Goals</h3>
+        {loading ? (
+          <div className="progress-card-list">
+            <div className="progress-list-row">
+              <div className="skeleton-block" style={{ width: '55%', height: 16 }} />
+              <div className="skeleton-block" style={{ width: 90, height: 16 }} />
             </div>
           </div>
-
-          {/* Subject Progress Table with 4 Pillars */}
-          <div className="progress-table" style={{ marginTop: '28px' }}>
-            <div className="section-header">
-              <div>
-                <h2>Subject Mastery & Breakdown</h2>
-                <p>Comprehensive 4-pillar academic evidence: Practice Competency (40%), Topic Coverage (30%), PYQ Readiness (20%), and Weak Topic Recovery (10%).</p>
+        ) : goalRows.length > 0 ? (
+          <div className="progress-card-list">
+            {goalRows.map((g) => (
+              <div key={g.id} className="progress-list-row goal-row">
+                <div className="goal-row-main">
+                  <span className="goal-row-title">{g.name}</span>
+                  <span className="goal-row-sub">
+                    {g.code}
+                    {g.pace !== null ? ` · About ${g.pace} topics a week to finish` : ''}
+                  </span>
+                </div>
+                <div className="goal-row-right">
+                  <span className="goal-days-left">
+                    {g.daysLeft === 0 ? 'Today' : `${g.daysLeft} day${g.daysLeft === 1 ? '' : 's'} left`}
+                  </span>
+                  <span className="goal-date-label">{g.dateLabel}</span>
+                </div>
               </div>
-            </div>
-
-            {subjects.length === 0 ? (
-              <p style={{ color: 'var(--muted)', fontSize: '12px', padding: '16px 0' }}>
-                No KTU subjects available yet for your branch and semester.
-              </p>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                {subjects.map((s) => {
-                  const isActive = s.status === 'ACTIVE';
-                  const mastery = Math.round(s.mastery_percentage ?? 0);
-                  const practiceAcc = Math.round(s.practice_competency ?? 0);
-                  const topicCov = Math.round(s.topic_coverage ?? 0);
-                  const weakRecov = Math.round(s.weak_topic_recovery ?? 100);
-
-                  const masteryColor =
-                    mastery >= 75 ? 'var(--green)' : mastery >= 40 ? 'var(--accent)' : 'var(--muted)';
-
-                  return (
-                    <div
-                      key={s.subject_id}
-                      style={{
-                        background: 'var(--panel)',
-                        borderRadius: 14,
-                        border: '1px solid var(--line)',
-                        padding: '18px 20px',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 14,
-                      }}
-                    >
-                      {/* Header Row */}
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                          <span
-                            className="mini-subject"
-                            style={{
-                              background: isActive ? 'var(--accent)' : 'var(--panel3)',
-                              color: isActive ? '#fff' : 'var(--muted)',
-                              fontWeight: 700,
-                            }}
-                          >
-                            {s.subject_code.slice(0, 3)}
-                          </span>
-                          <div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                              <b style={{ fontSize: 16 }}>{s.subject_code} — {s.subject_name}</b>
-                              <span className={`status-pill ${isActive ? 'active' : 'not-started'}`}>
-                                {isActive ? 'Active' : 'Available'}
-                              </span>
-                            </div>
-                            <small style={{ color: 'var(--muted)', fontSize: 12 }}>
-                              {s.topics_studied} topics studied · {s.quizzes_completed || s.practice_attempts || 0} practice sessions
-                            </small>
-                          </div>
-                        </div>
-
-                        {/* Mastery Gauge */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-                          <div style={{ textAlign: 'right' }}>
-                            <span style={{ fontSize: 10, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>
-                              Demonstrated Mastery
-                            </span>
-                            <div style={{ fontSize: 22, fontWeight: 800, color: masteryColor }}>
-                              {mastery}%
-                            </div>
-                          </div>
-                          <Link
-                            to={`/practice`}
-                            className="outline-btn"
-                            style={{ padding: '6px 12px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                          >
-                            <Icon name="target" size={13} />
-                            <span>Practice</span>
-                          </Link>
-                        </div>
-                      </div>
-
-                      {/* 4 Pillars Breakdown Bar */}
-                      <div
-                        style={{
-                          display: 'grid',
-                          gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-                          gap: 10,
-                          padding: '12px 14px',
-                          background: 'var(--panel2)',
-                          borderRadius: 10,
-                          border: '1px solid var(--line)',
-                        }}
-                      >
-                        <div>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--muted)' }}>
-                            <span>Practice Accuracy (40%)</span>
-                            <b>{practiceAcc}%</b>
-                          </div>
-                          <div className="progress-track" style={{ height: 4, marginTop: 4 }}>
-                            <div className="progress-fill" style={{ width: `${practiceAcc}%`, background: 'var(--accent)' }} />
-                          </div>
-                        </div>
-
-                        <div>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--muted)' }}>
-                            <span>Topic Coverage (30%)</span>
-                            <b>{topicCov}%</b>
-                          </div>
-                          <div className="progress-track" style={{ height: 4, marginTop: 4 }}>
-                            <div className="progress-fill" style={{ width: `${topicCov}%`, background: 'var(--accent)' }} />
-                          </div>
-                        </div>
-
-                        <div>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--muted)' }}>
-                            <span>PYQ Readiness (20%)</span>
-                            <b>{s.pyq_available === false ? 'Redistributed' : `${Math.round(s.pyq_readiness ?? 0)}%`}</b>
-                          </div>
-                          <div className="progress-track" style={{ height: 4, marginTop: 4 }}>
-                            <div
-                              className="progress-fill"
-                              style={{
-                                width: s.pyq_available === false ? '100%' : `${Math.round(s.pyq_readiness ?? 0)}%`,
-                                background: s.pyq_available === false ? 'var(--line)' : 'var(--accent)',
-                              }}
-                            />
-                          </div>
-                        </div>
-
-                        <div>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--muted)' }}>
-                            <span>Weak Recovery (10%)</span>
-                            <b>{weakRecov}%</b>
-                          </div>
-                          <div className="progress-track" style={{ height: 4, marginTop: 4 }}>
-                            <div className="progress-fill" style={{ width: `${weakRecov}%`, background: 'var(--green)' }} />
-                          </div>
-                        </div>
-                      </div>
-
-                      {s.pyq_available === false && (
-                        <span style={{ fontSize: 11, color: 'var(--muted)', fontStyle: 'italic' }}>
-                          ℹ️ No authentic KTU PYQ uploaded yet for this subject. PYQ weight is safely redistributed across practice and topic coverage.
-                        </span>
-                      )}
-                    </div>
-                  );
-                })}
+            ))}
+            {subjectsWithoutDate.length > 0 && (
+              <div className="progress-list-row goal-quiet-row">
+                <span className="goal-quiet-text">
+                  {subjectsWithoutDate.length} subject{subjectsWithoutDate.length === 1 ? '' : 's'} without an exam date
+                </span>
+                <button type="button" className="outline-btn" onClick={openExamPicker}>
+                  Set an exam date
+                </button>
               </div>
             )}
           </div>
+        ) : (
+          <div className="home-empty-box">
+            <p>Add an exam date to see how many topics a week you need.</p>
+            {subjects.length > 0 && (
+              <button type="button" className="outline-btn" onClick={openExamPicker}>
+                Set an exam date
+              </button>
+            )}
+          </div>
+        )}
 
-          {/* Secondary Intelligence: Recommended Next Learning Action */}
-          {nextAction && nextAction.has_recommendation && nextAction.topic ? (
-            <div className="analytics-hero" style={{ marginTop: '22px', borderLeft: nextAction.priority === 'HIGH' ? '4px solid #ff453a' : '4px solid #1683ff', borderRadius: '16px' }}>
-              <div style={{ flex: 1 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                  <span className="eyebrow" style={{ color: nextAction.priority === 'HIGH' ? '#ff453a' : '#1683ff', margin: 0 }}>
-                    RECOMMENDED NEXT
-                  </span>
-                  <span className={`status-pill ${nextAction.priority === 'HIGH' ? 'review' : nextAction.priority === 'MEDIUM' ? 'active' : 'not-started'}`}>
-                    {nextAction.priority} PRIORITY
-                  </span>
-                  <span style={{ fontSize: '11px', color: 'var(--muted)', marginLeft: 'auto' }}>
-                    ⏱ ~{nextAction.estimated_minutes || 15} min
-                  </span>
+        {pickerOpen && subjects.length > 0 && (
+          <form className="goal-picker-form" onSubmit={handleSaveExamDate}>
+            <select
+              aria-label="Select subject"
+              value={pickerSubjectId || subjectsWithoutDate[0]?.subject_id || subjects[0]?.subject_id}
+              onChange={(e) => setPickerSubjectId(e.target.value)}
+            >
+              {(subjectsWithoutDate.length > 0 ? subjectsWithoutDate : subjects).map((s) => (
+                <option key={s.subject_id} value={s.subject_id}>
+                  {s.subject_code} · {s.subject_name}
+                </option>
+              ))}
+            </select>
+            <input
+              type="date"
+              aria-label="Exam date"
+              value={pickerDate}
+              onChange={(e) => setPickerDate(e.target.value)}
+              required
+            />
+            <button type="submit" className="primary-btn">
+              Save
+            </button>
+            <button
+              type="button"
+              className="subtle-btn"
+              onClick={() => setPickerOpen(false)}
+            >
+              Cancel
+            </button>
+          </form>
+        )}
+      </section>
+
+      {/* 4. Where to focus */}
+      <section className="progress-section" aria-label="Where to focus">
+        <h3 className="progress-section-title">Where to focus</h3>
+        {loading ? (
+          <div className="progress-card-list">
+            {[0, 1].map((i) => (
+              <div key={i} className="progress-list-row">
+                <div className="skeleton-block" style={{ width: '50%', height: 16 }} />
+                <div className="skeleton-block" style={{ width: 88, height: 34, borderRadius: 999 }} />
+              </div>
+            ))}
+          </div>
+        ) : focusItems.length > 0 ? (
+          <div className="progress-card-list">
+            {focusItems.map((item) => (
+              <div key={item.id} className="progress-list-row focus-row">
+                <div className="focus-row-info">
+                  <span className="focus-row-title">{item.topic}</span>
+                  <span className="focus-row-code">{item.subjectCode}</span>
                 </div>
-                <h2 style={{ fontSize: '20px', margin: '4px 0 6px' }}>
-                  {nextAction.subject_code ? `${nextAction.subject_code} · ` : ''}{nextAction.topic}
-                </h2>
-                <p style={{ color: 'var(--muted)', fontSize: '13px', marginBottom: '14px', lineHeight: 1.4 }}>
-                  "{nextAction.reason}"
-                </p>
-                <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
-                  {nextAction.suggested_activity === 'QUIZ' ? (
-                    <Link to="/practice" className="primary-btn">
-                      <Icon name="target" /> Start Practice
-                    </Link>
-                  ) : (
-                    <Link to={`/assistant?topic=${encodeURIComponent(nextAction.topic)}`} className="primary-btn">
-                      <Icon name="messageSquare" /> Study Topic in Assistant
-                    </Link>
-                  )}
-                  <span style={{ fontSize: '12px', color: 'var(--muted)' }}>
-                    Suggested activity: <b>{nextAction.suggested_activity}</b>
-                  </span>
-                </div>
-              </div>
-            </div>
-          ) : overview?.recommendations && overview.recommendations.length > 0 ? (
-            <div className="info-banner" style={{ marginTop: '22px' }}>
-              <div>
-                <span className="eyebrow" style={{ color: '#1683ff' }}>ACADEMIC RECOMMENDATION</span>
-                <h3 style={{ marginTop: '4px', fontSize: '14px' }}>Recommended Study Action</h3>
-                <p style={{ marginTop: '2px', fontSize: '12px' }}>{overview.recommendations[0]}</p>
-              </div>
-              <Link to="/practice" className="primary-btn">
-                Review in Practice →
-              </Link>
-            </div>
-          ) : null}
-
-          {/* Secondary Intelligence: For You - Personalized Recommendations */}
-          {recommendations.length > 0 && (
-            <div className="progress-table" style={{ marginTop: '28px' }}>
-              <div className="section-header">
-                <div>
-                  <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span style={{ color: '#1683ff', display: 'inline-flex' }}>
-                      <Icon name="sparkles" size={18} />
-                    </span>
-                    For You
-                  </h2>
-                  <p>Personalized learning recommendations prioritized deterministically by your KTU study history.</p>
-                </div>
-              </div>
-
-              <div className="progress-topics-grid">
-                {recommendations.map((rec, i) => {
-                  const isHigh = rec.priority === 'HIGH';
-                  return (
-                    <div key={i} className={`progress-topic-card ${isHigh ? 'needs-review' : ''}`}>
-                      <div className="progress-topic-top">
-                        <span style={{ color: 'var(--muted)', fontWeight: 600 }}>
-                          {rec.subject_code ? `${rec.subject_code} ` : ''}
-                          {rec.module ? `• ${rec.module}` : ''}
-                        </span>
-                        <span className={`status-pill ${isHigh ? 'review' : rec.priority === 'MEDIUM' ? 'active' : 'not-started'}`}>
-                          {rec.priority}
-                        </span>
-                      </div>
-                      <h4>{rec.topic}</h4>
-                      <p>{rec.reason}</p>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto', paddingTop: '8px' }}>
-                        <span style={{ fontSize: '11px', color: 'var(--muted)', fontWeight: 500 }}>
-                          ~{rec.estimated_minutes} min • {rec.suggested_activity}
-                        </span>
-                        {rec.suggested_activity === 'QUIZ' ? (
-                          <Link to="/practice" className="outline-btn" style={{ padding: '6px 10px', fontSize: '11px' }}>
-                            Quiz →
-                          </Link>
-                        ) : (
-                          <Link to={`/assistant?topic=${encodeURIComponent(rec.topic || '')}`} className="outline-btn" style={{ padding: '6px 10px', fontSize: '11px' }}>
-                            Study →
-                          </Link>
-                        )}
-                      </div>
+                {item.mastery !== null ? (
+                  <div className="focus-row-mastery">
+                    <div className="home-subject-bar-track" aria-hidden="true">
+                      <div
+                        className="home-subject-bar-fill"
+                        style={{ '--bar-width': `${item.mastery}%` } as CSSProperties}
+                      />
                     </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Secondary Intelligence: 7-Day Study Plan */}
-          {studyPlan && studyPlan.days && studyPlan.days.length > 0 && (
-            <div className="progress-table" style={{ marginTop: '28px' }}>
-              <div className="section-header">
-                <div>
-                  <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span style={{ color: '#30d158', display: 'inline-flex' }}>
-                      <Icon name="calendar" size={18} />
-                    </span>
-                    7-Day Study Plan
-                  </h2>
-                  <p>A deterministic, day-by-day learning schedule grounded in your KTU curriculum.</p>
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '12px' }}>
-                {studyPlan.days.map((day) => (
-                  <div
-                    key={day.day}
-                    className="progress-topic-card"
-                    style={{ background: 'var(--panel2)', borderRadius: '12px', padding: '14px', border: '1px solid var(--border)' }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                      <span style={{ fontSize: '11px', fontWeight: 700, color: '#1683ff', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                        Day {day.day}
-                      </span>
-                      <span className="status-pill active" style={{ fontSize: '10px', padding: '2px 6px' }}>
-                        {day.activity}
-                      </span>
-                    </div>
-                    <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--fg)', marginBottom: '4px' }}>
-                      {day.subject_code} · {day.topic}
-                    </div>
-                    {day.reason && (
-                      <p style={{ fontSize: '11px', color: 'var(--muted)', margin: '0 0 10px', lineHeight: 1.4 }}>
-                        {day.reason}
-                      </p>
-                    )}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto', paddingTop: '6px' }}>
-                      <span style={{ fontSize: '10px', color: 'var(--muted)' }}>
-                        ⏱ {day.estimated_minutes} min
-                      </span>
-                      {day.activity === 'QUIZ' ? (
-                        <Link to="/practice" className="outline-btn" style={{ padding: '4px 8px', fontSize: '10px' }}>
-                          Practice →
-                        </Link>
-                      ) : (
-                        <Link to={`/assistant?topic=${encodeURIComponent(day.topic)}`} className="outline-btn" style={{ padding: '4px 8px', fontSize: '10px' }}>
-                          Study →
-                        </Link>
-                      )}
-                    </div>
+                    <span className="focus-row-pct">{item.mastery}%</span>
                   </div>
-                ))}
+                ) : (
+                  <div aria-hidden="true" />
+                )}
+                <Link to={item.to} className="outline-btn focus-practice-btn">
+                  Practice
+                </Link>
               </div>
-            </div>
-          )}
+            ))}
+          </div>
+        ) : (
+          <div className="home-empty-box">
+            <p>Nothing flagged yet. Practice a few questions and weak topics will show up here.</p>
+          </div>
+        )}
+      </section>
 
-          {/* Secondary Intelligence: Topics to Review Section */}
-          {weakTopics.length > 0 && (
-            <div className="progress-table" style={{ marginTop: '28px' }}>
-              <div className="section-header">
-                <div>
-                  <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span style={{ color: '#ff9f0a', display: 'inline-flex' }}>
-                      <Icon name="flame" size={18} />
-                    </span>
-                    Topics to Review
-                  </h2>
-                  <p>Flagged deterministically from recent knowledge check evaluations.</p>
+      {/* 5. This week (skeleton while loading, hidden if no daily activity data) */}
+      {loading ? (
+        <section className="progress-section" aria-label="This week">
+          <h3 className="progress-section-title">This week</h3>
+          <div className="weekly-chart-card" aria-busy="true">
+            <div className="weekly-chart" style={{ alignItems: 'flex-end', gap: 12 }}>
+              {[42, 64, 28, 76, 52, 88, 60].map((h, idx) => (
+                <div key={idx} className="weekly-bar-col">
+                  <div className="skeleton-block" style={{ width: '100%', height: h, borderRadius: 6 }} />
+                  <div className="skeleton-block" style={{ width: 14, height: 12, marginTop: 6 }} />
                 </div>
-              </div>
-
-              <div className="progress-topics-grid">
-                {weakTopics.map((wt, i) => (
-                  <div key={i} className="progress-topic-card needs-review">
-                    <div className="progress-topic-top">
-                      <span style={{ color: 'var(--muted)', fontWeight: 600 }}>
-                        {wt.subject_code ? `${wt.subject_code} ` : ''}
-                        {wt.module ? `• ${wt.module}` : ''}
+              ))}
+            </div>
+          </div>
+        </section>
+      ) : dailyActivity.length > 0 && (
+        <section className="progress-section" aria-label="This week">
+          <h3 className="progress-section-title">This week</h3>
+          <div className="weekly-chart-card">
+            <div className="weekly-chart" aria-hidden="true">
+              {dailyActivity.map((day, idx) => {
+                const heightPct = day.count > 0 ? Math.max(8, Math.round((day.count / maxWeeklyCount) * 82)) : 0;
+                return (
+                  <div key={idx} className="weekly-bar-col">
+                    <div className="weekly-bar-track">
+                      <span className={`weekly-bar-val ${day.isToday ? 'is-today' : ''}`}>
+                        {day.count}
                       </span>
-                      <span className="status-pill review">Needs Review</span>
+                      <div
+                        className={`weekly-bar-fill ${day.isToday ? 'is-today' : ''} ${day.count === 0 ? 'is-zero' : ''}`}
+                        style={{ height: day.count === 0 ? '2px' : `${heightPct}%` }}
+                      />
                     </div>
-                    <h4>{wt.topic}</h4>
-                    <p>{wt.reason}</p>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto', paddingTop: '8px' }}>
-                      {wt.quiz_average_percentage !== null && wt.quiz_average_percentage !== undefined && (
-                        <span style={{ fontSize: '11px', color: '#ff9f0a', fontWeight: 600 }}>
-                          Score: {wt.quiz_average_percentage}%
-                        </span>
-                      )}
-                      <Link to="/practice" className="outline-btn" style={{ padding: '6px 10px', fontSize: '11px', marginLeft: 'auto' }}>
-                        Practice →
-                      </Link>
-                    </div>
+                    <span className="weekly-bar-day">{day.label}</span>
                   </div>
-                ))}
-              </div>
+                );
+              })}
             </div>
-          )}
+            <table className="sr-only">
+              <caption>Daily study activity for the last 7 days</caption>
+              <thead>
+                <tr>
+                  <th>Day</th>
+                  <th>Activities</th>
+                </tr>
+              </thead>
+              <tbody>
+                {dailyActivity.map((day, idx) => (
+                  <tr key={idx}>
+                    <td>{day.isToday ? `${day.dayName} (Today)` : day.dayName}</td>
+                    <td>{day.count}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
-          {/* Recent Learning Activity Feed */}
-          {recentActivities.length > 0 && (
-            <div className="progress-table" style={{ marginTop: '28px' }}>
-              <div className="section-header">
-                <div>
-                  <h2>Recent Learning Activity</h2>
-                  <p>Chronological feed of verified academic interactions and completed study sessions.</p>
+      {/* 6. Practice so far */}
+      {loading ? (
+        <section className="progress-section" aria-label="Practice so far">
+          <h3 className="progress-section-title">Practice so far</h3>
+          <div className="practice-totals-strip" aria-busy="true">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="practice-total-cell">
+                <div className="skeleton-block" style={{ width: 40, height: 26 }} />
+                <div className="skeleton-block" style={{ width: 72, height: 12, marginTop: 6 }} />
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : practiceCounts.length > 0 && (
+        <section className="progress-section" aria-label="Practice so far">
+          <h3 className="progress-section-title">Practice so far</h3>
+          <div className="practice-totals-strip">
+            {practiceCounts.map((item) => (
+              <div key={item.key} className="practice-total-cell">
+                <span className="practice-total-num">{item.value}</span>
+                <span className="practice-total-label">{item.label}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* 7. Subjects */}
+      <section className="home-subjects-section" aria-label="Subjects">
+        <div className="home-subjects-head">
+          <h3>Subjects</h3>
+        </div>
+        {loading ? (
+          <div className="home-subjects-list">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="home-subject-row">
+                <div className="home-subject-info">
+                  <div className="skeleton-block" style={{ width: 180, height: 15 }} />
+                  <div className="skeleton-block" style={{ width: 80, height: 12, marginTop: 4 }} />
                 </div>
+                <div className="skeleton-block" style={{ width: '100%', height: 6 }} />
+                <div className="skeleton-block" style={{ width: 64, height: 14 }} />
+                <div className="skeleton-block" style={{ width: 36, height: 14 }} />
               </div>
-
-              <div className="recent-activity-list">
-                {recentActivities.map((act) => (
-                  <div key={act.id} className="recent-activity-row">
-                    <div className="recent-activity-icon">
-                      <Icon name={getActivityIcon(act.activity_type)} size={18} />
-                    </div>
-                    <div className="recent-activity-info">
-                      <b>{act.topic || act.query || act.activity_type}</b>
-                      <small>
-                        {act.subject_code ? `${act.subject_code} • ` : ''}
-                        {act.module ? `${act.module} • ` : ''}
-                        {act.activity_type} via {act.source}
-                      </small>
-                    </div>
-                    <span className="recent-activity-time">{formatDate(act.created_at)}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+            ))}
+          </div>
+        ) : subjects.length > 0 ? (
+          <div className="home-subjects-list">
+            {subjects.map((s) => (
+              <SubjectProgressRow key={s.subject_id} subject={s} />
+            ))}
+          </div>
+        ) : (
+          <div className="home-empty-box">
+            <p>No subjects are listed for {semester} yet.</p>
+            <Link to="/settings" className="outline-btn">
+              Change semester
+            </Link>
+          </div>
+        )}
+      </section>
         </>
       )}
-    </>
+    </div>
   );
 }

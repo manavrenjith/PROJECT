@@ -11,29 +11,39 @@ const outfile = path.join(tmpDir, 'adaptive.test.mjs');
 
 await mkdir(tmpDir, { recursive: true });
 
-try {
-  await esbuild.build({
-    entryPoints: [path.join(frontendRoot, 'src', '__tests__', 'adaptive.test.tsx')],
-    outfile,
-    bundle: true,
-    platform: 'node',
-    format: 'esm',
-    packages: 'external',
-    jsx: 'automatic',
-    target: 'node22',
-    define: {
-      'import.meta.env': JSON.stringify({
-        VITE_API_BASE_URL: '/api/v1',
-        VITE_MOCK_API: '0',
-      }),
-    },
-  });
+const entryPoints = [
+  path.join(frontendRoot, 'src', '__tests__', 'adaptive.test.tsx'),
+  path.join(frontendRoot, 'src', '__tests__', 'adminMetrics.test.ts'),
+];
 
-  const res = spawnSync(process.execPath, ['--test', outfile], {
-    stdio: 'inherit',
-    cwd: frontendRoot,
-  });
-  process.exitCode = res.status ?? 1;
+try {
+  for (const ep of entryPoints) {
+    const out = path.join(tmpDir, `${path.basename(ep)}.mjs`);
+    await esbuild.build({
+      entryPoints: [ep],
+      outfile: out,
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      packages: 'external',
+      jsx: 'automatic',
+      target: 'node22',
+      define: {
+        'import.meta.env': JSON.stringify({
+          VITE_API_BASE_URL: '/api/v1',
+          VITE_MOCK_API: '0',
+        }),
+      },
+    });
+
+    const res = spawnSync(process.execPath, ['--test', out], {
+      stdio: 'inherit',
+      cwd: frontendRoot,
+    });
+    if ((res.status ?? 1) !== 0) {
+      process.exitCode = res.status ?? 1;
+    }
+  }
 } finally {
   await rm(tmpDir, { recursive: true, force: true });
 }
