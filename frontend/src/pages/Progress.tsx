@@ -158,8 +158,11 @@ export default function Progress() {
     [overview, subjects]
   );
   const streak = useMemo(
-    () => studyStreak(cachedSummary?.current_streak ?? user?.current_streak ?? 0),
-    [cachedSummary?.current_streak, user?.current_streak]
+    () =>
+      demoEmpty
+        ? 0
+        : studyStreak(cachedSummary?.current_streak ?? user?.current_streak ?? 0),
+    [demoEmpty, cachedSummary?.current_streak, user?.current_streak]
   );
 
   const statItems = [
@@ -467,8 +470,22 @@ export default function Progress() {
         )}
       </section>
 
-      {/* 5. This week (hidden if no daily activity data) */}
-      {dailyActivity.length > 0 && (
+      {/* 5. This week (skeleton while loading, hidden if no daily activity data) */}
+      {loading ? (
+        <section className="progress-section" aria-label="This week">
+          <h3 className="progress-section-title">This week</h3>
+          <div className="weekly-chart-card" aria-busy="true">
+            <div className="weekly-chart" style={{ alignItems: 'flex-end', gap: 12 }}>
+              {[42, 64, 28, 76, 52, 88, 60].map((h, idx) => (
+                <div key={idx} className="weekly-bar-col">
+                  <div className="skeleton-block" style={{ width: '100%', height: h, borderRadius: 6 }} />
+                  <div className="skeleton-block" style={{ width: 14, height: 12, marginTop: 6 }} />
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      ) : dailyActivity.length > 0 && (
         <section className="progress-section" aria-label="This week">
           <h3 className="progress-section-title">This week</h3>
           <div className="weekly-chart-card">
@@ -513,7 +530,19 @@ export default function Progress() {
       )}
 
       {/* 6. Practice so far */}
-      {practiceCounts.length > 0 && (
+      {loading ? (
+        <section className="progress-section" aria-label="Practice so far">
+          <h3 className="progress-section-title">Practice so far</h3>
+          <div className="practice-totals-strip" aria-busy="true">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="practice-total-cell">
+                <div className="skeleton-block" style={{ width: 40, height: 26 }} />
+                <div className="skeleton-block" style={{ width: 72, height: 12, marginTop: 6 }} />
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : practiceCounts.length > 0 && (
         <section className="progress-section" aria-label="Practice so far">
           <h3 className="progress-section-title">Practice so far</h3>
           <div className="practice-totals-strip">
