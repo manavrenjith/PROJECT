@@ -33,7 +33,7 @@ function preloadRoute(to: string) {
 }
 
 export default function AppShell({ children }: { children: ReactNode }) {
-  const { theme, toggleTheme, sidebarOpen, setSidebarOpen, semester, user, isAuthenticated, authLoading, setAuthModalOpen, points, setPointHistoryOpen } = useApp();
+  const { theme, toggleTheme, sidebarOpen, setSidebarOpen, semester, user, isAuthenticated, authLoading, setAuthModalOpen, needsCourseSetup, points, setPointHistoryOpen } = useApp();
   const adaptiveFlags = useAdaptiveFeatures({ probeRead: true });
   const showAdaptiveNav = adaptiveFlags.mastery || adaptiveFlags.plan || adaptiveFlags.concepts;
   const navigate = useNavigate();
@@ -258,7 +258,20 @@ export default function AppShell({ children }: { children: ReactNode }) {
           )}
         </div>
       </header>
-      <div id="main-content" tabIndex={-1} className={`page-content ${isAssistant ? 'page-content-assistant' : ''}`}>{children}</div>
+      <div id="main-content" tabIndex={-1} className={`page-content ${isAssistant ? 'page-content-assistant' : ''}`}>
+        {needsCourseSetup && (
+          <div className="profile-setup-banner" role="status" data-testid="profile-setup-banner">
+            <div className="profile-setup-banner-copy">
+              <Icon name="alert" size={16} />
+              <span>Add your branch and semester so KTU AI shows the right subjects.</span>
+            </div>
+            <Link to="/settings" className="outline-btn profile-setup-banner-link">
+              Complete profile
+            </Link>
+          </div>
+        )}
+        {children}
+      </div>
     </main>
     <AuthModal />
     <PointHistoryModal />

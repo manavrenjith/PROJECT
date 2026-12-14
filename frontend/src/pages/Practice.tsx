@@ -9,6 +9,7 @@ import Segmented from '../components/Segmented';
 import Chip from '../components/Chip';
 import ExamPracticeTargetingNotice from '../components/adaptive/ExamPracticeTargetingNotice';
 import QuestionSourceBadge from '../components/adaptive/QuestionSourceBadge';
+import AskedBeforeBadge from '../components/adaptive/AskedBeforeBadge';
 import QuestionTutorControls from '../components/adaptive/QuestionTutorControls';
 import { useAdaptiveFeatures } from '../hooks/useAdaptiveFeatures';
 import { api, apiCache } from '../services/api';
@@ -914,6 +915,20 @@ export default function Practice() {
                       <QuestionSourceBadge
                         questionSource={currentExamQuestion.question_source}
                         sessionSource={examPractice.question_source}
+                      />
+                      <AskedBeforeBadge
+                        appearedCount={
+                          (currentExamQuestion as { appeared_in_papers?: number }).appeared_in_papers ??
+                          (import.meta.env.DEV && isDevDemoMode() && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('asked_before') === '1'
+                            ? 3
+                            : undefined)
+                        }
+                        totalPapersCount={
+                          (currentExamQuestion as { total_papers?: number }).total_papers ??
+                          (import.meta.env.DEV && isDevDemoMode() && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('asked_before') === '1'
+                            ? 5
+                            : undefined)
+                        }
                       />
                       {currentExamQuestion.source_type === 'PYQ' ? (
                         <Chip>

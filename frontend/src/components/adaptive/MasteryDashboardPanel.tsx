@@ -161,7 +161,7 @@ export default function MasteryDashboardPanel({
                       : 'Unlocking projection...'}
                   </span>
                   <span style={{ color: 'var(--muted)' }}>
-                    {eventsDone} / {minEvents} answers
+                    {eventsDone} of {minEvents} answers
                   </span>
                 </div>
                 <div

@@ -28,10 +28,16 @@ type AppContextValue = {
   authLoading: boolean;
   authModalOpen: boolean;
   setAuthModalOpen: (v: boolean) => void;
+  needsCourseSetup: boolean;
   activeSubject: ActiveSubject | null;
   setActiveSubject: (v: ActiveSubject | null) => void;
   login: (identifier: string, password: string) => Promise<void>;
-  register: (username: string, email: string, password: string) => Promise<void>;
+  register: (
+    username: string,
+    email: string,
+    password: string,
+    course?: { branch: string; semester: string }
+  ) => Promise<void>;
   logout: () => void;
   updateSemester: (v: string) => Promise<void>;
 };
@@ -169,9 +175,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const cachedUser = authStorage.getUser();
       if (cachedUser) {
         setUser(cachedUser);
-        const semDisplay = (cachedUser.active_semester || 'S7').includes('CSE')
-          ? cachedUser.active_semester || 'S7'
-          : `${cachedUser.active_semester} ${cachedUser.branch || 'CSE'}`;
+        const sem = cachedUser.active_semester || '';
+        const branch = cachedUser.branch || '';
+        const semDisplay = sem && branch && !sem.includes(branch) ? `${sem} ${branch}` : sem;
         setSemester(semDisplay);
         if (typeof cachedUser.total_points === 'number') {
           setPoints(cachedUser.total_points);
@@ -186,9 +192,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (currentUser && typeof currentUser === 'object' && currentUser.id && currentUser.username) {
           setUser(currentUser);
           authStorage.setUser(currentUser);
-          const semDisplay = (currentUser.active_semester || 'S7').includes('CSE')
-            ? currentUser.active_semester
-            : `${currentUser.active_semester || 'S7'} ${currentUser.branch || 'CSE'}`;
+          const sem = currentUser.active_semester || '';
+          const branch = currentUser.branch || '';
+          const semDisplay = sem && branch && !sem.includes(branch) ? `${sem} ${branch}` : sem;
           setSemester(semDisplay);
           if (typeof currentUser.total_points === 'number') {
             setPoints(currentUser.total_points);
@@ -240,16 +246,36 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setAuthModalOpen(false);
   };
 
-  const register = async (username: string, email: string, password: string) => {
+  const register = async (
+    username: string,
+    email: string,
+    password: string,
+    course?: { branch: string; semester: string }
+  ) => {
     apiCache.clear();
     resetAdaptiveFeatureCache();
     const res = await api.auth.register({ username, email, password });
     authStorage.setToken(res.access_token);
-    authStorage.setUser(res.user);
-    setUser(res.user);
-    const semDisplay = res.user.active_semester.includes('CSE')
-      ? res.user.active_semester
-      : `${res.user.active_semester} ${res.user.branch || 'CSE'}`;
+    let finalUser = res.user;
+    if (course?.branch && course?.semester) {
+      try {
+        const updated = await api.profile.update({
+          active_semester: course.semester,
+        });
+        finalUser = { ...res.user, ...updated, branch: course.branch };
+      } catch {
+        finalUser = {
+          ...res.user,
+          branch: course.branch,
+          active_semester: course.semester,
+        };
+      }
+    }
+    authStorage.setUser(finalUser);
+    setUser(finalUser);
+    const sem = finalUser.active_semester || '';
+    const branch = finalUser.branch || '';
+    const semDisplay = sem && branch && !sem.includes(branch) ? `${sem} ${branch}` : sem;
     setSemester(semDisplay);
     setAuthModalOpen(false);
     setPoints(0);
@@ -276,6 +302,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const needsCourseSetup = (() => {
+    if (import.meta.env.DEV && isDevDemoMode() && typeof window !== 'undefined') {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get('profile_incomplete') === '1') return true;
+    }
+    return Boolean(user && (!user.branch?.trim() || !user.active_semester?.trim()));
+  })();
+
   const value = useMemo(
     () => ({
       theme,
@@ -292,6 +326,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       authLoading,
       authModalOpen,
       setAuthModalOpen,
+      needsCourseSetup,
       pointHistoryOpen,
       setPointHistoryOpen,
       activeSubject,
@@ -301,7 +336,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       logout,
       updateSemester,
     }),
-    [theme, sidebarOpen, semester, points, user, authLoading, authModalOpen, pointHistoryOpen, activeSubject]
+    [theme, sidebarOpen, semester, points, user, authLoading, authModalOpen, needsCourseSetup, pointHistoryOpen, activeSubject]
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

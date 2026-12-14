@@ -371,17 +371,20 @@ export default function Progress() {
             {subjectsWithoutDate.length > 0 && (
               <div className="progress-list-row goal-quiet-row">
                 <span className="goal-quiet-text">
-                  {subjectsWithoutDate.length} subject{subjectsWithoutDate.length === 1 ? '' : 's'} without an exam date
+                  {subjectsWithoutDate.length} subject{subjectsWithoutDate.length === 1 ? '' : 's'} without an exam date · Saved on this device only.
                 </span>
                 <button type="button" className="outline-btn" onClick={openExamPicker}>
                   Set an exam date
                 </button>
               </div>
             )}
+            <p className="exam-date-device-note" data-testid="progress-exam-date-note">
+              Saved on this device only.
+            </p>
           </div>
         ) : (
           <div className="home-empty-box">
-            <p>Add an exam date to see how many topics a week you need.</p>
+            <p>Add an exam date to see how many topics a week you need. Saved on this device only.</p>
             {subjects.length > 0 && (
               <button type="button" className="outline-btn" onClick={openExamPicker}>
                 Set an exam date

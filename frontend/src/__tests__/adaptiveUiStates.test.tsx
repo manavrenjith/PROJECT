@@ -5,6 +5,7 @@ import { AppProvider } from '../store/AppContext';
 import SubjectContext from '../components/SubjectContext';
 import ExamNoNotesState from '../components/ExamNoNotesState';
 import AiUnavailableNotice from '../components/AiUnavailableNotice';
+import AskedBeforeBadge from '../components/adaptive/AskedBeforeBadge';
 import { ApiHttpError } from '../services/api';
 import { isModuleNotesUnavailableError } from '../utils/examPracticeErrors';
 
@@ -101,4 +102,13 @@ test('AiUnavailableNotice renders alert message and Try again button', () => {
   );
   assert.match(html, /AI unavailable/);
   assert.match(html, /Try again/);
+});
+
+test('AskedBeforeBadge renders only when both counts are valid', () => {
+  assert.equal(renderToStaticMarkup(<AskedBeforeBadge />), '');
+  assert.equal(renderToStaticMarkup(<AskedBeforeBadge appearedCount={3} />), '');
+  assert.equal(renderToStaticMarkup(<AskedBeforeBadge appearedCount={3} totalPapersCount={0} />), '');
+
+  const html = renderToStaticMarkup(<AskedBeforeBadge appearedCount={3} totalPapersCount={5} />);
+  assert.match(html, /This type of question appeared in 3 of 5 past papers/);
 });
