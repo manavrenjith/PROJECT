@@ -49,6 +49,17 @@ export default function AppShell({ children }: { children: ReactNode }) {
     typeof window !== 'undefined' && window.innerWidth < 900;
 
   useEffect(() => {
+    const syncInert = () => {
+      if (!drawerRef.current) return;
+      (drawerRef.current as HTMLElement & { inert: boolean }).inert =
+        isMobileViewport() && !sidebarOpen;
+    };
+    syncInert();
+    window.addEventListener('resize', syncInert);
+    return () => window.removeEventListener('resize', syncInert);
+  }, [sidebarOpen]);
+
+  useEffect(() => {
     if (!sidebarOpen || !isMobileViewport()) {
       document.body.style.overflow = '';
       if (wasMobileOpenRef.current) {
@@ -71,16 +82,21 @@ export default function AppShell({ children }: { children: ReactNode }) {
         return;
       }
       if (e.key === 'Tab' && drawerRef.current) {
-        const focusables = drawerRef.current.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
-        );
+        const focusables = Array.from(
+          drawerRef.current.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((el) => el.offsetParent !== null);
         if (focusables.length === 0) return;
         const first = focusables[0];
         const last = focusables[focusables.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
+        const active = document.activeElement as HTMLElement | null;
+        if (e.shiftKey) {
+          if (active === first || !active || !drawerRef.current.contains(active)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (active === last || !active || !drawerRef.current.contains(active)) {
           e.preventDefault();
           first.focus();
         }

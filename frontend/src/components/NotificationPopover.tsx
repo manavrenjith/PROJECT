@@ -16,9 +16,10 @@ export default function NotificationPopover() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const popoverRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const bellBtnRef = useRef<HTMLButtonElement>(null);
 
-  // Close on outside click or Escape
+  // Close on outside click or Escape, trap Tab inside popover
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (popoverRef.current && !popoverRef.current.contains(event.target as Node)) {
@@ -30,13 +31,42 @@ export default function NotificationPopover() {
         event.preventDefault();
         setOpen(false);
         bellBtnRef.current?.focus();
+        return;
+      }
+      if (event.key === 'Tab' && panelRef.current) {
+        const focusables = Array.from(
+          panelRef.current.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((el) => el.offsetParent !== null);
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+        if (event.shiftKey) {
+          if (active === first || !active || !panelRef.current.contains(active)) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (active === last || !active || !panelRef.current.contains(active)) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     }
+    let focusTimer: ReturnType<typeof setTimeout> | undefined;
     if (open) {
       document.addEventListener('mousedown', handleClickOutside);
       document.addEventListener('keydown', handleKeyDown);
+      focusTimer = setTimeout(() => {
+        const first = panelRef.current?.querySelector<HTMLElement>(
+          'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        first?.focus();
+      }, 10);
     }
     return () => {
+      if (focusTimer) clearTimeout(focusTimer);
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
@@ -147,6 +177,7 @@ export default function NotificationPopover() {
 
       {open && (
         <div
+          ref={panelRef}
           className="notification-popover"
           style={{
             position: 'absolute',
