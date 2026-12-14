@@ -5,6 +5,12 @@ import { authStorage } from '../services/auth';
 import { isDevDemoMode, getDevDemoUser } from '../mocks/demoDashboard';
 import type { Theme, User } from '../types';
 
+export type ActiveSubject = {
+  id: string;
+  code: string;
+  name: string;
+};
+
 type AppContextValue = {
   theme: Theme;
   toggleTheme: () => void;
@@ -22,6 +28,8 @@ type AppContextValue = {
   authLoading: boolean;
   authModalOpen: boolean;
   setAuthModalOpen: (v: boolean) => void;
+  activeSubject: ActiveSubject | null;
+  setActiveSubject: (v: ActiveSubject | null) => void;
   login: (identifier: string, password: string) => Promise<void>;
   register: (username: string, email: string, password: string) => Promise<void>;
   logout: () => void;
@@ -74,6 +82,39 @@ export function AppProvider({ children }: { children: ReactNode }) {
   });
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [pointHistoryOpen, setPointHistoryOpen] = useState(false);
+  const [activeSubject, setActiveSubjectState] = useState<ActiveSubject | null>(() => {
+    try {
+      if (import.meta.env.DEV && isDevDemoMode() && typeof window !== 'undefined') {
+        const sp = new URLSearchParams(window.location.search);
+        if (sp.get('scenario') === 'new' || sp.get('no_subject') === '1') {
+          return null;
+        }
+      }
+      const raw = localStorage.getItem('ktu-active-subject');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.id === 'string' && typeof parsed.code === 'string' && typeof parsed.name === 'string') {
+          return parsed;
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return null;
+  });
+
+  const setActiveSubject = (next: ActiveSubject | null) => {
+    setActiveSubjectState(next);
+    try {
+      if (next) {
+        localStorage.setItem('ktu-active-subject', JSON.stringify(next));
+      } else {
+        localStorage.removeItem('ktu-active-subject');
+      }
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   // Sync theme
   useEffect(() => {
@@ -253,12 +294,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setAuthModalOpen,
       pointHistoryOpen,
       setPointHistoryOpen,
+      activeSubject,
+      setActiveSubject,
       login,
       register,
       logout,
       updateSemester,
     }),
-    [theme, sidebarOpen, semester, points, user, authLoading, authModalOpen, pointHistoryOpen]
+    [theme, sidebarOpen, semester, points, user, authLoading, authModalOpen, pointHistoryOpen, activeSubject]
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

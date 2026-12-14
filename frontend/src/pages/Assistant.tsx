@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useApp } from '../store/AppContext';
+import { useApp, type ActiveSubject } from '../store/AppContext';
 import { Icon } from '../components/Icons';
 import Chip from '../components/Chip';
 import MarkdownContent from '../components/MarkdownContent';
 import PageHeader from '../components/PageHeader';
+import SubjectContext from '../components/SubjectContext';
 import { api, apiCache } from '../services/api';
 import {
   isDevDemoMode,
@@ -15,7 +16,16 @@ import {
 import type { ChatMessage, ChatSession, ChatSourceItem, DashboardSummaryResponse } from '../types';
 
 export default function Assistant() {
-  const { user } = useApp();
+  const { user, activeSubject } = useApp();
+  const [subjectOptions, setSubjectOptions] = useState<ActiveSubject[]>(() => {
+    if (import.meta.env.DEV && isDevDemoMode()) {
+      const d = getDevDemoData();
+      if (d?.subjects?.length) {
+        return d.subjects.map((s) => ({ id: s.subject_id, code: s.subject_code, name: s.subject_name }));
+      }
+    }
+    return [];
+  });
   const demoChatParam = import.meta.env.DEV && isDevDemoMode() ? getDevDemoChatParam() : null;
   const demoChatData = useMemo(() => {
     if (demoChatParam === '1' || demoChatParam === 'streaming' || demoChatParam === 'partial') {
@@ -101,6 +111,22 @@ export default function Assistant() {
       setInput(`Explain ${params.get('topic')}`);
     }
   }, [params]);
+
+  useEffect(() => {
+    if (import.meta.env.DEV && isDevDemoMode()) return;
+    let cancelled = false;
+    api.academic
+      .getSubjects()
+      .then((res) => {
+        if (cancelled) return;
+        const list = (res.items || []).map((s) => ({ id: s.id, code: s.code, name: s.name }));
+        setSubjectOptions(list);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Load chat sessions on mount or when user authentication changes
   useEffect(() => {
@@ -240,7 +266,7 @@ export default function Assistant() {
 
   async function send() {
     const text = input.trim();
-    if (!text || loading) return;
+    if (!text || loading || !activeSubject) return;
 
     // 1. Immediately create and append stable user message
     const userMsg: ChatMessage = {
@@ -411,7 +437,8 @@ export default function Assistant() {
         title="Assistant"
         description="Answers come from your KTU syllabus and papers."
         actions={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <SubjectContext subjects={subjectOptions} />
             {isOffline && (
               <span className="assistant-offline-chip">
                 <Icon name="help" size={14} />
@@ -551,6 +578,11 @@ export default function Assistant() {
             ) : messages.length === 0 ? (
               <div className="assistant-empty-state">
                 <h2>What are you studying today?</h2>
+                {!activeSubject && (
+                  <p className="assistant-subject-prompt" role="status" data-testid="assistant-no-subject-prompt">
+                    Choose a subject above to start asking questions.
+                  </p>
+                )}
                 <div className="assistant-starter-chips">
                   {starterChips.map((chip) => (
                     <button
@@ -686,10 +718,14 @@ export default function Assistant() {
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
-                  if (!loading) send();
+                  if (!loading && activeSubject) send();
                 }
               }}
-              placeholder="Ask anything about your KTU subjects..."
+              placeholder={
+                activeSubject
+                  ? 'Ask anything about your KTU subjects...'
+                  : 'Choose a subject above before sending...'
+              }
               rows={1}
             />
             {loading ? (
@@ -706,7 +742,7 @@ export default function Assistant() {
                 type="button"
                 className="round-send"
                 onClick={send}
-                disabled={!input.trim()}
+                disabled={!activeSubject || !input.trim()}
                 aria-label="Send message"
               >
                 <Icon name="send" size={18} />

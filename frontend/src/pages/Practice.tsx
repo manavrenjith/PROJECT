@@ -4,6 +4,7 @@ import { useApp } from '../store/AppContext';
 import { Icon } from '../components/Icons';
 import Page from '../components/Page';
 import PageHeader from '../components/PageHeader';
+import SubjectContext from '../components/SubjectContext';
 import Segmented from '../components/Segmented';
 import Chip from '../components/Chip';
 import ExamPracticeTargetingNotice from '../components/adaptive/ExamPracticeTargetingNotice';
@@ -217,7 +218,7 @@ function formatHistoryMode(mode: string, sourceType?: string | null): string {
 }
 
 export default function Practice() {
-  const { refreshPoints, setPointHistoryOpen } = useApp();
+  const { refreshPoints, setPointHistoryOpen, activeSubject, setActiveSubject } = useApp();
   const [searchParams] = useSearchParams();
   const [unlockedBadgeModal, setUnlockedBadgeModal] = useState<any>(null);
 
@@ -272,7 +273,7 @@ export default function Practice() {
     demoSubjects || initialSubjects
   );
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>(
-    paramSubjectId || (demoSubjects ? demoSubjects[0]?.subject_id : '') || initialSubjects[0]?.subject_id || ''
+    paramSubjectId || activeSubject?.id || (demoSubjects ? demoSubjects[0]?.subject_id : '') || initialSubjects[0]?.subject_id || ''
   );
   const [examMode, setExamMode] = useState<ExamPracticeMode>(
     paramMode && ['PYQ_PRACTICE', 'SUBJECT_PRACTICE', 'MODULE_PRACTICE', 'WEAK_TOPIC_PRACTICE'].includes(paramMode)
@@ -374,6 +375,12 @@ export default function Practice() {
   useEffect(() => {
     loadSubjects();
   }, []);
+
+  useEffect(() => {
+    if (activeSubject?.id && subjects.some((s) => s.subject_id === activeSubject.id)) {
+      setSelectedSubjectId(activeSubject.id);
+    }
+  }, [activeSubject?.id, subjects]);
 
   useEffect(() => {
     if (selectedSubjectId) {
@@ -761,7 +768,18 @@ export default function Practice() {
         title="Practice"
         description="Questions from KTU papers and your syllabus."
         actions={
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+            <SubjectContext
+              subjects={subjects.map((s) => ({
+                id: s.subject_id,
+                code: s.subject_code,
+                name: s.subject_name,
+              }))}
+              onChange={(sub) => {
+                setActiveSubject(sub);
+                if (sub) setSelectedSubjectId(sub.id);
+              }}
+            />
             <button
               type="button"
               onClick={() => setPointHistoryOpen(true)}
@@ -1079,7 +1097,16 @@ export default function Practice() {
                     id="practice-subject-select"
                     value={selectedSubjectId}
                     onChange={(e) => {
-                      setSelectedSubjectId(e.target.value);
+                      const nextId = e.target.value;
+                      setSelectedSubjectId(nextId);
+                      const matched = subjects.find((s) => s.subject_id === nextId);
+                      if (matched) {
+                        setActiveSubject({
+                          id: matched.subject_id,
+                          code: matched.subject_code,
+                          name: matched.subject_name,
+                        });
+                      }
                       setTargetConceptId('');
                       setTargetConceptName('');
                     }}

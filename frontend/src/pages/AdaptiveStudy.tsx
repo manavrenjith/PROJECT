@@ -4,6 +4,8 @@ import MasteryDashboardPanel from '../components/adaptive/MasteryDashboardPanel'
 import TodaysPlanPanel from '../components/adaptive/TodaysPlanPanel';
 import ConceptMapPanel from '../components/adaptive/ConceptMapPanel';
 import { Icon } from '../components/Icons';
+import SubjectContext from '../components/SubjectContext';
+import { useApp } from '../store/AppContext';
 import { useAdaptiveFeatures } from '../hooks/useAdaptiveFeatures';
 import { api, IS_MOCK_API } from '../services/api';
 import { isNotFoundError } from '../services/adaptiveFeatures';
@@ -20,8 +22,9 @@ import type {
 
 export default function AdaptiveStudy() {
   const navigate = useNavigate();
+  const { activeSubject, setActiveSubject } = useApp();
   const [subjects, setSubjects] = useState<AcademicSubject[]>([]);
-  const [selectedSubjectId, setSelectedSubjectId] = useState<string>('');
+  const [selectedSubjectId, setSelectedSubjectId] = useState<string>(() => activeSubject?.id || '');
   const [storedExamDate, setStoredExamDate] = useState<string | null>(null);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const [minutesBudget, setMinutesBudget] = useState<number>(45);
@@ -50,7 +53,9 @@ export default function AdaptiveStudy() {
         if (cancelled) return;
         const list = res.items || [];
         setSubjects(list);
-        if (list.length > 0 && !selectedSubjectId) {
+        if (activeSubject?.id && list.some((s) => s.id === activeSubject.id)) {
+          setSelectedSubjectId(activeSubject.id);
+        } else if (list.length > 0 && !selectedSubjectId) {
           setSelectedSubjectId(list[0].id);
         }
       })
@@ -191,25 +196,13 @@ export default function AdaptiveStudy() {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          {subjects.length > 0 && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <label htmlFor="adaptive-subject-select" style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600 }}>
-                Subject:
-              </label>
-              <select
-                id="adaptive-subject-select"
-                value={selectedSubjectId}
-                onChange={(e) => setSelectedSubjectId(e.target.value)}
-                className="adaptive-select"
-              >
-                {subjects.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.code} — {s.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+          <SubjectContext
+            subjects={subjects.map((s) => ({ id: s.id, code: s.code, name: s.name }))}
+            onChange={(sub) => {
+              setActiveSubject(sub);
+              if (sub) setSelectedSubjectId(sub.id);
+            }}
+          />
           <Link to="/practice" className="outline-btn">
             <Icon name="target" size={15} /> Open Practice
           </Link>

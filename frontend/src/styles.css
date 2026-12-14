@@ -7597,6 +7597,36 @@ summary:focus-visible {
   margin-top: 2px;
 }
 
+.subject-context {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.subject-context-btn {
+  min-height: 36px;
+  padding: 6px 14px;
+  font-size: 13px;
+}
+
+.subject-context-select {
+  min-height: 44px;
+  padding: 0 36px 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+  max-width: 260px;
+}
+
+.assistant-subject-prompt {
+  margin: 0 0 16px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
 /* ========================================================================== */
 /* Phase 7d: Global Reduced Motion                                            */
 /* ========================================================================== */
