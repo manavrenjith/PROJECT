@@ -51,6 +51,7 @@ export default function Settings() {
             </div>
             <select
               id="settings-semester-select"
+              aria-label="Current semester"
               value={semester}
               onChange={(e) => setSemester(e.target.value)}
             >

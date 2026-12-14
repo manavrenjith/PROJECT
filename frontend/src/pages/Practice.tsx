@@ -901,6 +901,7 @@ export default function Practice() {
                               type="radio"
                               name={`exam-q-${currentExamQuestion.id}`}
                               value={opt}
+                              aria-label={`${letter}: ${opt}`}
                               checked={isSelected}
                               onChange={() => {
                                 setExamAnswers((prev) => ({ ...prev, [currentExamQuestion.id]: opt }));
@@ -1468,6 +1469,7 @@ export default function Practice() {
                             type="radio"
                             name={`quiz-q-${currentQuizQuestion.id}`}
                             value={opt}
+                            aria-label={`${letter}: ${opt}`}
                             checked={isSelected}
                             onChange={() => {
                               setQuizAnswers((prev) => ({ ...prev, [currentQuizQuestion.id]: opt }));

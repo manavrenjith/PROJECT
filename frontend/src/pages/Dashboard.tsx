@@ -270,7 +270,7 @@ export default function Dashboard() {
     }
 
     return {
-      eyebrow: 'Pick up where you left off',
+      eyebrow: 'Get started',
       title: 'Start your first topic',
       meta: 'Choose a subject from your current semester to begin.',
       ctaLabel: 'Browse subjects',
@@ -423,9 +423,11 @@ export default function Dashboard() {
       <section className="home-subjects-section" aria-label="Your subjects">
         <div className="home-subjects-head">
           <h3>Your subjects</h3>
-          <Link to="/subjects" className="view-all">
-            View all
-          </Link>
+          {subjects.length > 0 && (
+            <Link to="/subjects" className="view-all">
+              View all
+            </Link>
+          )}
         </div>
 
         {loading ? (

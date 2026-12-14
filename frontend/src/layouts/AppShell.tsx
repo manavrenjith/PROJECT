@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 
 import { useApp } from '../store/AppContext';
 import { Icon } from '../components/Icons';
@@ -110,7 +110,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
       aria-label="Primary navigation"
     >
       <div className="drawer-header-row">
-        <button type="button" className="brand" onClick={() => navigate('/')} aria-label="KTU AI Home"><span className="brand-wordmark">KTU·AI</span></button>
+        <Link to="/" className="brand" aria-label="KTU AI Home"><span className="brand-wordmark">KTU·AI</span></Link>
         <button
           ref={closeBtnRef}
           type="button"

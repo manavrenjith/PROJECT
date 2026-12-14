@@ -232,6 +232,10 @@ summary:focus-visible {
   top: -100px;
   left: 16px;
   z-index: 9999;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
   padding: 10px 16px;
   border-radius: 999px;
   background: var(--ink);
@@ -280,6 +284,8 @@ summary:focus-visible {
 .brand {
   display: flex;
   align-items: center;
+  min-width: 44px;
+  min-height: 44px;
   padding: 4px 9px 28px;
   cursor: pointer;
   white-space: nowrap;
@@ -403,6 +409,12 @@ summary:focus-visible {
   transition: border-color 0.2s ease, background 0.2s ease;
   user-select: none;
   flex-shrink: 0;
+}
+
+.theme-toggle::before {
+  content: '';
+  position: absolute;
+  inset: -9px -4px;
 }
 
 .theme-toggle:hover {
