@@ -81,45 +81,25 @@ export default function AdminDashboard() {
       {/* Primary Metrics Grid */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16, marginBottom: 24 }}>
         <div className="metric-card" style={{ cursor: 'pointer' }} onClick={() => navigate('/admin/subjects')}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: 13, color: 'var(--muted)', fontWeight: 600 }}>Total Subjects</span>
-            <div style={{ width: 34, height: 34, borderRadius: 10, background: 'var(--tint)', border: '1px solid var(--line)', display: 'grid', placeItems: 'center', color: 'var(--ink)' }}>
-              <Icon name="subjects" size={18} />
-            </div>
-          </div>
+          <span style={{ fontSize: 13, color: 'var(--muted)', fontWeight: 600 }}>Total Subjects</span>
           <b style={{ fontSize: 32, margin: '8px 0 4px' }}>{loading ? '...' : stats?.total_subjects ?? 0}</b>
           <small style={{ color: 'var(--muted)' }}>Active KTU curriculum courses</small>
         </div>
 
         <div className="metric-card" style={{ cursor: 'pointer' }} onClick={() => navigate('/admin/documents')}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: 13, color: 'var(--muted)', fontWeight: 600 }}>Total Documents</span>
-            <div style={{ width: 34, height: 34, borderRadius: 10, background: 'var(--tint)', border: '1px solid var(--line)', display: 'grid', placeItems: 'center', color: 'var(--ink)' }}>
-              <Icon name="file" size={18} />
-            </div>
-          </div>
+          <span style={{ fontSize: 13, color: 'var(--muted)', fontWeight: 600 }}>Total Documents</span>
           <b style={{ fontSize: 32, margin: '8px 0 4px' }}>{loading ? '...' : stats?.total_documents ?? 0}</b>
           <small style={{ color: 'var(--muted)' }}>Cloud PDF objects stored</small>
         </div>
 
         <div className="metric-card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: 13, color: 'var(--muted)', fontWeight: 600 }}>Lecture Notes</span>
-            <div style={{ width: 34, height: 34, borderRadius: 10, background: 'var(--tint)', border: '1px solid var(--line)', display: 'grid', placeItems: 'center', color: 'var(--ink)' }}>
-              <Icon name="book" size={18} />
-            </div>
-          </div>
+          <span style={{ fontSize: 13, color: 'var(--muted)', fontWeight: 600 }}>Lecture Notes</span>
           <b style={{ fontSize: 32, margin: '8px 0 4px' }}>{loading ? '...' : stats?.by_type?.notes ?? 0}</b>
           <small style={{ color: 'var(--muted)' }}>Module study materials</small>
         </div>
 
         <div className="metric-card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: 13, color: 'var(--muted)', fontWeight: 600 }}>PYQ Papers</span>
-            <div style={{ width: 34, height: 34, borderRadius: 10, background: 'var(--tint)', border: '1px solid var(--line)', display: 'grid', placeItems: 'center', color: 'var(--ink)' }}>
-              <Icon name="target" size={18} />
-            </div>
-          </div>
+          <span style={{ fontSize: 13, color: 'var(--muted)', fontWeight: 600 }}>PYQ Papers</span>
           <b style={{ fontSize: 32, margin: '8px 0 4px' }}>{loading ? '...' : stats?.by_type?.pyq ?? 0}</b>
           <small style={{ color: 'var(--muted)' }}>Previous university questions</small>
         </div>

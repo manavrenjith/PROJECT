@@ -7161,6 +7161,29 @@ summary:focus-visible {
   color: var(--muted);
 }
 
+.filterbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.input-field {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+  box-sizing: border-box;
+}
+
+.input-field::placeholder {
+  color: var(--muted);
+}
+
 .lb-footer-note {
   margin: 14px 0 0;
   font-size: 13px;

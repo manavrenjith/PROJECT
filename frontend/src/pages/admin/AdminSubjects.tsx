@@ -198,9 +198,11 @@ export default function AdminSubjects() {
                   </span>
                 </div>
                 <h3 style={{ margin: '0 0 8px', fontSize: 16 }}>{s.name}</h3>
-                <p style={{ margin: 0, fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 }}>
-                  {s.description || 'No description provided.'}
-                </p>
+                {s.description?.trim() && (
+                  <p style={{ margin: 0, fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 }}>
+                    {s.description}
+                  </p>
+                )}
               </div>
 
               <div style={{ borderTop: '1px solid var(--line)', marginTop: 18, paddingTop: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
