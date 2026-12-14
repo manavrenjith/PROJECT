@@ -88,12 +88,6 @@ function ForgettingCurveSvg({
         aria-label={`Forgetting curve for ${concept.display_name} over ${horizonDays} days`}
       >
         <title>{`Predicted recall if you do not practise: ${concept.display_name}`}</title>
-        <defs>
-          <linearGradient id="curveFill" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.28" />
-            <stop offset="100%" stopColor="var(--accent)" stopOpacity="0.02" />
-          </linearGradient>
-        </defs>
 
         {/* Horizontal gridlines */}
         {[0, 0.5, 0.8, 1.0].map((val) => {
@@ -146,7 +140,7 @@ function ForgettingCurveSvg({
         </text>
 
         {/* Area & Curve */}
-        <polygon points={areaPoints} fill="url(#curveFill)" />
+        <polygon points={areaPoints} fill="var(--tint)" fillOpacity={0.45} />
         <polyline
           fill="none"
           stroke="var(--accent)"

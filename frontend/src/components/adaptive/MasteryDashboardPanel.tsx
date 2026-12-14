@@ -75,12 +75,36 @@ export default function MasteryDashboardPanel({
                 : 'Projected exam score unavailable without past-paper weights'
             }
             style={{
-              background: isOk
-                ? `conic-gradient(var(--accent) ${sharePct}%, var(--line) 0)`
-                : 'var(--panel3)',
+              background: isOk ? 'transparent' : 'var(--panel3)',
               flexShrink: 0,
             }}
           >
+            {isOk && (() => {
+              const r = 50.5;
+              const circ = 2 * Math.PI * r;
+              const offset = circ * (1 - Math.max(0, Math.min(100, sharePct)) / 100);
+              return (
+                <svg
+                  width={110}
+                  height={110}
+                  viewBox="0 0 110 110"
+                  aria-hidden="true"
+                  style={{ position: 'absolute', inset: 0, transform: 'rotate(-90deg)' }}
+                >
+                  <circle cx={55} cy={55} r={r} fill="none" stroke="var(--line)" strokeWidth={9} />
+                  <circle
+                    cx={55}
+                    cy={55}
+                    r={r}
+                    fill="none"
+                    stroke="var(--accent)"
+                    strokeWidth={9}
+                    strokeDasharray={circ}
+                    strokeDashoffset={offset}
+                  />
+                </svg>
+              );
+            })()}
             {isOk ? (
               <>
                 <em
@@ -226,7 +250,7 @@ export default function MasteryDashboardPanel({
 
         <div className="adaptive-card">
           <div className="adaptive-card-head">
-            <Icon name="zap" size={18} style={{ color: 'var(--accent)' }} />
+            <Icon name="zap" size={18} style={{ color: 'var(--muted)' }} />
             <span>Mastery XP Today</span>
           </div>
           <div className="adaptive-metric-val">
@@ -255,7 +279,7 @@ export default function MasteryDashboardPanel({
 
         <div className="adaptive-card">
           <div className="adaptive-card-head">
-            <Icon name="target" size={18} style={{ color: 'var(--accent)' }} />
+            <Icon name="target" size={18} style={{ color: 'var(--muted)' }} />
             <span>Confidence Calibration</span>
           </div>
           {summary.calibration ? (
@@ -286,7 +310,7 @@ export default function MasteryDashboardPanel({
         {isOk && summary.per_module.length > 0 && (
           <div className="adaptive-card">
             <div className="adaptive-card-head" style={{ marginBottom: 12 }}>
-              <Icon name="layers" size={18} style={{ color: 'var(--accent)' }} />
+              <Icon name="layers" size={18} style={{ color: 'var(--muted)' }} />
               <span>Projected Share by Module</span>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -323,7 +347,7 @@ export default function MasteryDashboardPanel({
 
         <div className="adaptive-card">
           <div className="adaptive-card-head" style={{ marginBottom: 12 }}>
-            <Icon name="graduation" size={18} style={{ color: 'var(--accent)' }} />
+            <Icon name="graduation" size={18} style={{ color: 'var(--muted)' }} />
             <span>Recent Mastery Badges</span>
           </div>
           {summary.recent_badges.length === 0 ? (
@@ -354,8 +378,8 @@ export default function MasteryDashboardPanel({
                       borderRadius: 10,
                       display: 'grid',
                       placeItems: 'center',
-                      background: 'var(--accent-subtle)',
-                      color: 'var(--accent)',
+                      background: 'var(--tint)',
+                      color: 'var(--ink)',
                       flexShrink: 0,
                     }}
                   >
