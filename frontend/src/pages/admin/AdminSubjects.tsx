@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../services/api';
 import { Icon } from '../../components/Icons';
+import Page from '../../components/Page';
+import ErrorState from '../../components/ErrorState';
 import type { AcademicSubject } from '../../types';
 
 export default function AdminSubjects() {
@@ -120,7 +122,7 @@ export default function AdminSubjects() {
   );
 
   return (
-    <>
+    <Page wide>
       <div className="page-heading">
         <div>
           <span className="eyebrow">ADMINISTRATION</span>
@@ -133,30 +135,30 @@ export default function AdminSubjects() {
             <span>Dashboard</span>
           </button>
           <button className="primary-btn" onClick={openAddModal}>
-            <Icon name="sparkles" size={16} />
+            <Icon name="plus" size={16} />
             <span>Add Subject</span>
           </button>
         </div>
       </div>
 
-      {error && (
-        <div style={{ padding: '12px 16px', background: 'rgba(255, 69, 58, 0.12)', border: '1px solid var(--danger)', borderRadius: 12, color: 'var(--danger)', marginBottom: 20, fontSize: 13 }}>
-          {error}
-        </div>
-      )}
+      {error ? (
+        <ErrorState thing="subjects" onRetry={fetchSubjects} />
+      ) : (
+        <>
 
       {/* Filter and Search Bar */}
       <div className="filterbar">
-        <button style={{ cursor: 'default' }}>
-          <Icon name="search" size={16} />
+        <div className="admin-search-wrap">
+          <Icon name="search" size={16} className="admin-search-icon" />
           <input
             type="text"
+            aria-label="Search subjects by code or name"
             placeholder="Search by code or subject name..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            style={{ background: 'transparent', border: 0, outline: 0, color: 'var(--text)', width: '100%', fontSize: 13 }}
+            className="admin-search-input"
           />
-        </button>
+        </div>
         <select value={selectedSemester} onChange={(e) => setSelectedSemester(e.target.value)}>
           <option value="S7">Semester S7</option>
           <option value="S8">Semester S8</option>
@@ -188,7 +190,7 @@ export default function AdminSubjects() {
             >
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                  <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1, color: 'var(--blue)', background: 'rgba(22, 131, 255, 0.12)', padding: '3px 8px', borderRadius: 6 }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: 0.5, color: 'var(--ink)', background: 'var(--tint)', border: '1px solid var(--line)', padding: '3px 8px', borderRadius: 6 }}>
                     {s.code}
                   </span>
                   <span style={{ fontSize: 11, color: 'var(--muted)', background: 'var(--panel3)', padding: '3px 8px', borderRadius: 6 }}>
@@ -196,9 +198,11 @@ export default function AdminSubjects() {
                   </span>
                 </div>
                 <h3 style={{ margin: '0 0 8px', fontSize: 16 }}>{s.name}</h3>
-                <p style={{ margin: 0, fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 }}>
-                  {s.description || 'No description provided.'}
-                </p>
+                {s.description?.trim() && (
+                  <p style={{ margin: 0, fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 }}>
+                    {s.description}
+                  </p>
+                )}
               </div>
 
               <div style={{ borderTop: '1px solid var(--line)', marginTop: 18, paddingTop: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -216,7 +220,7 @@ export default function AdminSubjects() {
                   <button
                     className="outline-btn"
                     onClick={() => handleDelete(s.id, `${s.code} - ${s.name}`)}
-                    style={{ padding: '6px 12px', fontSize: 12, color: 'var(--danger)', borderColor: 'rgba(255, 69, 58, 0.3)' }}
+                    style={{ padding: '6px 12px', fontSize: 12, color: 'var(--danger)', borderColor: 'var(--danger)' }}
                   >
                     Delete
                   </button>
@@ -225,6 +229,8 @@ export default function AdminSubjects() {
             </div>
           ))}
         </div>
+      )}
+        </>
       )}
 
       {/* Add / Edit Modal */}
@@ -236,7 +242,7 @@ export default function AdminSubjects() {
             zIndex: 999,
             display: 'grid',
             placeItems: 'center',
-            background: 'rgba(0, 0, 0, 0.65)',
+            background: 'var(--scrim)',
             backdropFilter: 'blur(16px)',
             padding: 20,
           }}
@@ -250,7 +256,7 @@ export default function AdminSubjects() {
               border: '1px solid var(--line)',
               borderRadius: 22,
               padding: 28,
-              boxShadow: '0 25px 60px rgba(0,0,0,0.5)',
+              boxShadow: 'none',
             }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -260,12 +266,12 @@ export default function AdminSubjects() {
                 onClick={() => setModalOpen(false)}
                 style={{ background: 'transparent', color: 'var(--muted)', cursor: 'pointer', fontSize: 18 }}
               >
-                ✕
+                <Icon name="close" size={18} />
               </button>
             </div>
 
             {modalError && (
-              <div style={{ padding: '10px 14px', background: 'rgba(255, 69, 58, 0.12)', border: '1px solid var(--danger)', borderRadius: 10, color: 'var(--danger)', marginBottom: 16, fontSize: 12 }}>
+              <div style={{ padding: '10px 14px', background: 'var(--danger-subtle)', border: '1px solid var(--danger)', borderRadius: 10, color: 'var(--danger)', marginBottom: 16, fontSize: 12 }}>
                 {modalError}
               </div>
             )}
@@ -357,6 +363,6 @@ export default function AdminSubjects() {
           </div>
         </div>
       )}
-    </>
+    </Page>
   );
 }

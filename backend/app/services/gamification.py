@@ -5,6 +5,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from uuid import UUID
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.badge import Badge, StudentBadge
@@ -307,7 +308,18 @@ class GamificationService:
             description=description,
             created_at=datetime.now(timezone.utc),
         )
-        db.add(tx)
+        try:
+            async with db.begin_nested():
+                db.add(tx)
+                await db.flush()
+        except IntegrityError:
+            logger.info(
+                "Idempotency conflict: points already awarded for user=%s category=%s ref=%s",
+                user_id,
+                category,
+                reference_id,
+            )
+            return 0, profile.total_points
 
         # Increment total points transactionally (staged in session, committed atomically at end)
         profile.total_points += points

@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../store/AppContext';
+import { Icon } from './Icons';
+import Segmented from './Segmented';
 
 export default function AuthModal() {
   const { authModalOpen, setAuthModalOpen, login, register } = useApp();
@@ -56,7 +58,7 @@ export default function AuthModal() {
         zIndex: 999,
         display: 'grid',
         placeItems: 'center',
-        background: 'rgba(0, 0, 0, 0.65)',
+        background: 'var(--scrim)',
         backdropFilter: 'blur(16px)',
         padding: 20,
       }}
@@ -76,34 +78,23 @@ export default function AuthModal() {
         onClick={(e) => e.stopPropagation()}
       >
         <button
+          type="button"
+          className="ui-close-btn"
           onClick={() => setAuthModalOpen(false)}
           style={{
             position: 'absolute',
-            top: 20,
-            right: 20,
-            background: 'var(--panel3)',
-            border: '1px solid var(--line)',
-            color: 'var(--muted)',
-            width: 32,
-            height: 32,
-            borderRadius: '50%',
-            cursor: 'pointer',
-            display: 'grid',
-            placeItems: 'center',
-            fontSize: 16,
+            top: 12,
+            right: 12,
           }}
           aria-label="Close"
         >
-          ✕
+          <Icon name="close" size={18} />
         </button>
 
         <div style={{ textAlign: 'center', marginBottom: 24 }}>
-          <div
-            className="brand-mark"
-            style={{ margin: '0 auto 14px', width: 44, height: 44, borderRadius: 14 }}
-          >
-            ◆
-          </div>
+          <span className="brand-wordmark" style={{ display: 'block', marginBottom: 10 }}>
+            KTU·AI
+          </span>
           <h2 style={{ margin: '0 0 6px', fontSize: 22, letterSpacing: '-0.5px' }}>
             {mode === 'signin' ? 'Welcome Back' : 'Create Student Account'}
           </h2>
@@ -114,29 +105,19 @@ export default function AuthModal() {
           </p>
         </div>
 
-        <div className="segmented" style={{ width: '100%', marginBottom: 20, display: 'flex' }}>
-          <button
-            type="button"
-            className={mode === 'signin' ? 'active' : ''}
-            style={{ flex: 1, padding: '9px 0', fontSize: 12 }}
-            onClick={() => {
-              setMode('signin');
+        <div style={{ marginBottom: 20, display: 'flex', justifyContent: 'center' }}>
+          <Segmented
+            ariaLabel="Authentication mode"
+            value={mode}
+            onChange={(val) => {
+              setMode(val);
               setError(null);
             }}
-          >
-            Sign In
-          </button>
-          <button
-            type="button"
-            className={mode === 'register' ? 'active' : ''}
-            style={{ flex: 1, padding: '9px 0', fontSize: 12 }}
-            onClick={() => {
-              setMode('register');
-              setError(null);
-            }}
-          >
-            Register
-          </button>
+            options={[
+              { value: 'signin', label: 'Sign In' },
+              { value: 'register', label: 'Register' },
+            ]}
+          />
         </div>
 
         {error && (
@@ -144,8 +125,8 @@ export default function AuthModal() {
             style={{
               padding: '10px 14px',
               borderRadius: 12,
-              background: 'rgba(255, 69, 58, 0.12)',
-              border: '1px solid rgba(255, 69, 58, 0.3)',
+              background: 'var(--danger-subtle)',
+              border: '1px solid var(--danger)',
               color: 'var(--danger)',
               fontSize: 12,
               marginBottom: 16,

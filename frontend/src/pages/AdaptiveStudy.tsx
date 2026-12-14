@@ -1,0 +1,289 @@
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import MasteryDashboardPanel from '../components/adaptive/MasteryDashboardPanel';
+import TodaysPlanPanel from '../components/adaptive/TodaysPlanPanel';
+import ConceptMapPanel from '../components/adaptive/ConceptMapPanel';
+import { Icon } from '../components/Icons';
+import { useAdaptiveFeatures } from '../hooks/useAdaptiveFeatures';
+import { api, IS_MOCK_API } from '../services/api';
+import { isNotFoundError } from '../services/adaptiveFeatures';
+import { readStoredExamDate, writeStoredExamDate } from '../utils/examDateStorage';
+import { buildPracticeSearchParams } from '../utils/practiceLink';
+import type {
+  AcademicSubject,
+  AdaptiveConceptsResponse,
+  AdaptivePlanItemResponse,
+  AdaptivePlanV2Response,
+  ConceptViewItem,
+  MasterySummaryResponse,
+} from '../types';
+
+export default function AdaptiveStudy() {
+  const navigate = useNavigate();
+  const [subjects, setSubjects] = useState<AcademicSubject[]>([]);
+  const [selectedSubjectId, setSelectedSubjectId] = useState<string>('');
+  const [storedExamDate, setStoredExamDate] = useState<string | null>(null);
+  const [storageWarning, setStorageWarning] = useState<string | null>(null);
+  const [minutesBudget, setMinutesBudget] = useState<number>(45);
+
+  const [mastery, setMastery] = useState<MasterySummaryResponse | null>(null);
+  const [masteryLoading, setMasteryLoading] = useState(false);
+  const [masteryError, setMasteryError] = useState<string | null>(null);
+
+  const [plan, setPlan] = useState<AdaptivePlanV2Response | null>(null);
+  const [planLoading, setPlanLoading] = useState(false);
+  const [planError, setPlanError] = useState<string | null>(null);
+
+  const [conceptsData, setConceptsData] = useState<AdaptiveConceptsResponse | null>(null);
+  const [conceptsLoading, setConceptsLoading] = useState(false);
+  const [conceptsError, setConceptsError] = useState<string | null>(null);
+
+  const [mockScenario, setMockScenarioState] = useState<'ok' | 'insufficient_evidence' | 'no_weights' | 'fallback'>('ok');
+
+  const features = useAdaptiveFeatures({ subjectId: selectedSubjectId || undefined, probeRead: true });
+
+  useEffect(() => {
+    let cancelled = false;
+    api.academic
+      .getSubjects()
+      .then((res) => {
+        if (cancelled) return;
+        const list = res.items || [];
+        setSubjects(list);
+        if (list.length > 0 && !selectedSubjectId) {
+          setSelectedSubjectId(list[0].id);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setSubjects([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!selectedSubjectId) return;
+    const stored = readStoredExamDate(selectedSubjectId);
+    setStoredExamDate(stored.date);
+    setStorageWarning(stored.storageOk ? null : 'Could not access browser storage; using session state.');
+  }, [selectedSubjectId]);
+
+  useEffect(() => {
+    if (!selectedSubjectId) return;
+    let cancelled = false;
+
+    if (features.mastery) {
+      setMasteryLoading(true);
+      setMasteryError(null);
+      api.adaptive
+        .mastery(selectedSubjectId, storedExamDate)
+        .then((res) => {
+          if (!cancelled) setMastery(res);
+        })
+        .catch((err) => {
+          if (!cancelled && !isNotFoundError(err)) {
+            setMasteryError(err?.message || 'Unable to load mastery summary.');
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setMasteryLoading(false);
+        });
+    } else {
+      setMastery(null);
+    }
+
+    if (features.plan) {
+      setPlanLoading(true);
+      setPlanError(null);
+      api.adaptive
+        .plan(selectedSubjectId, minutesBudget, storedExamDate)
+        .then((res) => {
+          if (!cancelled) setPlan(res);
+        })
+        .catch((err) => {
+          if (!cancelled && !isNotFoundError(err)) {
+            setPlanError(err?.message || 'Unable to load adaptive plan.');
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setPlanLoading(false);
+        });
+    } else {
+      setPlan(null);
+    }
+
+    if (features.concepts) {
+      setConceptsLoading(true);
+      setConceptsError(null);
+      api.adaptive
+        .concepts(selectedSubjectId, storedExamDate)
+        .then((res) => {
+          if (!cancelled) setConceptsData(res);
+        })
+        .catch((err) => {
+          if (!cancelled && !isNotFoundError(err)) {
+            setConceptsError(err?.message || 'Unable to load concept map.');
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setConceptsLoading(false);
+        });
+    } else {
+      setConceptsData(null);
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    selectedSubjectId,
+    storedExamDate,
+    minutesBudget,
+    features.mastery,
+    features.plan,
+    features.concepts,
+    mockScenario,
+  ]);
+
+  function handleExamDateChange(nextDate: string | null) {
+    setStoredExamDate(nextDate);
+    if (!selectedSubjectId) return;
+    const res = writeStoredExamDate(selectedSubjectId, nextDate);
+    setStorageWarning(
+      res.storageOk ? null : res.error || 'Could not persist exam date in browser storage.'
+    );
+  }
+
+  function launchPractice(
+    moduleLabel?: string | null,
+    topicLabel?: string | null,
+    conceptId?: string | null
+  ) {
+    const query = buildPracticeSearchParams({
+      subjectId: selectedSubjectId,
+      moduleLabel,
+      topicLabel,
+      conceptId,
+      conceptTargetedEnabled: features.conceptTargetedPractice,
+    });
+    navigate(`/practice?${query}`);
+  }
+
+  async function handleMockScenarioChange(next: 'ok' | 'insufficient_evidence' | 'no_weights' | 'fallback') {
+    if (!IS_MOCK_API) return;
+    const m = await import('../mocks/adaptiveFixtures');
+    m.setMockScenario(next);
+    setMockScenarioState(next);
+  }
+
+  const anyEnabled = features.mastery || features.plan || features.concepts;
+
+  return (
+    <div className="adaptive-page">
+      <div className="page-heading">
+        <div>
+          <span className="eyebrow">ADAPTIVE MASTERY &amp; SCHEDULER</span>
+          <h1>Exam Readiness &amp; Study Plan</h1>
+          <p>
+            Track projected exam performance, forgetting curves, and evidence-weighted study priorities.
+          </p>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          {subjects.length > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <label htmlFor="adaptive-subject-select" style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600 }}>
+                Subject:
+              </label>
+              <select
+                id="adaptive-subject-select"
+                value={selectedSubjectId}
+                onChange={(e) => setSelectedSubjectId(e.target.value)}
+                className="adaptive-select"
+              >
+                {subjects.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.code} — {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <Link to="/practice" className="outline-btn">
+            <Icon name="target" size={15} /> Open Practice
+          </Link>
+        </div>
+      </div>
+
+      {IS_MOCK_API && (
+        <div className="adaptive-mock-banner" role="region" aria-label="Synthetic mock mode controls">
+          <div>
+            <strong>SYNTHETIC MOCK MODE ACTIVE</strong> — Displaying offline fixture data (not real student records).
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {(['ok', 'insufficient_evidence', 'no_weights', 'fallback'] as const).map((sc) => (
+              <button
+                key={sc}
+                type="button"
+                className={`adaptive-chip-btn ${mockScenario === sc ? 'active' : ''}`}
+                onClick={() => handleMockScenarioChange(sc)}
+              >
+                {sc}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {features.probedReadEndpoints && !anyEnabled ? (
+        <div className="adaptive-card" style={{ textAlign: 'center', padding: '36px 20px' }}>
+          <h2 style={{ margin: '0 0 8px', fontSize: 18 }}>Adaptive Mastery Is Not Enabled</h2>
+          <p style={{ margin: '0 0 18px', fontSize: 13, color: 'var(--muted)' }}>
+            This workspace currently has adaptive mastery and study plan flags turned off.
+          </p>
+          <Link to="/progress" className="primary-btn">
+            Return to Progress
+          </Link>
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+          {features.mastery && (
+            <MasteryDashboardPanel
+              summary={mastery}
+              loading={masteryLoading}
+              error={masteryError}
+              storedExamDate={storedExamDate}
+              storageWarning={storageWarning}
+              onExamDateChange={handleExamDateChange}
+            />
+          )}
+
+          {features.plan && (
+            <TodaysPlanPanel
+              plan={plan}
+              loading={planLoading}
+              error={planError}
+              minutesBudget={minutesBudget}
+              onMinutesChange={setMinutesBudget}
+              onStartItem={(item: AdaptivePlanItemResponse) =>
+                launchPractice(item.module, item.display_name, item.concept_id)
+              }
+            />
+          )}
+
+          {features.concepts && (
+            <ConceptMapPanel
+              data={conceptsData}
+              loading={conceptsLoading}
+              error={conceptsError}
+              onStartConcept={(c: ConceptViewItem) =>
+                launchPractice(c.module, c.display_name, c.concept_id)
+              }
+            />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

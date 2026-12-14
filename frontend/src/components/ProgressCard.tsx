@@ -75,7 +75,8 @@ export default function ProgressCard({ overview: propOverview, todayTask: propTa
         <div
           className="ring"
           style={{
-            background: `conic-gradient(var(--accent, #1683ff) ${displayPercent}%, var(--line) 0)`,
+            background: 'var(--tint)',
+            border: '2px solid var(--line)',
           }}
         >
           <span>{displayPercent}%</span>

@@ -162,7 +162,16 @@ class QuizService:
         self.llm = llm_service or get_llm_service()
         self.validator = validator_service or get_retrieval_validator()
         self.learning_service = learning_service or get_learning_activity_service()
+        self._custom_settings = settings is not None
         self.settings = settings or get_settings()
+
+    def _is_question_bank_capture_enabled(self) -> bool:
+        if self._custom_settings:
+            return bool(self.settings.ENABLE_QUESTION_BANK_CAPTURE)
+        current = get_settings()
+        if current is not self.settings:
+            self.settings = current
+        return bool(self.settings.ENABLE_QUESTION_BANK_CAPTURE)
 
     async def get_today_quiz(
         self,
@@ -769,6 +778,45 @@ class QuizService:
             )
             db.add(question)
 
+        if subject_id is not None and self._is_question_bank_capture_enabled():
+            try:
+                from app.services.question_bank import capture_draft
+
+                resolved_concept_id = None
+                if topic:
+                    try:
+                        from app.services.concepts import is_usable_topic, resolve_concept
+
+                        if is_usable_topic(topic):
+                            async with db.begin_nested():
+                                concept_obj = await resolve_concept(
+                                    subject_id=subject_id,
+                                    module=module,
+                                    topic=topic,
+                                    db=db,
+                                )
+                                if concept_obj is not None:
+                                    resolved_concept_id = concept_obj.id
+                    except Exception:
+                        resolved_concept_id = None
+
+                citation_payload = {
+                    "document_id": str(document_id) if document_id else None,
+                    "chunk_ids": chunk_ids,
+                }
+                for q_dict in quiz_data["questions"]:
+                    await capture_draft(
+                        db,
+                        subject_id=subject_id,
+                        concept_id=resolved_concept_id,
+                        question_dict=q_dict,
+                        source="LLM_DRAFT",
+                        citation=citation_payload,
+                        module=module,
+                    )
+            except Exception as cap_exc:
+                logger.warning(f"Non-blocking question bank capture failed for quiz {quiz.id}: {cap_exc}")
+
         await db.commit()
         await db.refresh(quiz)
 
@@ -815,6 +863,52 @@ class QuizService:
         st_stems = {QuestionQualityGate._stem_token(t) for t in st_tokens} | st_tokens
         exp_stems = {QuestionQualityGate._stem_token(t) for t in exp_tokens} | exp_tokens
         expl_stems = {QuestionQualityGate._stem_token(t) for t in expl_tokens} | expl_tokens
+
+        # Optional bank-item rubric key_points (deterministic per-point matching)
+        q_meta = getattr(question, "metadata_json", None) or {}
+        raw_kps = q_meta.get("key_points") if isinstance(q_meta, dict) else None
+        if isinstance(raw_kps, list) and raw_kps:
+            kp_hits = 0
+            kp_total = 0
+            missed_kps: List[str] = []
+            for kp in raw_kps:
+                kp_text = str(kp or "").strip()
+                if not kp_text:
+                    continue
+                kp_total += 1
+                kp_tokens = QuestionQualityGate._extract_substantive_tokens(kp_text.lower())
+                if not kp_tokens:
+                    if kp_text.lower() in st_clean:
+                        kp_hits += 1
+                    else:
+                        missed_kps.append(kp_text)
+                    continue
+                kp_stems = {QuestionQualityGate._stem_token(t) for t in kp_tokens} | kp_tokens
+                overlap = st_stems & kp_stems
+                needed = min(2, len(kp_tokens))
+                if len(overlap) >= needed or (len(overlap) / len(kp_tokens)) >= 0.5:
+                    kp_hits += 1
+                else:
+                    missed_kps.append(kp_text)
+            if kp_total > 0:
+                kp_ratio = kp_hits / kp_total
+                if kp_ratio >= 0.75:
+                    return {
+                        "is_correct": True,
+                        "score": 1.0,
+                        "feedback": f"Correct. Covered {kp_hits}/{kp_total} key points. {question.explanation or ''}".strip(),
+                        "missing_points": [],
+                        "evaluated_by": "DETERMINISTIC",
+                    }
+                elif kp_ratio >= 0.4:
+                    return {
+                        "is_correct": True,
+                        "score": 0.7,
+                        "feedback": f"Partially correct. Covered {kp_hits}/{kp_total} key points. {question.explanation or ''}".strip(),
+                        "missing_points": [f"Key point: {m}" for m in missed_kps[:3]],
+                        "evaluated_by": "DETERMINISTIC",
+                    }
+                # Otherwise fall through to full-answer overlap check before marking incorrect
 
         # Check overlap with expected answer tokens
         primary_overlap = st_stems & exp_stems
@@ -956,6 +1050,7 @@ class QuizService:
         # Build mapping of question_id -> QuizQuestion
         question_map: Dict[uuid.UUID, QuizQuestion] = {q.id: q for q in quiz.questions}
         submission_map: Dict[uuid.UUID, str] = {}
+        telemetry_map: Dict[uuid.UUID, Dict[str, Optional[int]]] = {}
 
         # Validate answers
         for item in answers:
@@ -970,6 +1065,11 @@ class QuizService:
                     detail=f"Duplicate submission for question ID {item.question_id}.",
                 )
             submission_map[item.question_id] = item.answer
+            telemetry_map[item.question_id] = {
+                "confidence": getattr(item, "confidence", None),
+                "response_ms": getattr(item, "response_ms", None),
+                "hints_used": getattr(item, "hints_used", None),
+            }
 
         eval_results: List[Dict[str, Any]] = []
         weak_topics: List[str] = []
@@ -1141,6 +1241,46 @@ class QuizService:
             attempt.metadata_json = meta_copy
         except Exception as g_exc:
             logger.warning(f"Failed to process gamification for quiz {quiz.id}: {g_exc}")
+
+        # Granular AnswerEvent logging (savepoint-isolated, non-blocking)
+        try:
+            from app.services import answer_events
+
+            await db.flush()
+            event_source = answer_events.map_quiz_type_to_source(getattr(quiz, "quiz_type", None))
+            async with db.begin_nested():
+                from app.services.question_bank import extract_bank_item_id
+
+                for res_item in eval_results:
+                    q_obj = res_item["question"]
+                    t_meta = telemetry_map.get(q_obj.id, {})
+                    raw_hints = t_meta.get("hints_used")
+                    evt = await answer_events.record_answer_event(
+                        user_id=user.id,
+                        subject_id=quiz.subject_id,
+                        concept_id=answer_events.extract_targeted_concept_id(q_obj),
+                        question_id=q_obj.id,
+                        bank_item_id=extract_bank_item_id(q_obj),
+                        quiz_attempt_id=attempt_id,
+                        source=event_source,
+                        score=res_item["score"],
+                        is_correct=res_item["is_correct"],
+                        response_ms=t_meta.get("response_ms"),
+                        hints_used=int(raw_hints) if raw_hints is not None else 0,
+                        confidence=t_meta.get("confidence"),
+                        grader=answer_events.map_evaluated_by_to_grader(res_item.get("evaluated_by")),
+                        module=q_obj.module or quiz.module,
+                        topic=q_obj.topic or quiz.topic,
+                        db=db,
+                    )
+                    if evt is not None and self.settings.ENABLE_MASTERY_GAMIFICATION:
+                        from app.services import mastery_gamification
+
+                        await mastery_gamification.on_answer_logged(
+                            db, user.id, evt, settings=self.settings
+                        )
+        except Exception as evt_exc:
+            logger.warning(f"Failed to record answer events for quiz {quiz.id}: {evt_exc}")
 
         await db.commit()
 

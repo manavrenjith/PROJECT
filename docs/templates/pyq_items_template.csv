@@ -1,0 +1,3 @@
+subject_code,exam_year,exam_session,paper_code,part,module,question_no,sub_part,marks,choice_group,concept_topic,question_text,review_status,reviewed_by
+CST401,2024,May 2024,CST401-2024-MAY,A,Module 1,1,,3,,Intelligent Agents,"Define an intelligent agent and explain the four factors that determine agent rationality.",REVIEWED,lead_reviewer
+CST401,2024,May 2024,CST401-2024-MAY,B,Module 2,13,a,14,M2_Q13_14,A* Search,"Explain the A* search algorithm and prove its admissibility when the heuristic function is consistent.",REVIEWED,lead_reviewer

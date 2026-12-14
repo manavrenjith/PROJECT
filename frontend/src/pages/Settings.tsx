@@ -1,46 +1,64 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../store/AppContext';
 import { Icon } from '../components/Icons';
+import Page from '../components/Page';
+import PageHeader from '../components/PageHeader';
+import Switch from '../components/Switch';
 
 export default function Settings() {
   const navigate = useNavigate();
-  const { theme, toggleTheme, semester, setSemester, user, isAuthenticated, logout, setAuthModalOpen, points, setPointHistoryOpen } = useApp();
+  const {
+    theme,
+    toggleTheme,
+    semester,
+    setSemester,
+    user,
+    isAuthenticated,
+    logout,
+    setAuthModalOpen,
+  } = useApp();
+  const [remindersEnabled, setRemindersEnabled] = useState(false);
   const initials = (user?.username || 'ST').slice(0, 2).toUpperCase();
 
   return (
-    <>
-      <div className="page-heading">
-        <div>
-          <span className="eyebrow">ACCOUNT</span>
-          <h1>Settings</h1>
-          <p>Manage your profile and learning preferences.</p>
-        </div>
-      </div>
-      <div className="settings-grid">
-        <section className="settings-card">
-          <div className="setting-profile">
-            <div className="avatar large">{initials}</div>
-            <div>
-              <h2>{user?.username || 'Guest Student'}</h2>
-              <p>{user?.email ? `${user.email} · ` : ''}KTU · Computer Science & Engineering</p>
-              {isAuthenticated && (
-                <div style={{ marginTop: '8px' }}>
-                  <button
-                    type="button"
-                    onClick={() => setPointHistoryOpen(true)}
-                    className="outline-btn"
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '12px', padding: '5px 12px', cursor: 'pointer' }}
-                  >
-                    <span style={{ color: '#f59e0b' }}>✦</span>
-                    <span>Point History: ✦ {points.toLocaleString()}</span>
-                  </button>
+    <Page narrow>
+      <PageHeader title="Settings" description="Manage your profile and learning preferences." />
+
+      {/* Profile */}
+      <section className="settings-section">
+        <h3 className="settings-section-title">Profile</h3>
+        <div className="settings-list">
+          <div className="settings-row-item settings-profile-row">
+            <div className="settings-profile-left">
+              <span className="sidebar-avatar" style={{ width: 40, height: 40, fontSize: 15 }}>
+                {initials}
+              </span>
+              <div>
+                <div className="settings-row-label">
+                  {user?.username || (isAuthenticated ? 'Student' : 'Guest Student')}
                 </div>
-              )}
+                <div className="settings-row-desc settings-profile-branch">
+                  <span>KTU</span>
+                  <span className="settings-profile-dot" aria-hidden="true"> · </span>
+                  <span>Computer Science &amp; Engineering</span>
+                </div>
+              </div>
             </div>
           </div>
-          <label>
-            Current semester
-            <select value={semester} onChange={(e) => setSemester(e.target.value)}>
+          <div className="settings-row-item">
+            <div>
+              <label htmlFor="settings-semester-select" className="settings-row-label">
+                Current semester
+              </label>
+              <div className="settings-row-desc">Used to filter your subjects and syllabus.</div>
+            </div>
+            <select
+              id="settings-semester-select"
+              aria-label="Current semester"
+              value={semester}
+              onChange={(e) => setSemester(e.target.value)}
+            >
               <option value="S1 CSE">S1 CSE</option>
               <option value="S2 CSE">S2 CSE</option>
               <option value="S3 CSE">S3 CSE</option>
@@ -50,65 +68,104 @@ export default function Settings() {
               <option value="S7 CSE">S7 CSE</option>
               <option value="S8 CSE">S8 CSE</option>
             </select>
-          </label>
-        </section>
-        <section className="settings-card">
-          <h3>Appearance</h3>
-          <button className="setting-row" onClick={toggleTheme}>
-            <span>
-              <Icon name={theme === 'dark' ? 'moon' : 'sun'} />
-              <b>{theme === 'dark' ? 'Dark mode' : 'Light mode'}</b>
-              <small>Switch the KTU AI interface theme.</small>
-            </span>
-            <span className={`switch ${theme === 'dark' ? 'on' : ''}`} />
-          </button>
+          </div>
+        </div>
+      </section>
 
-          <h3>Account session</h3>
+      {/* Appearance */}
+      <section className="settings-section">
+        <h3 className="settings-section-title">Appearance</h3>
+        <div className="settings-list">
+          <div className="settings-row-item">
+            <div className="settings-row-icon-wrap">
+              <Icon name={theme === 'dark' ? 'moon' : 'sun'} size={18} style={{ color: 'var(--muted)' }} />
+              <div>
+                <div className="settings-row-label">Dark mode</div>
+                <div className="settings-row-desc">Switch between Warm Paper light and dark themes.</div>
+              </div>
+            </div>
+            <Switch
+              ariaLabel="Dark mode"
+              checked={theme === 'dark'}
+              onChange={() => toggleTheme()}
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* Account */}
+      <section className="settings-section">
+        <h3 className="settings-section-title">Account</h3>
+        <div className="settings-list">
           {isAuthenticated ? (
-            <button className="setting-row" onClick={logout}>
-              <span>
-                <Icon name="logout" />
-                <b>Sign out</b>
-                <small>Signed in as {user?.username} ({user?.email})</small>
-              </span>
-              <span style={{ color: 'var(--danger)', fontSize: 12, fontWeight: 600 }}>Sign out</span>
-            </button>
+            <div className="settings-row-item">
+              <div className="settings-row-icon-wrap">
+                <Icon name="user" size={18} style={{ color: 'var(--muted)' }} />
+                <div>
+                  <div className="settings-row-label">{user?.email || user?.username}</div>
+                  <div className="settings-row-desc">Signed in to your KTU AI account.</div>
+                </div>
+              </div>
+              <button type="button" className="outline-btn" onClick={logout}>
+                Sign out
+              </button>
+            </div>
           ) : (
-            <button className="setting-row" onClick={() => setAuthModalOpen(true)}>
-              <span>
-                <Icon name="user" />
-                <b>Sign in / Register</b>
-                <small>Sign in to sync your semester and profile.</small>
-              </span>
-              <span style={{ color: 'var(--blue)', fontSize: 12, fontWeight: 600 }}>Sign in</span>
-            </button>
+            <div className="settings-row-item">
+              <div className="settings-row-icon-wrap">
+                <Icon name="user" size={18} style={{ color: 'var(--muted)' }} />
+                <div>
+                  <div className="settings-row-label">Guest session</div>
+                  <div className="settings-row-desc">Sign in to sync your semester, points, and progress.</div>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="outline-btn"
+                onClick={() => setAuthModalOpen(true)}
+              >
+                Sign in
+              </button>
+            </div>
           )}
 
           {user?.role === 'admin' && (
-            <>
-              <h3>Administrative console</h3>
-              <button className="setting-row" onClick={() => navigate('/admin')}>
-                <span>
-                  <Icon name="database" />
-                  <b>Curriculum & Document Management</b>
-                  <small>Manage KTU subjects, lecture notes, syllabus, and PYQ PDFs.</small>
-                </span>
-                <span style={{ color: 'var(--blue)', fontSize: 12, fontWeight: 600 }}>Open Console →</span>
+            <div className="settings-row-item">
+              <div className="settings-row-icon-wrap">
+                <Icon name="database" size={18} style={{ color: 'var(--muted)' }} />
+                <div>
+                  <div className="settings-row-label">Admin console</div>
+                  <div className="settings-row-desc">Manage KTU subjects, notes, and question papers.</div>
+                </div>
+              </div>
+              <button type="button" className="outline-btn" onClick={() => navigate('/admin')}>
+                Open console
               </button>
-            </>
+            </div>
           )}
+        </div>
+      </section>
 
-          <h3>Study preferences</h3>
-          <button className="setting-row">
-            <span>
-              <Icon name="bell" />
-              <b>Study reminders</b>
-              <small>Daily practice reminder.</small>
-            </span>
-            <span className="switch" />
-          </button>
-        </section>
-      </div>
-    </>
+      {/* Study */}
+      <section className="settings-section">
+        <h3 className="settings-section-title">Study</h3>
+        <div className="settings-list">
+          <div className="settings-row-item">
+            <div className="settings-row-icon-wrap">
+              <Icon name="bell" size={18} style={{ color: 'var(--muted)' }} />
+              <div>
+                <div className="settings-row-label">Daily practice reminder</div>
+                <div className="settings-row-desc">Keep your study streak active with a daily prompt.</div>
+              </div>
+            </div>
+            <Switch
+              ariaLabel="Daily practice reminder"
+              checked={remindersEnabled}
+              onChange={setRemindersEnabled}
+            />
+          </div>
+        </div>
+      </section>
+    </Page>
   );
 }

@@ -2,9 +2,15 @@ import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useApp } from '../store/AppContext';
 import { Icon } from '../components/Icons';
+import Page from '../components/Page';
+import PageHeader from '../components/PageHeader';
+import Breadcrumb from '../components/Breadcrumb';
+import Chip from '../components/Chip';
 import LoadingState from '../components/LoadingState';
 import EmptyState from '../components/EmptyState';
+import ErrorState from '../components/ErrorState';
 import { api } from '../services/api';
+import { isDevDemoEmptyState } from '../mocks/demoDashboard';
 import type { AcademicDocument, AcademicSubject } from '../types';
 import {
   parsePaperMetadata,
@@ -30,17 +36,38 @@ export default function PYQs() {
   const navigate = useNavigate();
   const { semester: userSemester } = useApp();
 
-  const [loading, setLoading] = useState(true);
+  const demoEmpty = import.meta.env.DEV && isDevDemoEmptyState();
+  const [loading, setLoading] = useState(!demoEmpty);
+  const [error, setError] = useState<string | null>(null);
   const [subjectsWithPyqs, setSubjectsWithPyqs] = useState<SubjectWithPYQ[]>([]);
   const [allPapers, setAllPapers] = useState<ParsedPaper[]>([]);
   const [search, setSearch] = useState('');
+  const [isNarrowSearch, setIsNarrowSearch] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+  );
 
   useEffect(() => {
-    loadData();
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const onChange = (e: MediaQueryListEvent) => setIsNarrowSearch(e.matches);
+    setIsNarrowSearch(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
   }, []);
+
+  useEffect(() => {
+    if (demoEmpty) {
+      setLoading(false);
+      setAllPapers([]);
+      setSubjectsWithPyqs([]);
+      return;
+    }
+    loadData();
+  }, [demoEmpty]);
 
   async function loadData() {
     setLoading(true);
+    setError(null);
     try {
       // 1. Fetch PYQ documents and student subjects concurrently
       const [docsRes, subsRes] = await Promise.all([
@@ -143,6 +170,7 @@ export default function PYQs() {
       setSubjectsWithPyqs(combined);
     } catch (err) {
       console.error('Failed to load PYQ data:', err);
+      setError("Couldn't load previous year papers.");
     } finally {
       setLoading(false);
     }
@@ -194,63 +222,50 @@ export default function PYQs() {
   }, [subjectsWithPyqs, search, activeSem]);
 
   return (
-    <div className="pyq-page-wrapper">
-      {/* Top Navigation & Breadcrumb */}
-      <div className="pyq-top-nav">
-        <Link to="/" className="pyq-back-btn">
-          <Icon name="chevronLeft" size={16} />
-          <span>Back to Dashboard</span>
-        </Link>
-      </div>
+    <Page>
+      <Breadcrumb items={[{ label: 'Home', to: '/' }, { label: 'PYQs' }]} />
+      <PageHeader
+        title="Previous Year Question Papers"
+        description="KTU 2019 scheme · Regular and supplementary papers"
+        actions={allPapers.length > 0 ? <Chip>{headerStats}</Chip> : undefined}
+      />
 
-      {/* Main Page Header */}
-      <div className="pyq-hero-header">
-        <div className="pyq-hero-left">
-          <div className="pyq-hero-eyebrow">
-            <span className="pyq-badge-scheme">KTU 2019 Scheme</span>
+      {error ? (
+        <ErrorState thing="previous year papers" onRetry={loadData} />
+      ) : (
+        <>
+          {/* Search Bar */}
+          <div className="pyq-search-container">
+            <div className="pyq-search-box">
+              <Icon name="search" size={18} className="pyq-search-icon" />
+              <input
+                id="pyq-subject-search-input"
+                type="text"
+                placeholder={
+                  isNarrowSearch
+                    ? 'Search by subject or code'
+                    : 'Search subjects by name or code (e.g., CST401, Artificial Intelligence)...'
+                }
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="pyq-search-input"
+              />
+              {search && (
+                <button
+                  onClick={() => setSearch('')}
+                  className="pyq-search-clear"
+                  aria-label="Clear search"
+                >
+                  <Icon name="close" size={16} />
+                </button>
+              )}
+            </div>
           </div>
-          <h1 className="pyq-hero-title">Previous Year Question Papers</h1>
-          <p className="pyq-hero-subtitle">
-            Select any KTU subject to explore year-wise question papers, Regular and Supplementary examination sessions, with instant View and Download.
-          </p>
-        </div>
 
-        <div className="pyq-hero-right">
-          <div className="pyq-total-papers-badge">
-            <Icon name="file" size={16} />
-            <span>{headerStats}</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Search Bar */}
-      <div className="pyq-search-container">
-        <div className="pyq-search-box">
-          <Icon name="search" size={18} className="pyq-search-icon" />
-          <input
-            id="pyq-subject-search-input"
-            type="text"
-            placeholder="Search subjects by name or code (e.g., CST401, Artificial Intelligence)..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pyq-search-input"
-          />
-          {search && (
-            <button
-              onClick={() => setSearch('')}
-              className="pyq-search-clear"
-              aria-label="Clear search"
-            >
-              ✕
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Subject Cards Grid */}
-      {loading ? (
-        <LoadingState message="Loading KTU Question Papers..." subtext="Accessing verified repository papers" />
-      ) : filteredSubjects.length > 0 ? (
+          {/* Subject Cards Grid */}
+          {loading ? (
+            <LoadingState message="Loading KTU Question Papers..." subtext="Accessing verified repository papers" />
+          ) : filteredSubjects.length > 0 ? (
         <div className="pyq-subject-grid">
           {filteredSubjects.map((sub) => {
             const hasPapers = sub.paperCount > 0;
@@ -323,17 +338,19 @@ export default function PYQs() {
         </div>
       ) : (
         <EmptyState
-          icon="search"
-          title="No Matching Subjects Found"
+          icon={search ? 'search' : 'pyqs'}
+          title={search ? 'No matching subjects' : 'No papers available yet'}
           description={
             search
-              ? `No KTU subjects matched "${search}". Try searching by subject code or another title keyword.`
-              : 'No subjects with question papers are available at this time.'
+              ? `No subjects match "${search}".`
+              : "Previous year question papers haven't been added yet."
           }
-          actionText={search ? 'Clear Search' : undefined}
+          actionText={search ? 'Clear search' : undefined}
           onAction={search ? () => setSearch('') : undefined}
         />
       )}
-    </div>
+        </>
+      )}
+    </Page>
   );
 }

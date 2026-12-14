@@ -15,6 +15,12 @@ from app.db.models.rag_evaluation import RAGEvaluation, RAGBenchmarkItem
 from app.db.models.point_transaction import PointTransaction
 from app.db.models.badge import Badge, StudentBadge
 from app.db.models.notification import Notification
+from app.db.models.concept import Concept
+from app.db.models.answer_event import AnswerEvent
+from app.db.models.experiment_assignment import ExperimentAssignment
+from app.db.models.pyq_item import PyqItem
+from app.db.models.question_bank_item import QuestionBankItem
+from app.db.models.recommendation_log import RecommendationLog
 
 __all__ = [
     "Base",
@@ -40,5 +46,11 @@ __all__ = [
     "Badge",
     "StudentBadge",
     "Notification",
+    "Concept",
+    "AnswerEvent",
+    "ExperimentAssignment",
+    "PyqItem",
+    "QuestionBankItem",
+    "RecommendationLog",
 ]
 

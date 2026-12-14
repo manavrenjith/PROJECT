@@ -52,9 +52,26 @@ import type {
   PointHistoryResponse,
   StageAnswerResponse,
   NotificationListResponse,
+  AnswerTelemetryPayload,
+  AdaptivePlanV2Response,
+  AdaptiveConceptsResponse,
+  MasterySummaryResponse,
+  HintRequestPayload,
+  HintResponse,
+  AdaptiveFeaturesResponse,
 } from '../types';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '');
+export const IS_MOCK_API = import.meta.env.VITE_MOCK_API === '1';
+
+export class ApiHttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'ApiHttpError';
+    this.status = status;
+  }
+}
 
 // Client-side SWR (Stale-While-Revalidate) Cache for instantaneous navigation
 interface CacheEntry<T> {
@@ -149,7 +166,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
       headers,
     });
   } catch {
-    throw new Error('Unable to connect to PADAM server. Please check your network connection.');
+    throw new Error("Can't reach the KTU AI server. Check your connection.");
   }
 
   if (!response.ok) {
@@ -169,7 +186,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
       } else if (response.status === 429) {
         errorMessage = 'Rate limit exceeded. Please wait a moment before trying again.';
       } else if (response.status >= 500) {
-        errorMessage = 'PADAM service is temporarily unavailable. Please try again shortly.';
+        errorMessage = 'KTU AI service is temporarily unavailable. Please try again shortly.';
       }
     }
 
@@ -177,7 +194,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
       authStorage.clearToken();
     }
 
-    throw new Error(errorMessage);
+    throw new ApiHttpError(response.status, errorMessage);
   }
   return response.json() as Promise<T>;
 }
@@ -195,7 +212,13 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(data),
       }),
-    me: () => request<User>('/auth/me'),
+    me: async () => {
+      if (IS_MOCK_API) {
+        const m = await import('../mocks/adaptiveFixtures');
+        return m.getMockUser();
+      }
+      return request<User>('/auth/me');
+    },
   },
   profile: {
     get: () => request<Profile>('/profile'),
@@ -206,7 +229,11 @@ export const api = {
       }),
   },
   academic: {
-    getSubjects: (params?: { branch?: string; semester?: string }) => {
+    getSubjects: async (params?: { branch?: string; semester?: string }) => {
+      if (IS_MOCK_API) {
+        const m = await import('../mocks/adaptiveFixtures');
+        return m.getMockSubjects();
+      }
       const q = new URLSearchParams();
       if (params?.branch) q.append('branch', params.branch);
       if (params?.semester) q.append('semester', params.semester);
@@ -257,7 +284,11 @@ export const api = {
   },
   admin: {
     getStats: () => request<AdminStats>('/admin/stats'),
-    getSubjects: (params?: { branch?: string; semester?: string }) => {
+    getSubjects: async (params?: { branch?: string; semester?: string }) => {
+      if (IS_MOCK_API) {
+        const m = await import('../mocks/adaptiveFixtures');
+        return m.getMockSubjects();
+      }
       const q = new URLSearchParams();
       if (params?.branch) q.append('branch', params.branch);
       if (params?.semester) q.append('semester', params.semester);
@@ -508,9 +539,19 @@ export const api = {
         message: string;
         already_existed: boolean;
       }>('/quizzes/generate', { method: 'POST' }),
-    getToday: () => request<Quiz | null>('/quizzes/today'),
+    getToday: async () => {
+      if (IS_MOCK_API) {
+        const m = await import('../mocks/adaptiveFixtures');
+        return m.getMockTodayQuiz();
+      }
+      return request<Quiz | null>('/quizzes/today');
+    },
     get: (id: string) => request<Quiz>(`/quizzes/${id}`),
-    submit: async (id: string, answers: Array<{ question_id: string; answer: string }>) => {
+    submit: async (id: string, answers: AnswerTelemetryPayload[]) => {
+      if (IS_MOCK_API) {
+        const m = await import('../mocks/adaptiveFixtures');
+        return m.getMockQuizSubmitResult(answers);
+      }
       const res = await request<QuizSubmitResult>(`/quizzes/${id}/submit`, {
         method: 'POST',
         body: JSON.stringify({ answers }),
@@ -528,13 +569,22 @@ export const api = {
   },
 
   examPractice: {
-    generate: (data: ExamPracticeGenerateRequest) =>
-      request<ExamPractice>('/exam-practice/generate', {
+    generate: async (data: ExamPracticeGenerateRequest) => {
+      if (IS_MOCK_API) {
+        const m = await import('../mocks/adaptiveFixtures');
+        return m.getMockExamPractice(data);
+      }
+      return request<ExamPractice>('/exam-practice/generate', {
         method: 'POST',
         body: JSON.stringify(data),
-      }),
+      });
+    },
     get: (id: string) => request<ExamPractice>(`/exam-practice/${id}`),
-    submit: async (id: string, answers: Array<{ question_id: string; answer: string }>) => {
+    submit: async (id: string, answers: AnswerTelemetryPayload[]) => {
+      if (IS_MOCK_API) {
+        const m = await import('../mocks/adaptiveFixtures');
+        return m.getMockExamSubmitResult(answers);
+      }
       const res = await request<ExamPracticeResult>(`/exam-practice/${id}/submit`, {
         method: 'POST',
         body: JSON.stringify({ answers }),
@@ -542,15 +592,24 @@ export const api = {
       invalidateAppCaches();
       return res;
     },
-    stageAnswer: (practiceId: string, questionId: string, answer: string) =>
-      request<StageAnswerResponse>(`/exam-practice/${practiceId}/stage-answer`, {
+    stageAnswer: (practiceId: string, questionId: string, answer: string) => {
+      if (IS_MOCK_API) {
+        return Promise.resolve({ question_id: questionId, status: 'staged' });
+      }
+      return request<StageAnswerResponse>(`/exam-practice/${practiceId}/stage-answer`, {
         method: 'POST',
         body: JSON.stringify({ question_id: questionId, answer }),
-      }),
+      });
+    },
     history: (limit = 20, offset = 0) =>
       request<{ items: ExamPracticeHistoryItem[]; total: number }>(`/exam-practice/history?limit=${limit}&offset=${offset}`),
-    available: (subjectId: string) =>
-      request<ExamPracticeAvailability>(`/exam-practice/subjects/${subjectId}/available`),
+    available: async (subjectId: string) => {
+      if (IS_MOCK_API) {
+        const m = await import('../mocks/adaptiveFixtures');
+        return m.getMockExamAvailability(subjectId);
+      }
+      return request<ExamPracticeAvailability>(`/exam-practice/subjects/${subjectId}/available`);
+    },
     weakTopics: (subjectId?: string) =>
       request<{ items: ExamPracticeWeakTopic[]; total: number }>(`/exam-practice/weak-topics${subjectId ? `?subject_id=${subjectId}` : ''}`),
   },
@@ -561,6 +620,10 @@ export const api = {
       return request<DailyTaskGenerateResponse>('/daily-tasks/generate', { method: 'POST' });
     },
     getToday: async (): Promise<DailyTask | null> => {
+      if (IS_MOCK_API) {
+        const m = await import('../mocks/adaptiveFixtures');
+        return m.getMockDailyTask();
+      }
       const cached = apiCache.get<DailyTask>('daily_today', 60_000);
       if (cached) return cached;
       if (inFlightTodayTask) return inFlightTodayTask;
@@ -591,16 +654,28 @@ export const api = {
       return res;
     },
     generateVerification: async (id: string) => {
+      if (IS_MOCK_API) {
+        const m = await import('../mocks/adaptiveFixtures');
+        return m.getMockDailyTaskVerificationQuiz();
+      }
       return request<DailyTaskVerificationQuizResponse>(`/daily-tasks/${id}/verification/generate`, {
         method: 'POST',
       });
     },
-    stageVerificationAnswer: (taskId: string, questionId: string, answer: string) =>
-      request<StageAnswerResponse>(`/daily-tasks/${taskId}/verification/stage-answer`, {
+    stageVerificationAnswer: (taskId: string, questionId: string, answer: string) => {
+      if (IS_MOCK_API) {
+        return Promise.resolve({ question_id: questionId, status: 'staged' });
+      }
+      return request<StageAnswerResponse>(`/daily-tasks/${taskId}/verification/stage-answer`, {
         method: 'POST',
         body: JSON.stringify({ question_id: questionId, answer }),
-      }),
+      });
+    },
     submitVerification: async (id: string, answers: DailyTaskVerificationAnswer[]) => {
+      if (IS_MOCK_API) {
+        const m = await import('../mocks/adaptiveFixtures');
+        return m.getMockDailyTaskVerificationResult(answers);
+      }
       const res = await request<DailyTaskVerificationResult>(`/daily-tasks/${id}/verification/submit`, {
         method: 'POST',
         body: JSON.stringify({ answers }),
@@ -664,11 +739,58 @@ export const api = {
     taskPerformance: () => request<TaskPerformance>('/progress/task-performance'),
   },
   adaptive: {
+    features: async () => {
+      if (IS_MOCK_API) {
+        const m = await import('../mocks/adaptiveFixtures');
+        return m.getMockAdaptiveFeatures();
+      }
+      return request<AdaptiveFeaturesResponse>('/adaptive/features');
+    },
     next: () => request<AdaptiveNextResponse>('/adaptive/next'),
     recommendations: (limit = 3) =>
       request<AdaptiveRecommendationsResponse>(`/adaptive/recommendations?limit=${limit}`),
     studyPlan: (duration_days = 7) =>
       request<AdaptiveStudyPlan>(`/adaptive/study-plan?duration_days=${duration_days}`),
+    mastery: async (subjectId: string, examDate?: string | null) => {
+      if (IS_MOCK_API) {
+        const m = await import('../mocks/adaptiveFixtures');
+        return m.getMockMasterySummary(subjectId, examDate);
+      }
+      const q = new URLSearchParams({ subject_id: subjectId });
+      if (examDate) q.append('exam_date', examDate);
+      return request<MasterySummaryResponse>(`/adaptive/mastery?${q.toString()}`);
+    },
+    plan: async (subjectId: string, minutes?: number, examDate?: string | null) => {
+      if (IS_MOCK_API) {
+        const m = await import('../mocks/adaptiveFixtures');
+        return m.getMockAdaptivePlan(subjectId, minutes ?? 45, examDate);
+      }
+      const q = new URLSearchParams({ subject_id: subjectId });
+      if (minutes !== undefined) q.append('minutes', String(minutes));
+      if (examDate) q.append('exam_date', examDate);
+      return request<AdaptivePlanV2Response>(`/adaptive/plan?${q.toString()}`);
+    },
+    concepts: async (subjectId: string, examDate?: string | null) => {
+      if (IS_MOCK_API) {
+        const m = await import('../mocks/adaptiveFixtures');
+        return m.getMockAdaptiveConcepts(subjectId, examDate);
+      }
+      const q = new URLSearchParams({ subject_id: subjectId });
+      if (examDate) q.append('exam_date', examDate);
+      return request<AdaptiveConceptsResponse>(`/adaptive/concepts?${q.toString()}`);
+    },
+  },
+  tutor: {
+    hint: async (payload: HintRequestPayload) => {
+      if (IS_MOCK_API) {
+        const m = await import('../mocks/adaptiveFixtures');
+        return m.getMockHint(payload);
+      }
+      return request<HintResponse>('/tutor/hint', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
   },
   dashboard: {
     summary: () => {

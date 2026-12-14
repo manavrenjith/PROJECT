@@ -17,6 +17,7 @@ from app.api.v1 import (
     progress,
     quiz,
     retrieval,
+    tutor,
 )
 
 api_v1_router = APIRouter(prefix="/api/v1")
@@ -36,6 +37,7 @@ api_v1_router.include_router(exam_practice.router)
 api_v1_router.include_router(gamification.router)
 api_v1_router.include_router(dashboard.router)
 api_v1_router.include_router(notification.router)
+api_v1_router.include_router(tutor.router)
 
 
 

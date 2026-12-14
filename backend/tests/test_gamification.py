@@ -116,6 +116,56 @@ async def test_point_recording_and_idempotency():
 
 
 @pytest.mark.asyncio
+async def test_point_recording_concurrent_looking_calls_in_one_session():
+    """Two back-to-back calls in one uncommitted session must award points once and persist one row."""
+    from sqlalchemy import func, select
+
+    user, _ = await create_test_student("concurrent_user", "concurrent@example.com")
+    gamification = get_gamification_service()
+    ref_id = uuid.uuid4()
+
+    async with async_session_factory() as db:
+        first = await gamification.record_points(
+            user_id=user.id,
+            category="EXAM_PRACTICE",
+            points=25,
+            reference_id=ref_id,
+            description="First submission",
+            db=db,
+        )
+        second = await gamification.record_points(
+            user_id=user.id,
+            category="EXAM_PRACTICE",
+            points=25,
+            reference_id=ref_id,
+            description="Concurrent duplicate in same session",
+            db=db,
+        )
+        await db.commit()
+
+        assert first == (25, 25)
+        assert second == (0, 25)
+
+        tx_count = (
+            await db.execute(
+                select(func.count(PointTransaction.id)).where(
+                    PointTransaction.user_id == user.id,
+                    PointTransaction.category == "EXAM_PRACTICE",
+                    PointTransaction.reference_id == ref_id,
+                )
+            )
+        ).scalar_one()
+        assert tx_count == 1
+
+        total_pts = (
+            await db.execute(
+                select(StudentProfile.total_points).where(StudentProfile.user_id == user.id)
+            )
+        ).scalar_one()
+        assert total_pts == 25
+
+
+@pytest.mark.asyncio
 async def test_daily_streak_tracking_and_no_double_award():
     """Test that streak bonus (10 points) is awarded once per calendar day and increments streak."""
     user, _ = await create_test_student("streak_user", "streak@example.com")

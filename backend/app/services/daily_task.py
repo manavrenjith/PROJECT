@@ -59,7 +59,16 @@ class DailyTaskService:
         self.validator = validator_service or get_retrieval_validator()
         self.learning_service = learning_service or get_learning_activity_service()
         self.quiz_service = quiz_service or get_quiz_service()
+        self._custom_settings = settings is not None
         self.settings = settings or get_settings()
+
+    def _is_question_bank_capture_enabled(self) -> bool:
+        if self._custom_settings:
+            return bool(self.settings.ENABLE_QUESTION_BANK_CAPTURE)
+        current = get_settings()
+        if current is not self.settings:
+            self.settings = current
+        return bool(self.settings.ENABLE_QUESTION_BANK_CAPTURE)
 
     def to_response(self, task: DailyTask) -> DailyTaskResponse:
         """Convert ORM model to API response schema, populating subject and verification details."""
@@ -791,6 +800,43 @@ TASK OBJECTIVE: {task.description}
         meta["verification_required"] = True
         meta["passing_threshold"] = self.settings.DAILY_TASK_PASSING_THRESHOLD
         task.metadata_json = meta
+        if task.subject_id is not None and self._is_question_bank_capture_enabled():
+            try:
+                from app.services.concepts import is_usable_topic, resolve_concept
+                from app.services.question_bank import capture_draft
+
+                resolved_concept_id = None
+                if task.topic and is_usable_topic(task.topic):
+                    try:
+                        async with db.begin_nested():
+                            c_row = await resolve_concept(
+                                subject_id=task.subject_id,
+                                module=task.module,
+                                topic=task.topic,
+                                db=db,
+                            )
+                            if c_row is not None:
+                                resolved_concept_id = c_row.id
+                    except Exception:
+                        resolved_concept_id = None
+
+                cit = {
+                    "document_id": str(task.document_id) if task.document_id else None,
+                    "chunk_ids": chunk_ids,
+                }
+                for q_item in valid_questions:
+                    await capture_draft(
+                        db,
+                        subject_id=task.subject_id,
+                        concept_id=resolved_concept_id,
+                        question_dict=q_item,
+                        source="LLM_DRAFT",
+                        citation=cit,
+                        module=task.module,
+                    )
+            except Exception as cap_exc:
+                logger.warning(f"Non-blocking question bank capture failed for task {task.id}: {cap_exc}")
+
         await db.commit()
 
         stmt_reload = (
@@ -844,11 +890,18 @@ TASK OBJECTIVE: {task.description}
 
         question_map: Dict[uuid.UUID, QuizQuestion] = {q.id: q for q in quiz.questions}
         submission_map: Dict[uuid.UUID, str] = {}
+        telemetry_map: Dict[uuid.UUID, Dict[str, Optional[int]]] = {}
         for ans_item in answers:
             if ans_item.question_id in question_map:
                 submission_map[ans_item.question_id] = ans_item.answer
+                telemetry_map[ans_item.question_id] = {
+                    "confidence": getattr(ans_item, "confidence", None),
+                    "response_ms": getattr(ans_item, "response_ms", None),
+                    "hints_used": getattr(ans_item, "hints_used", None),
+                }
 
         eval_results: List[Dict[str, Any]] = []
+        eval_by_map: Dict[str, str] = {}
         weak_concepts: List[str] = []
         total_score = 0.0
         correct_count = 0
@@ -902,6 +955,7 @@ TASK OBJECTIVE: {task.description}
                 if concept not in weak_concepts:
                     weak_concepts.append(concept)
 
+            eval_by_map[str(q.id)] = eval_by
             eval_results.append({
                 "question_id": str(q.id),
                 "question_order": q.question_order,
@@ -1021,6 +1075,49 @@ TASK OBJECTIVE: {task.description}
             meta["verification_score"] = percentage
             task.metadata_json = meta
             msg = f"Verification test score {percentage}% is below the required {int(passing_threshold)}%. Review the topic and retry."
+
+        # Granular AnswerEvent logging (savepoint-isolated, non-blocking)
+        try:
+            from app.services import answer_events
+
+            await db.flush()
+            event_subject_id = quiz.subject_id or task.subject_id
+            async with db.begin_nested():
+                from app.services.question_bank import extract_bank_item_id
+
+                for res_item in eval_results:
+                    q_id_str = res_item["question_id"]
+                    q_uuid = uuid.UUID(q_id_str)
+                    q_obj = question_map.get(q_uuid)
+                    t_meta = telemetry_map.get(q_uuid, {})
+                    raw_hints = t_meta.get("hints_used")
+                    evt = await answer_events.record_answer_event(
+                        user_id=user.id,
+                        subject_id=event_subject_id,
+                        question_id=q_uuid,
+                        bank_item_id=extract_bank_item_id(q_obj),
+                        quiz_attempt_id=attempt.id,
+                        source="DAILY_TASK",
+                        score=res_item["score"],
+                        is_correct=res_item["is_correct"],
+                        response_ms=t_meta.get("response_ms"),
+                        hints_used=int(raw_hints) if raw_hints is not None else 0,
+                        confidence=t_meta.get("confidence"),
+                        grader=answer_events.map_evaluated_by_to_grader(
+                            eval_by_map.get(q_id_str, "DETERMINISTIC")
+                        ),
+                        module=(q_obj.module if q_obj else None) or quiz.module or task.module,
+                        topic=(q_obj.topic if q_obj else None) or quiz.topic or task.topic,
+                        db=db,
+                    )
+                    if evt is not None and self.settings.ENABLE_MASTERY_GAMIFICATION:
+                        from app.services import mastery_gamification
+
+                        await mastery_gamification.on_answer_logged(
+                            db, user.id, evt, settings=self.settings
+                        )
+        except Exception as evt_exc:
+            logger.warning(f"Failed to record answer events for daily task {task.id}: {evt_exc}")
 
         await db.commit()
         await db.refresh(task)

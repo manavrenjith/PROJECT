@@ -1,6 +1,6 @@
 import json
 from functools import lru_cache
-from typing import List, Optional, Union
+from typing import Any, Dict, List, Optional, Union
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -253,6 +253,137 @@ class Settings(BaseSettings):
         default=20,
         description="Maximum allowed questions for exam practice sessions",
     )
+
+    # Adaptive Foundations (Event Logging & Experiments)
+    ENABLE_ANSWER_EVENT_LOGGING: bool = Field(
+        default=True,
+        description="Enable non-blocking AnswerEvent logging on answer submissions",
+    )
+    ENABLE_ADAPTIVE_EXPERIMENTS: bool = Field(
+        default=False,
+        description="Enable adaptive experiment arm routing (defaults OFF)",
+    )
+    ENABLE_QUESTION_BANK_CAPTURE: bool = Field(
+        default=False,
+        description="Capture newly generated quiz questions as DRAFT question_bank_items (defaults OFF)",
+    )
+    ENABLE_ADAPTIVE_PLAN: bool = Field(
+        default=False,
+        description="Enable exam-aware adaptive study plan endpoint GET /api/v1/adaptive/plan (defaults OFF)",
+    )
+    ENABLE_MASTERY_GAMIFICATION: bool = Field(
+        default=False,
+        description="Enable mastery-based XP, review-day streaks, and evidence badges (defaults OFF)",
+    )
+    MASTERY_DAILY_XP_CAP: int = Field(
+        default=100,
+        description="Daily cap on mastery XP awarded per UTC day",
+    )
+    MASTERY_CALIBRATION_WINDOW: int = Field(
+        default=20,
+        description="Number of recent confidence-rated answers used for Brier calibration score",
+    )
+    MASTERY_CALIBRATED_THRESHOLD: float = Field(
+        default=0.80,
+        description="Minimum 1-Brier calibration score over window required for CALIBRATED badge",
+    )
+    ENABLE_HINT_TUTOR: bool = Field(
+        default=False,
+        description="Enable grounded hint-ladder tutor endpoint POST /api/v1/tutor/hint (defaults OFF)",
+    )
+    ENABLE_CONCEPT_TARGETED_PRACTICE: bool = Field(
+        default=False,
+        description="Enable optional concept_id targeting in exam-practice generation (defaults OFF)",
+    )
+    ENABLE_BANK_SERVING: bool = Field(
+        default=False,
+        description="Serve reviewed question_bank_items first when concept_id is targeted in exam practice (defaults OFF)",
+    )
+    HINT_TUTOR_MAX_REQUESTS_PER_QUESTION: int = Field(
+        default=8,
+        description="Maximum hint requests per (user, question) within the rate-limit window",
+    )
+    HINT_TUTOR_RATE_WINDOW_SECONDS: int = Field(
+        default=300,
+        description="Sliding rate-limit window in seconds per (user, question) for hint tutor",
+    )
+    HINT_TUTOR_MAX_LEVEL_QUIZ: int = Field(
+        default=4,
+        ge=1,
+        le=4,
+        description="Maximum hint level allowed for quiz questions",
+    )
+    HINT_TUTOR_MAX_LEVEL_EXAM_PRACTICE: int = Field(
+        default=4,
+        ge=1,
+        le=4,
+        description="Maximum hint level allowed for exam_practice questions",
+    )
+    HINT_TUTOR_MAX_LEVEL_DAILY_TASK: int = Field(
+        default=3,
+        ge=1,
+        le=4,
+        description="Maximum hint level allowed for daily_task verification questions",
+    )
+    ADAPTIVE_PLAN_MIN_EVENTS: int = Field(
+        default=20,
+        description="Minimum answer events in the subject before the scheduler plan is considered reliable",
+    )
+    ADAPTIVE_PLAN_DEFAULT_MINUTES: int = Field(
+        default=45,
+        description="Default daily study minutes budget for adaptive plan",
+    )
+    ADAPTIVE_PLAN_MAX_ITEMS: int = Field(
+        default=8,
+        description="Maximum number of study items returned in an adaptive plan",
+    )
+    ADAPTIVE_PLAN_SHRINKAGE_MODE: str = Field(
+        default="empirical_bayes",
+        description="Scheduler weight shrinkage rule: 'empirical_bayes' (P5e rule) or 'fixed'",
+    )
+    ADAPTIVE_PLAN_SHRINKAGE_MAX_K: float = Field(
+        default=64.0,
+        description="Upper bound (or fixed pseudo-count when mode='fixed') for scheduler weight shrinkage",
+    )
+    ADAPTIVE_PLAN_LOW_CONFIDENCE_MIN_K: float = Field(
+        default=16.0,
+        description="Minimum shrinkage pseudo-count applied when PYQ weight confidence is low",
+    )
+    EXAM_CHOICE_DISCOUNT: bool = Field(
+        default=True,
+        description="Divide choice-group question marks by the number of alternatives in the group",
+    )
+    EXAM_WEIGHT_SMOOTHING_PSEUDO_COUNT: float = Field(
+        default=1.0,
+        description="Pseudo-count shrinking single-paper concept weight estimates toward their module average",
+    )
+    EXPERIMENT_ARMS: Union[Dict[str, Dict[str, float]], str] = Field(
+        default_factory=lambda: {"default": {"control": 0.5, "treatment": 0.5}},
+        description="Per-experiment arm names and weights mapping (JSON string or dict)",
+    )
+    LEARNER_HASH_SALT: str = Field(
+        default="padam-offline-learner-salt-change-in-prod",
+        description="Configurable salt for one-way SHA-256 hashing of student IDs in offline learner evaluation",
+    )
+
+    @field_validator("EXPERIMENT_ARMS", mode="before")
+    @classmethod
+    def parse_experiment_arms(cls, v: Any) -> Dict[str, Dict[str, float]]:
+        default_cfg: Dict[str, Dict[str, float]] = {"default": {"control": 0.5, "treatment": 0.5}}
+        if v is None or v == "":
+            return default_cfg
+        parsed = json.loads(v) if isinstance(v, str) else v
+        if not isinstance(parsed, dict) or not parsed:
+            raise ValueError("EXPERIMENT_ARMS must be a non-empty mapping")
+        # Allow flat {arm: weight} shorthand by wrapping under "default"
+        if all(isinstance(val, (int, float)) for val in parsed.values()):
+            return {"default": {str(k): float(val) for k, val in parsed.items()}}
+        result: Dict[str, Dict[str, float]] = {}
+        for exp_name, arms in parsed.items():
+            if not isinstance(arms, dict) or not arms:
+                raise ValueError(f"Experiment '{exp_name}' must map to a non-empty dict of arm weights")
+            result[str(exp_name)] = {str(arm): float(weight) for arm, weight in arms.items()}
+        return result
 
 
 

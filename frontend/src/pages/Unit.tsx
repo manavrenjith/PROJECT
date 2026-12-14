@@ -1,142 +1,177 @@
 import { useState, useEffect } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { Icon } from '../components/Icons';
+import Page from '../components/Page';
+import PageHeader from '../components/PageHeader';
+import Breadcrumb from '../components/Breadcrumb';
 import LoadingState from '../components/LoadingState';
+import ErrorState from '../components/ErrorState';
 import { api } from '../services/api';
-import type { AcademicSubject, AcademicDocument } from '../types';
+import { useSubject } from '../hooks/useSubject';
+import { isDevDemoMode, getDevDemoUnitTopics } from '../mocks/demoDashboard';
+import type { SubjectTopicProgress } from '../types';
 
 export default function Unit() {
   const { id, unit } = useParams<{ id: string; unit: string }>();
   const navigate = useNavigate();
+  const { subject, loading: subjectLoading } = useSubject(id);
 
-  const [loading, setLoading] = useState(true);
-  const [subject, setSubject] = useState<AcademicSubject | null>(null);
-  const [documents, setDocuments] = useState<AcademicDocument[]>([]);
+  const [topicsLoading, setTopicsLoading] = useState(false);
+  const [topicsError, setTopicsError] = useState<string | null>(null);
+  const [topics, setTopics] = useState<SubjectTopicProgress[]>([]);
+
+  const unitNumber = unit || '1';
+  const moduleName = `Module ${unitNumber}`;
+  const subjectModules = (
+    subject as { modules?: Array<{ module_number?: number; number?: number; title?: string }> } | null
+  )?.modules;
+  const moduleInfo = subjectModules?.find(
+    (m) =>
+      String(m.module_number ?? m.number ?? '') === String(unitNumber) ||
+      String(m.title ?? '').toLowerCase().includes(moduleName.toLowerCase())
+  );
+  const moduleTitle = moduleInfo?.title || moduleName;
 
   useEffect(() => {
-    if (id) {
-      loadData(id);
+    if (!subject?.id) {
+      setTopics([]);
+      return;
     }
-  }, [id, unit]);
-
-  async function loadData(subjectId: string) {
-    setLoading(true);
-    try {
-      let sub: AcademicSubject | null = null;
-      try {
-        sub = await api.academic.getSubject(subjectId);
-      } catch {
-        const all = await api.academic.getSubjects();
-        sub = all.items.find((s) => s.id === subjectId || s.code.toLowerCase() === subjectId.toLowerCase()) || null;
-      }
-      setSubject(sub);
-
-      if (sub) {
-        const docsRes = await api.academic.getDocuments({ subject_id: sub.id });
-        setDocuments(docsRes.items || []);
-      }
-    } catch {
-      // Graceful fallback
-    } finally {
-      setLoading(false);
+    if (import.meta.env.DEV && isDevDemoMode()) {
+      setTopics(getDevDemoUnitTopics(subject.id, unitNumber));
+      return;
     }
+    let active = true;
+    setTopicsLoading(true);
+    setTopicsError(null);
+    api.progress
+      .subject(subject.id)
+      .then((detail) => {
+        if (!active) return;
+        const list = detail?.topics || [];
+        const filtered = list.filter((t) => {
+          if (!t.module) return false;
+          const mod = t.module.toLowerCase();
+          return mod === moduleName.toLowerCase() || mod.includes(`module ${unitNumber}`) || mod === String(unitNumber);
+        });
+        setTopics(filtered);
+      })
+      .catch(() => {
+        if (active) {
+          setTopics([]);
+          setTopicsError("Couldn't load module topics.");
+        }
+      })
+      .finally(() => {
+        if (active) setTopicsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [subject?.id, unitNumber, moduleName]);
+
+  if (subjectLoading || topicsLoading) {
+    return <LoadingState message="Loading module..." subtext="Retrieving syllabus topics" />;
   }
 
-  if (loading) {
-    return <LoadingState message="Loading module..." subtext="Retrieving KTU curriculum objectives" />;
-  }
-
-  const moduleName = `Module ${unit || '1'}`;
-  const subjectTitle = subject ? `${subject.code} — ${subject.name}` : 'Course Module';
+  const subjectCode = subject?.code || 'Subject';
+  const subjectName = subject?.name || 'KTU Syllabus';
+  const assistantHref = `/assistant?topic=${encodeURIComponent(`Explain ${moduleTitle}`)}`;
+  const practiceHref = `/practice?subject=${encodeURIComponent(subject?.id || '')}&module=${encodeURIComponent(moduleName)}`;
 
   return (
-    <>
-      <Link to={id ? `/subjects/${id}` : '/subjects'} className="back" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-        <span>←</span>
-        <span>Back to Subject</span>
-      </Link>
+    <Page>
+      <Breadcrumb
+        items={[
+          { label: 'Subjects', to: '/subjects' },
+          { label: subjectCode, to: id ? `/subjects/${id}` : '/subjects' },
+          { label: moduleName },
+        ]}
+      />
+      <PageHeader
+        eyebrow={subjectCode}
+        title={moduleTitle}
+        description={subjectName}
+        actions={
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="primary-btn"
+              onClick={() => navigate(assistantHref)}
+            >
+              Study with assistant
+            </button>
+            <button
+              type="button"
+              className="outline-btn"
+              onClick={() => navigate(practiceHref)}
+            >
+              Practice this module
+            </button>
+          </div>
+        }
+      />
 
-      <div className="unit-detail">
-        <div>
-          <span className="eyebrow">{subject?.code || 'KTU SYLLABUS'} · {moduleName}</span>
-          <h1 style={{ margin: '4px 0 6px' }}>{moduleName}: Core Curriculum</h1>
-          <p style={{ margin: 0, color: 'var(--muted)', fontSize: 13 }}>
-            {subjectTitle} · Verified academic study resources & knowledge checks.
-          </p>
-        </div>
-
-        <div className="unit-actions">
-          <button
-            className="primary-btn"
-            onClick={() =>
-              navigate(
-                `/assistant?topic=${encodeURIComponent(
-                  `${subject?.code || ''} ${moduleName} key concepts and explanations`
-                )}`
-              )
+      {topicsError ? (
+        <ErrorState thing="module topics" onRetry={() => navigate(0)} />
+      ) : topics.length > 0 ? (
+        <section className="unit-topics-card" aria-label="Module topics">
+          {topics.map((t) => {
+            const studied = (t.activity_count ?? 0) > 0;
+            const subtitleParts: string[] = [];
+            if (studied) {
+              subtitleParts.push(
+                `${t.activity_count} ${t.activity_count === 1 ? 'activity' : 'activities'}`
+              );
+              if (t.average_quiz_percentage != null) {
+                subtitleParts.push(`${Math.round(t.average_quiz_percentage)}% accuracy`);
+              }
+            } else {
+              subtitleParts.push('Not started');
             }
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            <Icon name="assistant" size={16} />
-            <span>Ask AI</span>
-          </button>
-          <button
-            className="outline-btn"
-            onClick={() =>
-              navigate(
-                `/practice?subject=${subject?.id || ''}&module=${encodeURIComponent(moduleName)}`
-              )
-            }
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            <Icon name="target" size={16} />
-            <span>Practice</span>
-          </button>
-        </div>
-      </div>
-
-      <div className="lesson-grid" style={{ marginTop: 24 }}>
-        <section className="lesson-card">
-          <h2 style={{ fontSize: 16, margin: '0 0 12px' }}>Curriculum Objectives</h2>
-          <ul style={{ margin: 0, paddingLeft: 18, color: 'var(--muted)', fontSize: 13, lineHeight: 1.6 }}>
-            <li>Master core theoretical foundations for {moduleName}.</li>
-            <li>Study verified definitions, proofs, and diagrams from KTU syllabus.</li>
-            <li>Solve recurring questions and previous year examination patterns.</li>
-            <li>Validate conceptual clarity using instant AI Knowledge Checks.</li>
-          </ul>
-        </section>
-
-        <section className="lesson-card">
-          <h2 style={{ fontSize: 16, margin: '0 0 12px' }}>Subject Resources ({documents.length})</h2>
-          {documents.length > 0 ? (
-            documents.map((doc) => (
-              <a
-                key={doc.id}
-                href={doc.file_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  padding: '12px 0',
-                  borderTop: '1px solid var(--line)',
-                  color: 'var(--text)',
-                  textDecoration: 'none',
-                }}
+            return (
+              <Link
+                key={t.topic}
+                to={`/assistant?topic=${encodeURIComponent(t.topic)}`}
+                className="unit-topic-row"
               >
-                <Icon name="file" size={16} style={{ color: 'var(--accent)' }} />
-                <span style={{ flex: 1, fontSize: 12 }}>{doc.title}</span>
-                <Icon name="download" size={15} style={{ color: 'var(--muted)' }} />
-              </a>
-            ))
-          ) : (
-            <p style={{ color: 'var(--muted)', fontSize: 12, margin: 0 }}>
-              No PDF documents attached to this subject yet. You can study all topics directly via the AI Assistant.
-            </p>
-          )}
+                <span
+                  className={`unit-topic-status ${studied ? 'is-studied' : 'is-unstudied'}`}
+                  aria-label={studied ? 'Studied' : 'Not started'}
+                >
+                  <Icon name={studied ? 'checkMark' : 'circle'} size={16} />
+                </span>
+                <span className="unit-topic-info">
+                  <span className="unit-topic-title">{t.topic}</span>
+                  <span className="unit-topic-sub">{subtitleParts.join(' · ')}</span>
+                </span>
+                <span className="unit-topic-link-label">Ask assistant</span>
+                <Icon name="chevronRight" size={16} className="unit-topic-chevron" />
+              </Link>
+            );
+          })}
         </section>
-      </div>
-    </>
+      ) : (
+        <section className="unit-empty-card">
+          <p className="unit-empty-text">Topics for this module aren't available yet.</p>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="primary-btn"
+              onClick={() => navigate(assistantHref)}
+            >
+              Study with assistant
+            </button>
+            <button
+              type="button"
+              className="outline-btn"
+              onClick={() => navigate(practiceHref)}
+            >
+              Practice this module
+            </button>
+          </div>
+        </section>
+      )}
+    </Page>
   );
 }

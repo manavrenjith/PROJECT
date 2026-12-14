@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from './Icons';
 import { api } from '../services/api';
+import { useAdaptiveFeatures } from '../hooks/useAdaptiveFeatures';
+import QuestionTutorControls from './adaptive/QuestionTutorControls';
 import type {
   DailyTask,
   DailyTaskVerificationQuestion,
@@ -29,8 +31,24 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
   const [userAnswers, setUserAnswers] = useState<Record<string, string>>({});
   const [testResult, setTestResult] = useState<DailyTaskVerificationResult | null>(null);
   const [testError, setTestError] = useState<string | null>(null);
+  const [testConfidence, setTestConfidence] = useState<Record<string, number>>({});
+  const [testHintsUsed, setTestHintsUsed] = useState<Record<string, number>>({});
+  const testLastInteractionRef = useRef<number>(Date.now());
+  const testResponseMsRef = useRef<Record<string, number>>({});
 
   const stagedTestKeys = useRef<Set<string>>(new Set());
+
+  const adaptiveFeatures = useAdaptiveFeatures({
+    probeRead: isTestModalOpen,
+    probeHint: isTestModalOpen,
+  });
+
+  const recordQuestionTiming = (questionId: string) => {
+    const now = Date.now();
+    const delta = Math.max(0, now - testLastInteractionRef.current);
+    testResponseMsRef.current[questionId] = (testResponseMsRef.current[questionId] || 0) + delta;
+    testLastInteractionRef.current = now;
+  };
 
   const handleStageTestAnswer = (questionId: string, answer: string) => {
     if (!task || !answer) return;
@@ -86,10 +104,14 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
     setTestError(null);
     setUserAnswers({});
     setTestResult(null);
+    setTestConfidence({});
+    setTestHintsUsed({});
+    testResponseMsRef.current = {};
 
     try {
       const quizRes = await api.dailyTasks.generateVerification(task.id);
       setTestQuestions(quizRes.questions || []);
+      testLastInteractionRef.current = Date.now();
       setTestStage('TAKING');
     } catch (err: any) {
       setTestError(err?.message || 'Failed to generate verification quiz. Please try again.');
@@ -102,10 +124,28 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
     setTestStage('SUBMITTING');
     setTestError(null);
 
-    const answersPayload = testQuestions.map((q) => ({
-      question_id: q.id,
-      answer: userAnswers[q.id] || '',
-    }));
+    const includeTelemetry =
+      adaptiveFeatures.plan || adaptiveFeatures.mastery || adaptiveFeatures.concepts || adaptiveFeatures.hint;
+    const answersPayload = testQuestions.map((q) => {
+      const base: {
+        question_id: string;
+        answer: string;
+        confidence?: number;
+        hints_used?: number;
+        response_ms?: number;
+      } = {
+        question_id: q.id,
+        answer: userAnswers[q.id] || '',
+      };
+      if (includeTelemetry) {
+        if (testConfidence[q.id] !== undefined) base.confidence = testConfidence[q.id];
+        if ((testHintsUsed[q.id] || 0) > 0) base.hints_used = testHintsUsed[q.id];
+        if (testResponseMsRef.current[q.id] !== undefined) {
+          base.response_ms = testResponseMsRef.current[q.id];
+        }
+      }
+      return base;
+    });
 
     try {
       const result = await api.dailyTasks.submitVerification(task.id, answersPayload);
@@ -170,11 +210,11 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
               }`}
             >
               {isCompleted
-                ? `✓ Completed ${scorePercent !== null ? `(${scorePercent}%)` : ''}`
+                ? `Completed ${scorePercent !== null ? `(${scorePercent}%)` : ''}`
                 : isSkipped
                 ? 'Skipped'
                 : needsReview
-                ? `⚠ Needs Review (${scorePercent ?? 0}%)`
+                ? `Needs Review (${scorePercent ?? 0}%)`
                 : 'Verification Required'}
             </span>
           )}
@@ -193,7 +233,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
               )}
               {task.module && <span className="task-meta-tag">{task.module}</span>}
               {task.topic && <span className="task-meta-tag type">{task.topic}</span>}
-              <span className="task-meta-time">⏱ ~{task.estimated_minutes || 10} min</span>
+              <span className="task-meta-time">~{task.estimated_minutes || 10} min</span>
             </div>
 
             <h4 style={{ margin: '4px 0 6px', fontSize: 15, color: 'var(--text)' }}>
@@ -207,8 +247,8 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
             {needsReview && (
               <div
                 style={{
-                  background: 'rgba(234, 153, 34, 0.1)',
-                  border: '1px solid rgba(234, 153, 34, 0.3)',
+                  background: 'var(--warning-subtle)',
+                  border: '1px solid var(--warning)',
                   borderRadius: 10,
                   padding: '10px 14px',
                   marginBottom: 14,
@@ -231,8 +271,8 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
             {isCompleted && (
               <div
                 style={{
-                  background: 'rgba(34, 197, 94, 0.1)',
-                  border: '1px solid rgba(34, 197, 94, 0.3)',
+                  background: 'var(--green-subtle)',
+                  border: '1px solid var(--success)',
                   borderRadius: 10,
                   padding: '10px 14px',
                   marginBottom: 14,
@@ -360,7 +400,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
             zIndex: 1000,
             display: 'grid',
             placeItems: 'center',
-            background: 'rgba(0, 0, 0, 0.7)',
+            background: 'var(--scrim)',
             backdropFilter: 'blur(16px)',
             padding: 20,
           }}
@@ -374,7 +414,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
               border: '1px solid var(--line)',
               borderRadius: 22,
               padding: '24px 28px',
-              boxShadow: '0 25px 60px rgba(0,0,0,0.5)',
+              boxShadow: 'none',
               position: 'relative',
               maxHeight: '90vh',
               overflowY: 'auto',
@@ -402,7 +442,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                   borderRadius: 6,
                 }}
               >
-                ✕
+                <Icon name="close" size={18} />
               </button>
             </div>
 
@@ -415,7 +455,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
               )}
               {task.module && <span className="task-meta-tag">{task.module}</span>}
               {task.topic && <span className="task-meta-tag type">{task.topic}</span>}
-              <span className="task-meta-time">⏱ ~{task.estimated_minutes || 10} minutes</span>
+              <span className="task-meta-time">~{task.estimated_minutes || 10} minutes</span>
             </div>
 
             <div
@@ -437,8 +477,8 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
 
             <div
               style={{
-                background: 'rgba(59, 130, 246, 0.08)',
-                border: '1px solid rgba(59, 130, 246, 0.2)',
+                background: 'var(--accent-subtle)',
+                border: '1px solid var(--line)',
                 borderRadius: 12,
                 padding: '12px 16px',
                 fontSize: 12,
@@ -500,7 +540,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
             zIndex: 1100,
             display: 'grid',
             placeItems: 'center',
-            background: 'rgba(0, 0, 0, 0.75)',
+            background: 'var(--scrim)',
             backdropFilter: 'blur(16px)',
             padding: 20,
           }}
@@ -518,7 +558,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
               border: '1px solid var(--line)',
               borderRadius: 22,
               padding: '24px 28px',
-              boxShadow: '0 25px 60px rgba(0,0,0,0.5)',
+              boxShadow: 'none',
               position: 'relative',
               maxHeight: '92vh',
               overflowY: 'auto',
@@ -550,7 +590,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                   borderRadius: 6,
                 }}
               >
-                ✕
+                <Icon name="close" size={18} />
               </button>
             </div>
 
@@ -649,6 +689,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                                   key={optIdx}
                                   type="button"
                                   onClick={() => {
+                                    recordQuestionTiming(q.id);
                                     setUserAnswers((prev) => ({ ...prev, [q.id]: opt }));
                                     handleStageTestAnswer(q.id, opt);
                                   }}
@@ -661,7 +702,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                                       ? '1.5px solid var(--accent)'
                                       : '1px solid var(--line)',
                                     background: isSelected
-                                      ? 'rgba(59, 130, 246, 0.12)'
+                                      ? 'var(--accent-subtle)'
                                       : 'var(--panel2)',
                                     color: isSelected ? 'var(--text)' : 'var(--text-secondary, var(--text))',
                                     cursor: 'pointer',
@@ -693,10 +734,16 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                             rows={3}
                             placeholder="Type your concise answer based on what you studied..."
                             value={userAnswers[q.id] || ''}
+                            onFocus={() => {
+                              testLastInteractionRef.current = Date.now();
+                            }}
                             onChange={(e) =>
                               setUserAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
                             }
-                            onBlur={(e) => handleStageTestAnswer(q.id, e.target.value)}
+                            onBlur={(e) => {
+                              recordQuestionTiming(q.id);
+                              handleStageTestAnswer(q.id, e.target.value);
+                            }}
                             style={{
                               width: '100%',
                               background: 'var(--panel2)',
@@ -712,6 +759,29 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                             }}
                           />
                         )}
+                        <QuestionTutorControls
+                          questionId={q.id}
+                          source="daily_task"
+                          subjectId={task?.subject_id}
+                          concept={task?.topic}
+                          showHintButton={adaptiveFeatures.hint}
+                          showConfidenceInput={
+                            adaptiveFeatures.plan || adaptiveFeatures.mastery || adaptiveFeatures.concepts
+                          }
+                          confidence={testConfidence[q.id]}
+                          onConfidenceChange={(val) =>
+                            setTestConfidence((prev) => {
+                              const next = { ...prev };
+                              if (val === undefined) delete next[q.id];
+                              else next[q.id] = val;
+                              return next;
+                            })
+                          }
+                          maxHintLevelUsed={testHintsUsed[q.id] || 0}
+                          onMaxHintLevelChange={(lvl) =>
+                            setTestHintsUsed((prev) => ({ ...prev, [q.id]: lvl }))
+                          }
+                        />
                       </div>
                     );
                   })}
@@ -766,8 +836,8 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                 {testResult.passed ? (
                   <div
                     style={{
-                      background: 'rgba(34, 197, 94, 0.1)',
-                      border: '1px solid rgba(34, 197, 94, 0.3)',
+                      background: 'var(--green-subtle)',
+                      border: '1px solid var(--success)',
                       borderRadius: 16,
                       padding: '20px 22px',
                       marginBottom: 20,
@@ -779,7 +849,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                         width: 44,
                         height: 44,
                         borderRadius: '50%',
-                        background: 'rgba(34, 197, 94, 0.2)',
+                        background: 'var(--green-subtle)',
                         color: 'var(--green)',
                         display: 'grid',
                         placeItems: 'center',
@@ -803,7 +873,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                           display: 'inline-flex',
                           alignItems: 'center',
                           gap: 6,
-                          background: 'rgba(34, 197, 94, 0.15)',
+                          background: 'var(--green-subtle)',
                           color: 'var(--green)',
                           padding: '4px 12px',
                           borderRadius: 20,
@@ -812,15 +882,15 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                         }}
                       >
                         <Icon name="flame" size={14} />
-                        <span>✦ +{testResult.earned_points} Daily Task</span>
+                        <span>+{testResult.earned_points} pts · Daily Task</span>
                       </div>
                     )}
                   </div>
                 ) : (
                   <div
                     style={{
-                      background: 'rgba(234, 153, 34, 0.1)',
-                      border: '1px solid rgba(234, 153, 34, 0.3)',
+                      background: 'var(--warning-subtle)',
+                      border: '1px solid var(--warning)',
                       borderRadius: 16,
                       padding: '20px 22px',
                       marginBottom: 20,
@@ -832,7 +902,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                         width: 44,
                         height: 44,
                         borderRadius: '50%',
-                        background: 'rgba(234, 153, 34, 0.2)',
+                        background: 'var(--warning-subtle)',
                         color: 'var(--warning)',
                         display: 'grid',
                         placeItems: 'center',
@@ -875,7 +945,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                           style={{
                             fontSize: 11,
                             padding: '3px 8px',
-                            background: 'rgba(234, 153, 34, 0.15)',
+                            background: 'var(--warning-subtle)',
                             color: 'var(--text)',
                             borderRadius: 6,
                           }}
@@ -897,7 +967,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                       key={r.question_id || i}
                       style={{
                         background: 'var(--panel3, var(--panel))',
-                        border: `1px solid ${r.is_correct ? 'rgba(34, 197, 94, 0.3)' : 'rgba(239, 68, 68, 0.3)'}`,
+                        border: `1px solid ${r.is_correct ? 'var(--success)' : 'var(--danger)'}`,
                         borderRadius: 12,
                         padding: '14px 16px',
                       }}
@@ -910,10 +980,10 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                           style={{
                             fontSize: 11,
                             fontWeight: 700,
-                            color: r.is_correct ? 'var(--green)' : 'var(--red, #ef4444)',
+                            color: r.is_correct ? 'var(--green)' : 'var(--danger)',
                           }}
                         >
-                          {r.is_correct ? '✓ Correct' : '✕ Incorrect'}
+                          {r.is_correct ? 'Correct' : 'Incorrect'}
                         </span>
                       </div>
                       <p style={{ margin: '0 0 10px', fontSize: 12, fontWeight: 500, color: 'var(--text)' }}>
@@ -921,7 +991,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                       </p>
                       <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>
                         Your Answer:{' '}
-                        <strong style={{ color: r.is_correct ? 'var(--green)' : 'var(--red, #ef4444)' }}>
+                        <strong style={{ color: r.is_correct ? 'var(--green)' : 'var(--danger)' }}>
                           {r.student_answer || 'No answer'}
                         </strong>
                       </div>
@@ -942,7 +1012,7 @@ export default function TaskCard({ initialTask, onTaskUpdated }: TaskCardProps) 
                             lineHeight: 1.4,
                           }}
                         >
-                          💡 <strong>Explanation:</strong> {r.explanation}
+                          <strong>Explanation:</strong> {r.explanation}
                         </div>
                       )}
                     </div>

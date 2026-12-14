@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.quiz import QuizSubmitAnswerItem
@@ -19,6 +19,10 @@ class ExamPracticeGenerateRequest(BaseModel):
     topic: Optional[str] = Field(None, description="Optional specific topic to practice")
     question_count: int = Field(default=10, ge=5, le=20, description="Target question count (5-20)")
     year: Optional[int] = Field(None, description="Optional exam year for PYQ practice")
+    concept_id: Optional[uuid.UUID] = Field(
+        default=None,
+        description="Optional syllabus concept UUID to focus generation when ENABLE_CONCEPT_TARGETED_PRACTICE is enabled",
+    )
 
 
 class ExamPracticeQuestionResponse(BaseModel):
@@ -41,6 +45,10 @@ class ExamPracticeQuestionResponse(BaseModel):
     exam_year: Optional[int] = None
     estimated_minutes: Optional[int] = None
     possible_points: int = Field(default=2, description="Possible XP points for this question")
+    question_source: Optional[Literal["bank", "generated"]] = Field(
+        default=None,
+        description="Question origin when bank serving is enabled ('bank' or 'generated'), else None",
+    )
 
 
 class ExamPracticeResponse(BaseModel):
@@ -61,6 +69,14 @@ class ExamPracticeResponse(BaseModel):
     question_count: int
     estimated_minutes: int
     created_at: datetime
+    concept_targeting: Literal["targeted", "fallback_module", "off"] = Field(
+        default="off",
+        description="Concept targeting status applied for this session: 'targeted', 'fallback_module', or 'off'",
+    )
+    question_source: Optional[Literal["bank", "generated", "mixed"]] = Field(
+        default=None,
+        description="Origin mix when ENABLE_BANK_SERVING is active: 'bank', 'generated', 'mixed', or None when off",
+    )
     questions: List[ExamPracticeQuestionResponse] = Field(default_factory=list)
 
 

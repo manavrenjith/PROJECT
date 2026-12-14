@@ -3,6 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { useApp } from '../store/AppContext';
 import { api, apiCache } from '../services/api';
 import { Icon } from './Icons';
+import Chip from './Chip';
+import Skeleton from './Skeleton';
+import { isDevDemoMode, getDevDemoNotifications } from '../mocks/demoDashboard';
 import type { NotificationItem, NotificationListResponse } from '../types';
 
 export default function NotificationPopover() {
@@ -13,19 +16,59 @@ export default function NotificationPopover() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const popoverRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const bellBtnRef = useRef<HTMLButtonElement>(null);
 
-  // Close on outside click
+  // Close on outside click or Escape, trap Tab inside popover
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (popoverRef.current && !popoverRef.current.contains(event.target as Node)) {
         setOpen(false);
       }
     }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setOpen(false);
+        bellBtnRef.current?.focus();
+        return;
+      }
+      if (event.key === 'Tab' && panelRef.current) {
+        const focusables = Array.from(
+          panelRef.current.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((el) => el.offsetParent !== null);
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+        if (event.shiftKey) {
+          if (active === first || !active || !panelRef.current.contains(active)) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (active === last || !active || !panelRef.current.contains(active)) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    }
+    let focusTimer: ReturnType<typeof setTimeout> | undefined;
     if (open) {
       document.addEventListener('mousedown', handleClickOutside);
+      document.addEventListener('keydown', handleKeyDown);
+      focusTimer = setTimeout(() => {
+        const first = panelRef.current?.querySelector<HTMLElement>(
+          'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        first?.focus();
+      }, 10);
     }
     return () => {
+      if (focusTimer) clearTimeout(focusTimer);
       document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
     };
   }, [open]);
 
@@ -46,6 +89,12 @@ export default function NotificationPopover() {
 
   // Initial load
   useEffect(() => {
+    if (import.meta.env.DEV && isDevDemoMode()) {
+      const demo = getDevDemoNotifications();
+      setNotifications(demo.items);
+      setUnreadCount(demo.unread_count);
+      return;
+    }
     if (!isAuthenticated) {
       setNotifications([]);
       setUnreadCount(0);
@@ -63,7 +112,9 @@ export default function NotificationPopover() {
   const handleToggle = () => {
     if (!open) {
       setOpen(true);
-      loadNotifications(notifications.length === 0);
+      if (!(import.meta.env.DEV && isDevDemoMode())) {
+        loadNotifications(notifications.length === 0);
+      }
     } else {
       setOpen(false);
     }
@@ -110,34 +161,38 @@ export default function NotificationPopover() {
   return (
     <div className="notification-wrapper" ref={popoverRef} style={{ position: 'relative' }}>
       <button
+        ref={bellBtnRef}
         type="button"
         className="icon-btn"
-        aria-label="Notifications"
+        aria-label={unreadCount > 0 ? `Alerts (${unreadCount} unread)` : 'Alerts'}
+        aria-expanded={open}
         onClick={handleToggle}
-        title="Notifications"
+        title="Alerts"
       >
         <Icon name="bell" size={17} />
-        {unreadCount > 0 && <i />}
+        {unreadCount > 0 && (
+          <span className="alerts-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>
+        )}
       </button>
 
       {open && (
         <div
+          ref={panelRef}
           className="notification-popover"
           style={{
             position: 'absolute',
-            top: 'calc(100% + 10px)',
+            top: 'calc(100% + 27px)',
             right: 0,
             width: 360,
             maxWidth: '90vw',
-            background: 'var(--panel)',
+            background: 'var(--surface)',
             border: '1px solid var(--line)',
-            borderRadius: 16,
-            boxShadow: '0 12px 36px rgba(0,0,0,0.22), 0 4px 12px rgba(0,0,0,0.12)',
+            borderRadius: 'var(--radius)',
+            boxShadow: 'var(--shadow-menu)',
             zIndex: 1000,
             overflow: 'hidden',
             display: 'flex',
             flexDirection: 'column',
-            backdropFilter: 'blur(20px)',
           }}
         >
           {/* Header */}
@@ -148,27 +203,14 @@ export default function NotificationPopover() {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              background: 'var(--bg-card)',
+              background: 'var(--surface)',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--text)' }}>
                 Notifications
               </span>
-              {unreadCount > 0 && (
-                <span
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 700,
-                    padding: '2px 7px',
-                    borderRadius: 10,
-                    background: 'var(--accent)',
-                    color: '#fff',
-                  }}
-                >
-                  {unreadCount} new
-                </span>
-              )}
+              {unreadCount > 0 && <Chip>{unreadCount} new</Chip>}
             </div>
             {unreadCount > 0 && (
               <button
@@ -177,7 +219,7 @@ export default function NotificationPopover() {
                 style={{
                   background: 'none',
                   border: 'none',
-                  color: 'var(--blue)',
+                  color: 'var(--ink)',
                   fontSize: 12,
                   fontWeight: 600,
                   cursor: 'pointer',
@@ -198,29 +240,9 @@ export default function NotificationPopover() {
             }}
           >
             {loading ? (
-              <div
-                style={{
-                  padding: '30px 20px',
-                  textAlign: 'center',
-                  color: 'var(--muted)',
-                  fontSize: 13,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 8,
-                }}
-              >
-                <div
-                  style={{
-                    width: 16,
-                    height: 16,
-                    borderRadius: '50%',
-                    border: '2px solid var(--line)',
-                    borderTopColor: 'var(--accent)',
-                    animation: 'spin 0.8s linear infinite',
-                  }}
-                />
-                <span>Loading notifications...</span>
+              <div style={{ padding: 16, display: 'grid', gap: 12 }} aria-busy="true">
+                <Skeleton width="100%" height={44} />
+                <Skeleton width="100%" height={44} />
               </div>
             ) : notifications.length === 0 ? (
               <div
@@ -266,19 +288,19 @@ export default function NotificationPopover() {
                       alignItems: 'flex-start',
                       gap: 12,
                       cursor: 'pointer',
-                      borderBottom: '1px solid var(--line-light, rgba(255,255,255,0.04))',
+                      borderBottom: '1px solid var(--line)',
                       background: item.is_read
                         ? 'transparent'
-                        : 'var(--accent-glow, rgba(0, 113, 227, 0.06))',
+                        : 'var(--tint)',
                       transition: 'background 0.15s ease',
                     }}
                     onMouseEnter={(e) => {
-                      e.currentTarget.style.background = 'var(--line-light, rgba(255,255,255,0.06))';
+                      e.currentTarget.style.background = 'var(--bg)';
                     }}
                     onMouseLeave={(e) => {
                       e.currentTarget.style.background = item.is_read
                         ? 'transparent'
-                        : 'var(--accent-glow, rgba(0, 113, 227, 0.06))';
+                        : 'var(--tint)';
                     }}
                   >
                     {/* Icon */}
@@ -291,15 +313,13 @@ export default function NotificationPopover() {
                         placeItems: 'center',
                         flexShrink: 0,
                         background: isBadge
-                          ? 'rgba(245, 158, 11, 0.15)'
-                          : isDaily
-                          ? 'rgba(0, 113, 227, 0.15)'
-                          : 'rgba(255, 255, 255, 0.08)',
-                        color: isBadge ? '#f59e0b' : isDaily ? 'var(--blue)' : 'var(--text)',
+                          ? 'var(--warning-subtle)'
+                          : 'var(--bg)',
+                        color: isBadge ? 'var(--warning)' : 'var(--ink)',
                       }}
                     >
                       <Icon
-                        name={isBadge ? 'award' : isDaily ? 'checkCircle' : 'bell'}
+                        name={isBadge ? 'award' : isDaily ? 'check' : 'bell'}
                         size={17}
                       />
                     </div>
@@ -309,29 +329,32 @@ export default function NotificationPopover() {
                       <div
                         style={{
                           display: 'flex',
-                          alignItems: 'center',
+                          alignItems: 'flex-start',
                           justifyContent: 'space-between',
                           marginBottom: 3,
-                          gap: 6,
+                          gap: 8,
                         }}
                       >
                         <span
                           style={{
                             fontWeight: item.is_read ? 600 : 700,
                             fontSize: 13,
-                            color: 'var(--text)',
+                            color: 'var(--ink)',
+                            display: '-webkit-box',
+                            WebkitLineClamp: 2,
+                            WebkitBoxOrient: 'vertical',
                             overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
+                            lineHeight: 1.35,
                           }}
                         >
                           {item.title}
                         </span>
                         <span
                           style={{
-                            fontSize: 11,
+                            fontSize: 12,
                             color: 'var(--muted)',
                             flexShrink: 0,
+                            lineHeight: 1.35,
                           }}
                         >
                           {formatTime(item.created_at)}
@@ -360,7 +383,7 @@ export default function NotificationPopover() {
                           width: 7,
                           height: 7,
                           borderRadius: '50%',
-                          background: 'var(--accent)',
+                          background: 'var(--ink)',
                           flexShrink: 0,
                           marginTop: 6,
                         }}

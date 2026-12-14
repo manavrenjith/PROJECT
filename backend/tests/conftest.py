@@ -9,6 +9,9 @@ os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///:memory:"
 os.environ["JWT_SECRET_KEY"] = "test-secret-key-for-unit-testing-32-chars-long"
 os.environ["QDRANT_URL"] = ""
 os.environ["QDRANT_API_KEY"] = ""
+os.environ["LLM_PROVIDER"] = "gemini"
+os.environ["GEMINI_API_KEY"] = ""
+os.environ["GROQ_API_KEY"] = ""
 
 from app.core.config import get_settings  # noqa: E402
 get_settings.cache_clear()
@@ -27,6 +30,9 @@ def pytest_configure(config):
     os.environ["JWT_SECRET_KEY"] = "test-secret-key-for-unit-testing-32-chars-long"
     os.environ["QDRANT_URL"] = ""
     os.environ["QDRANT_API_KEY"] = ""
+    os.environ["LLM_PROVIDER"] = "gemini"
+    os.environ["GEMINI_API_KEY"] = ""
+    os.environ["GROQ_API_KEY"] = ""
     get_settings.cache_clear()
 
 
@@ -54,6 +60,16 @@ async def init_test_db():
     try:
         bm25 = get_bm25_service()
         bm25.clear()
+    except Exception:
+        pass
+
+    # Reset in-memory gamification singleton cache after dropping DB tables
+    try:
+        from app.services.gamification import get_gamification_service
+
+        gamification = get_gamification_service()
+        gamification._badges_seeded = False
+        gamification._badges_cache.clear()
     except Exception:
         pass
 

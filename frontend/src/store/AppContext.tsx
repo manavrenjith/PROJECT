@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api, apiCache, invalidateAppCaches } from '../services/api';
+import { api, apiCache, invalidateAppCaches, IS_MOCK_API } from '../services/api';
+import { resetAdaptiveFeatureCache } from '../services/adaptiveFeatures';
 import { authStorage } from '../services/auth';
+import { isDevDemoMode, getDevDemoUser } from '../mocks/demoDashboard';
 import type { Theme, User } from '../types';
 
 type AppContextValue = {
@@ -30,21 +32,42 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<Theme>(() => {
-    const saved = (localStorage.getItem('ktu-theme') as Theme) || 'dark';
-    if (typeof document !== 'undefined') {
-      document.documentElement.dataset.theme = saved;
+    const saved = localStorage.getItem('ktu-theme');
+    let initial: Theme;
+    if (saved === 'light' || saved === 'dark') {
+      initial = saved;
+    } else {
+      const prefersDark =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-color-scheme: dark)').matches;
+      initial = prefersDark ? 'dark' : 'light';
     }
-    return saved;
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.theme = initial;
+    }
+    return initial;
   });
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [semester, setSemester] = useState('S7 CSE');
-  const [points, setPoints] = useState(0);
+  const [sidebarOpen, setSidebarOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth > 720 : true
+  );
+  const demoUser = import.meta.env.DEV && isDevDemoMode() ? getDevDemoUser() : null;
+  const [semester, setSemester] = useState(() =>
+    demoUser ? `${demoUser.active_semester} ${demoUser.branch || 'CSE'}` : 'S7 CSE'
+  );
+  const [points, setPoints] = useState(() => {
+    if (demoUser) return demoUser.total_points ?? 0;
+    const cached = authStorage.getToken() ? authStorage.getUser() : null;
+    return typeof cached?.total_points === 'number' ? cached.total_points : 0;
+  });
   const [user, setUser] = useState<User | null>(() => {
+    if (demoUser) return demoUser;
     const token = authStorage.getToken();
     if (!token) return null;
     return authStorage.getUser();
   });
   const [authLoading, setAuthLoading] = useState(() => {
+    if (demoUser) return false;
     const token = authStorage.getToken();
     const cachedUser = authStorage.getUser();
     return Boolean(token && !cachedUser);
@@ -73,6 +96,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let canceled = false;
     async function restoreSession() {
+      if (demoUser) {
+        if (!canceled) {
+          setUser(demoUser);
+          setSemester(`${demoUser.active_semester} ${demoUser.branch || 'CSE'}`);
+          setPoints(demoUser.total_points ?? 0);
+          setAuthLoading(false);
+        }
+        return;
+      }
+      if (IS_MOCK_API) {
+        try {
+          const mockUser = await api.auth.me();
+          if (!canceled) {
+            setUser(mockUser);
+            setSemester(`${mockUser.active_semester} ${mockUser.branch || 'CSE'}`);
+            setPoints(mockUser.total_points || 0);
+          }
+        } finally {
+          if (!canceled) setAuthLoading(false);
+        }
+        return;
+      }
       const token = authStorage.getToken();
       if (!token) {
         setAuthLoading(false);
@@ -83,8 +128,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const cachedUser = authStorage.getUser();
       if (cachedUser) {
         setUser(cachedUser);
-        const semDisplay = cachedUser.active_semester.includes('CSE')
-          ? cachedUser.active_semester
+        const semDisplay = (cachedUser.active_semester || 'S7').includes('CSE')
+          ? cachedUser.active_semester || 'S7'
           : `${cachedUser.active_semester} ${cachedUser.branch || 'CSE'}`;
         setSemester(semDisplay);
         if (typeof cachedUser.total_points === 'number') {
@@ -97,14 +142,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       try {
         const currentUser = await api.auth.me();
         if (canceled) return;
-        setUser(currentUser);
-        authStorage.setUser(currentUser);
-        const semDisplay = currentUser.active_semester.includes('CSE')
-          ? currentUser.active_semester
-          : `${currentUser.active_semester} ${currentUser.branch || 'CSE'}`;
-        setSemester(semDisplay);
-        if (typeof currentUser.total_points === 'number') {
-          setPoints(currentUser.total_points);
+        if (currentUser && typeof currentUser === 'object' && currentUser.id && currentUser.username) {
+          setUser(currentUser);
+          authStorage.setUser(currentUser);
+          const semDisplay = (currentUser.active_semester || 'S7').includes('CSE')
+            ? currentUser.active_semester
+            : `${currentUser.active_semester || 'S7'} ${currentUser.branch || 'CSE'}`;
+          setSemester(semDisplay);
+          if (typeof currentUser.total_points === 'number') {
+            setPoints(currentUser.total_points);
+          }
         }
       } catch (err: unknown) {
         if (canceled) return;
@@ -137,6 +184,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const login = async (identifier: string, password: string) => {
     apiCache.clear();
+    resetAdaptiveFeatureCache();
     const res = await api.auth.login({ username_or_email: identifier, password });
     authStorage.setToken(res.access_token);
     authStorage.setUser(res.user);
@@ -153,6 +201,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const register = async (username: string, email: string, password: string) => {
     apiCache.clear();
+    resetAdaptiveFeatureCache();
     const res = await api.auth.register({ username, email, password });
     authStorage.setToken(res.access_token);
     authStorage.setUser(res.user);
@@ -167,6 +216,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const logout = () => {
     apiCache.clear();
+    resetAdaptiveFeatureCache();
     authStorage.clearToken();
     setUser(null);
     setPoints(0);
