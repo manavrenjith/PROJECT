@@ -15,16 +15,24 @@ import type {
   User,
 } from '../types';
 
+export function getDevDemoScenario(): 'new' | 'prepared' | null {
+  if (!import.meta.env.DEV || typeof window === 'undefined') return null;
+  const val = new URLSearchParams(window.location.search).get('scenario');
+  if (val === 'new' || val === 'prepared') return val;
+  return null;
+}
+
 export function getDevDemoUser(): User {
+  const isNew = getDevDemoScenario() === 'new' || isDevDemoEmptyState();
   return {
     id: 'u-1',
     username: 'Aarav',
     email: 'aarav@ktu.edu.in',
     role: 'student',
-    active_semester: 'S7',
+    active_semester: 'S3',
     branch: 'CSE',
-    total_points: 420,
-    current_streak: 6,
+    total_points: isNew ? 0 : 420,
+    current_streak: isNew ? 0 : 6,
     is_active: true,
     created_at: '2026-01-15T00:00:00Z',
   };
@@ -36,8 +44,8 @@ export function getDevDemoNotifications(): NotificationListResponse {
     items: [
       {
         id: 'n-1',
-        title: 'Weak topic flagged: Arc Consistency (AC-3)',
-        message: 'Accuracy dropped to 42% in your latest CST401 practice.',
+        title: 'Weak topic flagged: AVL Tree Rotations',
+        message: 'Accuracy dropped to 42% in your latest CST201 practice.',
         type: 'weak_topic',
         is_read: false,
         created_at: new Date(now - 1800 * 1000).toISOString(),
@@ -46,7 +54,7 @@ export function getDevDemoNotifications(): NotificationListResponse {
       {
         id: 'n-2',
         title: '6-day study streak reached',
-        message: 'Keep practicing today to maintain your S7 CSE streak.',
+        message: 'Keep practicing today to maintain your S3 CSE streak.',
         type: 'streak',
         is_read: false,
         created_at: new Date(now - 3600 * 1000 * 5).toISOString(),
@@ -54,7 +62,7 @@ export function getDevDemoNotifications(): NotificationListResponse {
       },
       {
         id: 'n-3',
-        title: 'CST401 May 2024 paper indexed',
+        title: 'CST201 May 2024 paper indexed',
         message: 'New previous year questions are available in PYQs.',
         type: 'system',
         is_read: true,
@@ -134,14 +142,14 @@ function isoDaysFromToday(days: number): string {
 }
 
 export function getDevDemoData(): DevDemoData {
-  const empty = isDevDemoEmptyState();
+  const empty = isDevDemoEmptyState() || getDevDemoScenario() === 'new';
 
   const subjects: SubjectProgressItem[] = empty ? [] : [
     {
-      subject_id: 'demo-cst401',
-      subject_code: 'CST401',
-      subject_name: 'Artificial Intelligence',
-      semester: 'S7',
+      subject_id: 'demo-cst201',
+      subject_code: 'CST201',
+      subject_name: 'Data Structures',
+      semester: 'S3',
       branch: 'CSE',
       status: 'ACTIVE',
       topics_studied: 21,
@@ -155,10 +163,10 @@ export function getDevDemoData(): DevDemoData {
       mastery_percentage: 70,
     },
     {
-      subject_id: 'demo-mcn401',
-      subject_code: 'MCN401',
-      subject_name: 'Industrial Safety Engineering',
-      semester: 'S7',
+      subject_id: 'demo-cst203',
+      subject_code: 'CST203',
+      subject_name: 'Logic System Design',
+      semester: 'S3',
       branch: 'CSE',
       status: 'ACTIVE',
       topics_studied: 20,
@@ -172,10 +180,10 @@ export function getDevDemoData(): DevDemoData {
       mastery_percentage: 67,
     },
     {
-      subject_id: 'demo-cet415',
-      subject_code: 'CET415',
-      subject_name: 'Environmental Impact Assessment',
-      semester: 'S7',
+      subject_id: 'demo-cst205',
+      subject_code: 'CST205',
+      subject_name: 'Object Oriented Programming',
+      semester: 'S3',
       branch: 'CSE',
       status: 'ACTIVE',
       topics_studied: 20,
@@ -189,10 +197,10 @@ export function getDevDemoData(): DevDemoData {
       mastery_percentage: 67,
     },
     {
-      subject_id: 'demo-csl411',
-      subject_code: 'CSL411',
-      subject_name: 'Compiler Lab',
-      semester: 'S7',
+      subject_id: 'demo-csl201',
+      subject_code: 'CSL201',
+      subject_name: 'Data Structures Lab',
+      semester: 'S3',
       branch: 'CSE',
       status: 'ACTIVE',
       topics_studied: 23,
@@ -233,12 +241,12 @@ export function getDevDemoData(): DevDemoData {
         pyqs_completed: 9,
         average_quiz_percentage: 71,
         weak_topics_count: 4,
-        recommendations: ['Review Constraint Satisfaction Problems in CST401'],
+        recommendations: ['Review AVL Tree Rotations in CST201'],
         overall_mastery_percentage: 71,
       };
 
   const summary: DashboardSummaryResponse = {
-    active_semester: 'S7',
+    active_semester: 'S3',
     branch: 'CSE',
     overview,
     active_subjects: subjects,
@@ -250,10 +258,10 @@ export function getDevDemoData(): DevDemoData {
             id: 'demo-act-1',
             activity_type: 'CHAT_QUERY',
             source: 'AI Assistant',
-            subject_code: 'CST401',
-            subject_name: 'Artificial Intelligence',
+            subject_code: 'CST201',
+            subject_name: 'Data Structures',
             module: 'Module 3',
-            topic: 'Constraint Satisfaction Problems',
+            topic: 'AVL Tree Rotations',
             created_at: new Date().toISOString(),
           },
         ],
@@ -266,31 +274,31 @@ export function getDevDemoData(): DevDemoData {
     : [
       {
         id: 'wt-1',
-        topic: 'Arc Consistency & Backtracking',
-        subject_code: 'CST401',
+        topic: 'AVL Tree Rotations',
+        subject_code: 'CST201',
         mastery: 28,
-        to: '/practice?topic=Arc%20Consistency%20%26%20Backtracking',
+        to: '/practice?topic=AVL%20Tree%20Rotations',
       },
       {
         id: 'wt-2',
-        topic: 'HAZOP Study & Risk Matrix',
-        subject_code: 'MCN401',
+        topic: 'Karnaugh Map Minimization',
+        subject_code: 'CST203',
         mastery: 36,
-        to: '/practice?topic=HAZOP%20Study%20%26%20Risk%20Matrix',
+        to: '/practice?topic=Karnaugh%20Map%20Minimization',
       },
       {
         id: 'wt-3',
-        topic: 'Alpha-Beta Pruning',
-        subject_code: 'CST401',
+        topic: 'Dijkstra Shortest Path',
+        subject_code: 'CST201',
         mastery: 44,
-        to: '/practice?topic=Alpha-Beta%20Pruning',
+        to: '/practice?topic=Dijkstra%20Shortest%20Path',
       },
       {
         id: 'wt-4',
-        topic: 'EIA Screening & Scoping',
-        subject_code: 'CET415',
+        topic: 'Polymorphism & Interfaces',
+        subject_code: 'CST205',
         mastery: 52,
-        to: '/practice?topic=EIA%20Screening%20%26%20Scoping',
+        to: '/practice?topic=Polymorphism%20%26%20Interfaces',
       },
     ];
 
@@ -315,22 +323,22 @@ export function getDevDemoData(): DevDemoData {
   const examDatesBySubjectId: Record<string, string> = empty
     ? {}
     : {
-      'demo-cst401': isoDaysFromToday(12),
-      'demo-csl411': isoDaysFromToday(30),
+      'demo-cst201': isoDaysFromToday(12),
+      'demo-csl201': isoDaysFromToday(30),
     };
 
   const nextTopicBySubjectId: Record<string, string> = {
-    'demo-cst401': 'Constraint Satisfaction Problems',
-    'demo-mcn401': 'Hazard Identification & Control',
-    'demo-cet415': 'Environmental Management Plan',
-    'demo-csl411': 'Intermediate Code Generation',
+    'demo-cst201': 'AVL Tree Rotations',
+    'demo-cst203': 'Karnaugh Map Minimization',
+    'demo-cst205': 'Polymorphism & Interfaces',
+    'demo-csl201': 'Binary Search Tree Lab',
   };
 
   return {
     summary,
     overview,
     subjects,
-    examCountdown: empty ? null : { days: 12, label: 'CST401 exam' },
+    examCountdown: empty ? null : { days: 12, label: 'CST201 exam' },
     examDatesBySubjectId,
     weakTopics,
     dailyActivity,

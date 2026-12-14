@@ -8,6 +8,7 @@ import AuthModal from '../components/AuthModal';
 import PointHistoryModal from '../components/PointHistoryModal';
 import NotificationPopover from '../components/NotificationPopover';
 import { useAdaptiveFeatures } from '../hooks/useAdaptiveFeatures';
+import { isDevDemoMode } from '../mocks/demoDashboard';
 import { IS_MOCK_API } from '../services/api';
 
 const nav = [
@@ -35,7 +36,11 @@ function preloadRoute(to: string) {
 export default function AppShell({ children }: { children: ReactNode }) {
   const { theme, toggleTheme, sidebarOpen, setSidebarOpen, semester, user, isAuthenticated, authLoading, setAuthModalOpen, needsCourseSetup, points, setPointHistoryOpen } = useApp();
   const adaptiveFlags = useAdaptiveFeatures({ probeRead: true });
-  const showAdaptiveNav = adaptiveFlags.mastery || adaptiveFlags.plan || adaptiveFlags.concepts;
+  const showAdaptiveNav =
+    adaptiveFlags.mastery ||
+    adaptiveFlags.plan ||
+    adaptiveFlags.concepts ||
+    (import.meta.env.DEV && isDevDemoMode());
   const navigate = useNavigate();
   const location = useLocation();
   const isAssistant = location.pathname === '/assistant';

@@ -20,9 +20,9 @@ import type {
 
 export type MockScenarioId = 'ok' | 'insufficient_evidence' | 'no_weights' | 'fallback';
 
-const MOCK_SUBJECT_ID = 'demo-subj-cst401';
-const MOCK_SUBJECT_CODE = 'CST401';
-const MOCK_SUBJECT_NAME = 'Artificial Intelligence (Synthetic Demo)';
+const MOCK_SUBJECT_ID = 'demo-cst201';
+const MOCK_SUBJECT_CODE = 'CST201';
+const MOCK_SUBJECT_NAME = 'Data Structures (Synthetic Demo)';
 
 let currentScenario: MockScenarioId = 'ok';
 let mockHintGroundedMode = true;
@@ -51,7 +51,7 @@ export function getMockUser(): User {
     email: 'demo_student@demo.padam.invalid',
     role: 'student',
     branch: 'CSE',
-    active_semester: 'S7',
+    active_semester: 'S3',
     total_points: 245,
     current_streak: 5,
     is_active: true,
@@ -67,7 +67,7 @@ export function getMockSubjects(): { items: AcademicSubject[]; total: number } {
         code: MOCK_SUBJECT_CODE,
         name: MOCK_SUBJECT_NAME,
         branch: 'CSE',
-        semester: 'S7',
+        semester: 'S3',
         description: 'Synthetic mock subject for offline UI demo.',
         document_count: 3,
         created_at: '2026-11-01T09:00:00Z',

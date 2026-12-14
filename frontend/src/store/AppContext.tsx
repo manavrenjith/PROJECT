@@ -95,6 +95,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (sp.get('scenario') === 'new' || sp.get('no_subject') === '1') {
           return null;
         }
+        const rawDemo = localStorage.getItem('ktu-active-subject');
+        if (!rawDemo) {
+          return { id: 'demo-cst201', code: 'CST201', name: 'Data Structures' };
+        }
       }
       const raw = localStorage.getItem('ktu-active-subject');
       if (raw) {

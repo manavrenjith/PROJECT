@@ -9,6 +9,14 @@ import { useApp } from '../store/AppContext';
 import { useAdaptiveFeatures } from '../hooks/useAdaptiveFeatures';
 import { api, IS_MOCK_API } from '../services/api';
 import { isNotFoundError } from '../services/adaptiveFeatures';
+import { isDevDemoMode, getDevDemoScenario, getDevDemoData } from '../mocks/demoDashboard';
+import {
+  getMockSubjects,
+  getMockMasterySummary,
+  getMockAdaptivePlan,
+  getMockAdaptiveConcepts,
+  setMockScenario,
+} from '../mocks/adaptiveFixtures';
 import { readStoredExamDate, writeStoredExamDate } from '../utils/examDateStorage';
 import { buildPracticeSearchParams } from '../utils/practiceLink';
 import type {
@@ -47,6 +55,29 @@ export default function AdaptiveStudy() {
 
   useEffect(() => {
     let cancelled = false;
+    if (import.meta.env.DEV && isDevDemoMode()) {
+      const demo = getDevDemoData();
+      const demoList: AcademicSubject[] = demo.subjects.length
+        ? demo.subjects.map((s) => ({
+            id: s.subject_id,
+            code: s.subject_code,
+            name: s.subject_name,
+            branch: s.branch || 'CSE',
+            semester: s.semester || 'S3',
+            description: null,
+            document_count: 3,
+            created_at: '2026-01-15T00:00:00Z',
+            updated_at: '2026-01-15T00:00:00Z',
+          }))
+        : getMockSubjects().items;
+      setSubjects(demoList);
+      if (activeSubject?.id && demoList.some((s) => s.id === activeSubject.id)) {
+        setSelectedSubjectId(activeSubject.id);
+      } else if (demoList.length > 0 && !selectedSubjectId) {
+        setSelectedSubjectId(demoList[0].id);
+      }
+      return;
+    }
     api.academic
       .getSubjects()
       .then((res) => {
@@ -77,6 +108,17 @@ export default function AdaptiveStudy() {
   useEffect(() => {
     if (!selectedSubjectId) return;
     let cancelled = false;
+
+    if (import.meta.env.DEV && isDevDemoMode()) {
+      const sc = getDevDemoScenario();
+      const targetMock = sc === 'new' ? 'insufficient_evidence' : 'ok';
+      setMockScenario(targetMock);
+      setMockScenarioState(targetMock);
+      setMastery(getMockMasterySummary(selectedSubjectId, storedExamDate));
+      setPlan(getMockAdaptivePlan(selectedSubjectId, minutesBudget, storedExamDate));
+      setConceptsData(getMockAdaptiveConcepts(selectedSubjectId, storedExamDate));
+      return;
+    }
 
     if (features.mastery) {
       setMasteryLoading(true);
@@ -182,7 +224,8 @@ export default function AdaptiveStudy() {
     setMockScenarioState(next);
   }
 
-  const anyEnabled = features.mastery || features.plan || features.concepts;
+  const demoAdaptiveActive = import.meta.env.DEV && isDevDemoMode();
+  const anyEnabled = features.mastery || features.plan || features.concepts || demoAdaptiveActive;
 
   return (
     <div className="adaptive-page">
@@ -241,7 +284,7 @@ export default function AdaptiveStudy() {
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
-          {features.mastery && (
+          {(features.mastery || demoAdaptiveActive) && (
             <MasteryDashboardPanel
               summary={mastery}
               loading={masteryLoading}
@@ -252,7 +295,7 @@ export default function AdaptiveStudy() {
             />
           )}
 
-          {features.plan && (
+          {(features.plan || demoAdaptiveActive) && (
             <TodaysPlanPanel
               plan={plan}
               loading={planLoading}
@@ -265,7 +308,7 @@ export default function AdaptiveStudy() {
             />
           )}
 
-          {features.concepts && (
+          {(features.concepts || demoAdaptiveActive) && (
             <ConceptMapPanel
               data={conceptsData}
               loading={conceptsLoading}
