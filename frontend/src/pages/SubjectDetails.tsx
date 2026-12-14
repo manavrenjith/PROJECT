@@ -9,7 +9,13 @@ import EmptyState from '../components/EmptyState';
 import ErrorState from '../components/ErrorState';
 import { api, apiCache } from '../services/api';
 import { useSubject } from '../hooks/useSubject';
-import { isDevDemoMode, getDevDemoSubjectDetail } from '../mocks/demoDashboard';
+import {
+  isDevDemoMode,
+  isDevDemoLoadingState,
+  isDevDemoEmptyState,
+  isDevDemoErrorState,
+  getDevDemoSubjectDetail,
+} from '../mocks/demoDashboard';
 import type { AcademicSubject, AcademicDocument, SubjectDetail } from '../types';
 
 export default function SubjectDetails() {
@@ -17,7 +23,11 @@ export default function SubjectDetails() {
   const navigate = useNavigate();
 
   const demoEnabled = import.meta.env.DEV && isDevDemoMode();
-  const demoDetail = demoEnabled ? getDevDemoSubjectDetail() : null;
+  const demoLoading = import.meta.env.DEV && isDevDemoLoadingState();
+  const demoError = import.meta.env.DEV && isDevDemoErrorState();
+  const demoEmpty = import.meta.env.DEV && isDevDemoEmptyState();
+  const demoDetail =
+    demoEnabled && !demoLoading && !demoError ? getDevDemoSubjectDetail() : null;
   const { subject: hookedSubject, loading: subjectLoading, error: subjectError } = useSubject(
     demoEnabled ? undefined : id
   );
@@ -30,14 +40,16 @@ export default function SubjectDetails() {
   const cachedProgress = id ? apiCache.peek<SubjectDetail>(`progress_subject_${id}`) : null;
 
   const subject = demoDetail?.subject || hookedSubject;
-  const [loading, setLoading] = useState(!demoDetail && !hookedSubject);
+  const [loading, setLoading] = useState(demoLoading || (!demoError && !demoDetail && !hookedSubject));
   const [documents, setDocuments] = useState<AcademicDocument[]>(
-    demoDetail?.documents || cachedDocs?.items || []
+    demoEmpty || demoLoading || demoError ? [] : demoDetail?.documents || cachedDocs?.items || []
   );
   const [progressDetail, setProgressDetail] = useState<SubjectDetail | null>(
-    demoDetail?.detail || cachedProgress || null
+    demoEmpty || demoLoading || demoError ? null : demoDetail?.detail || cachedProgress || null
   );
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(
+    demoError ? "Couldn't load subject details." : null
+  );
 
   useEffect(() => {
     if (demoEnabled) return;
@@ -70,6 +82,7 @@ export default function SubjectDetails() {
 
   // Real modules only: from subject.modules (if provided) or progressDetail.topics grouped by module
   const realModules = useMemo(() => {
+    if (demoEmpty) return [];
     const rawMods = (subject as (AcademicSubject & { modules?: Array<{ module?: string; title?: string; topics?: string[] }> }) | null)?.modules;
     if (Array.isArray(rawMods) && rawMods.length > 0) {
       return rawMods.map((m, idx) => {
@@ -104,9 +117,9 @@ export default function SubjectDetails() {
     }
 
     return [];
-  }, [subject, progressDetail]);
+  }, [subject, progressDetail, demoEmpty]);
 
-  if ((loading || subjectLoading) && !subject) {
+  if (demoLoading || ((loading || subjectLoading) && !subject && !demoError)) {
     return (
       <Page>
         <LoadingState message="Loading subject..." subtext="Retrieving course modules and documents" />

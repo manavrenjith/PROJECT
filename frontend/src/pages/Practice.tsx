@@ -1648,7 +1648,6 @@ export default function Practice() {
                   year: 'numeric',
                 });
                 const titleText = `${item.subject_code ? `${item.subject_code} — ` : ''}${item.title}`;
-                const metaText = `${formatHistoryMode(item.mode, item.source_type)} · ${item.question_count} questions · ${formattedDate}`;
                 return (
                   <div key={item.id} className="history-row">
                     <div className="history-icon">
@@ -1658,7 +1657,10 @@ export default function Practice() {
                       <div className="history-title" title={titleText}>
                         {titleText}
                       </div>
-                      <div className="history-meta">{metaText}</div>
+                      <div className="history-meta">
+                        {formatHistoryMode(item.mode, item.source_type)} · {item.question_count} questions ·{' '}
+                        <span style={{ whiteSpace: 'nowrap' }}>{formattedDate}</span>
+                      </div>
                     </div>
                     <div className="history-score">
                       {item.percentage !== null && item.percentage !== undefined ? (

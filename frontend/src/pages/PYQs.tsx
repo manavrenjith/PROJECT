@@ -10,6 +10,7 @@ import LoadingState from '../components/LoadingState';
 import EmptyState from '../components/EmptyState';
 import ErrorState from '../components/ErrorState';
 import { api } from '../services/api';
+import { isDevDemoEmptyState } from '../mocks/demoDashboard';
 import type { AcademicDocument, AcademicSubject } from '../types';
 import {
   parsePaperMetadata,
@@ -35,15 +36,34 @@ export default function PYQs() {
   const navigate = useNavigate();
   const { semester: userSemester } = useApp();
 
-  const [loading, setLoading] = useState(true);
+  const demoEmpty = import.meta.env.DEV && isDevDemoEmptyState();
+  const [loading, setLoading] = useState(!demoEmpty);
   const [error, setError] = useState<string | null>(null);
   const [subjectsWithPyqs, setSubjectsWithPyqs] = useState<SubjectWithPYQ[]>([]);
   const [allPapers, setAllPapers] = useState<ParsedPaper[]>([]);
   const [search, setSearch] = useState('');
+  const [isNarrowSearch, setIsNarrowSearch] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+  );
 
   useEffect(() => {
-    loadData();
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const onChange = (e: MediaQueryListEvent) => setIsNarrowSearch(e.matches);
+    setIsNarrowSearch(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
   }, []);
+
+  useEffect(() => {
+    if (demoEmpty) {
+      setLoading(false);
+      setAllPapers([]);
+      setSubjectsWithPyqs([]);
+      return;
+    }
+    loadData();
+  }, [demoEmpty]);
 
   async function loadData() {
     setLoading(true);
@@ -207,7 +227,7 @@ export default function PYQs() {
       <PageHeader
         title="Previous Year Question Papers"
         description="KTU 2019 scheme · Regular and supplementary papers"
-        actions={<Chip>{headerStats}</Chip>}
+        actions={allPapers.length > 0 ? <Chip>{headerStats}</Chip> : undefined}
       />
 
       {error ? (
@@ -221,7 +241,11 @@ export default function PYQs() {
               <input
                 id="pyq-subject-search-input"
                 type="text"
-                placeholder="Search subjects by name or code (e.g., CST401, Artificial Intelligence)..."
+                placeholder={
+                  isNarrowSearch
+                    ? 'Search by subject or code'
+                    : 'Search subjects by name or code (e.g., CST401, Artificial Intelligence)...'
+                }
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pyq-search-input"
@@ -314,14 +338,14 @@ export default function PYQs() {
         </div>
       ) : (
         <EmptyState
-          icon="search"
-          title="No Matching Subjects Found"
+          icon={search ? 'search' : 'pyqs'}
+          title={search ? 'No matching subjects' : 'No papers available yet'}
           description={
             search
-              ? `No KTU subjects matched "${search}". Try searching by subject code or another title keyword.`
-              : 'No subjects with question papers are available at this time.'
+              ? `No subjects match "${search}".`
+              : "Previous year question papers haven't been added yet."
           }
-          actionText={search ? 'Clear Search' : undefined}
+          actionText={search ? 'Clear search' : undefined}
           onAction={search ? () => setSearch('') : undefined}
         />
       )}

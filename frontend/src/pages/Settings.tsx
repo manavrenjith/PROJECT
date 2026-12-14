@@ -38,7 +38,11 @@ export default function Settings() {
                 <div className="settings-row-label">
                   {user?.username || (isAuthenticated ? 'Student' : 'Guest Student')}
                 </div>
-                <div className="settings-row-desc">KTU · Computer Science &amp; Engineering</div>
+                <div className="settings-row-desc settings-profile-branch">
+                  <span>KTU</span>
+                  <span className="settings-profile-dot" aria-hidden="true"> · </span>
+                  <span>Computer Science &amp; Engineering</span>
+                </div>
               </div>
             </div>
           </div>
