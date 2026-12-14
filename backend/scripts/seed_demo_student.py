@@ -371,11 +371,228 @@ async def seed_demo_students(
     }
 
 
-async def _async_main(count: int, subject_code: str, seed: int) -> Dict[str, object]:
-    async with async_session_factory() as session:
-        summary = await seed_demo_students(
-            session, count=count, subject_code=subject_code, seed=seed
+async def _ensure_demo_user_with_profile(
+    session: AsyncSession,
+    *,
+    username: str,
+    branch: str,
+    semester: str,
+) -> User:
+    email = f"{username}{DEMO_EMAIL_SUFFIX}"
+    user = (
+        await session.execute(select(User).where(User.email == email))
+    ).scalar_one_or_none()
+    if user is None:
+        user = User(
+            username=username,
+            email=email,
+            password_hash=hash_password(DEMO_USER_PASSWORD),
+            role="student",
+            is_active=True,
+            is_verified=True,
         )
+        session.add(user)
+        await session.flush()
+        session.add(
+            StudentProfile(
+                user_id=user.id,
+                branch=branch,
+                active_semester=semester,
+                total_points=0,
+                current_streak=0,
+            )
+        )
+        await session.flush()
+    else:
+        prof = (
+            await session.execute(
+                select(StudentProfile).where(StudentProfile.user_id == user.id)
+            )
+        ).scalar_one_or_none()
+        if prof is None:
+            session.add(
+                StudentProfile(
+                    user_id=user.id,
+                    branch=branch,
+                    active_semester=semester,
+                    total_points=0,
+                    current_streak=0,
+                )
+            )
+            await session.flush()
+        else:
+            prof.branch = branch
+            prof.active_semester = semester
+    return user
+
+
+async def seed_prepared_and_fresh_demo_accounts(
+    session: AsyncSession,
+    *,
+    subject_code: str,
+    seed: int = 2026,
+    now: Optional[datetime] = None,
+) -> Dict[str, object]:
+    """Create dev-only `demo_prepared` (6 weeks synthetic history) and `demo_fresh` (0 events)."""
+    rng = random.Random(seed)
+    now_dt = now or datetime.now(timezone.utc)
+    if now_dt.tzinfo is None:
+        now_dt = now_dt.replace(tzinfo=timezone.utc)
+
+    norm_code = subject_code.strip().upper()
+    subj = (
+        await session.execute(select(Subject).where(Subject.code == norm_code))
+    ).scalar_one_or_none()
+    if subj is None:
+        raise ValueError(
+            f"Subject '{norm_code}' not found. Import syllabus concepts first."
+        )
+
+    concepts = list(
+        (
+            await session.execute(
+                select(Concept)
+                .where(Concept.subject_id == subj.id)
+                .order_by(Concept.module.asc(), Concept.canonical_key.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not concepts:
+        raise ValueError(f"Subject '{norm_code}' has no concepts to seed.")
+
+    branch = subj.branch or "CSE"
+    semester = subj.semester or "S3"
+
+    fresh_user = await _ensure_demo_user_with_profile(
+        session, username="demo_fresh", branch=branch, semester=semester
+    )
+    prepared_user = await _ensure_demo_user_with_profile(
+        session, username="demo_prepared", branch=branch, semester=semester
+    )
+
+    existing_cnt = (
+        await session.execute(
+            select(func.count(AnswerEvent.id)).where(
+                AnswerEvent.user_id == prepared_user.id,
+                AnswerEvent.subject_id == subj.id,
+            )
+        )
+    ).scalar_one()
+
+    events_inserted = 0
+    concepts_covered = set()
+    if existing_cnt == 0:
+        model = BktForgetPredictor(params=TRUE_MATCHING_PARAMS)
+        state = model.new_state()
+
+        # Schedule 6 weeks (42 days) covering every concept at least 3 times:
+        # - Modules 1 & 2: strong (~85-92% correct, rare hints, spread through recent days)
+        # - Module 3: moderate (~60% correct, occasional hints)
+        # - Modules 4 & 5: weak (~28-35% correct, frequent hints, older timestamps to trigger forgetting)
+        schedule: List[Tuple[Concept, float]] = []
+        t_start = (now_dt - timedelta(days=42)).timestamp()
+        t_end = now_dt.timestamp() - 3600.0
+        span = t_end - t_start
+
+        for c in concepts:
+            mod = (c.module or "").strip()
+            if mod in {"Module 1", "Module 2"}:
+                n_obs = 4
+                # Spread across the 6 weeks including recent week
+                fracs = [0.10, 0.38, 0.70, 0.94]
+            elif mod == "Module 3":
+                n_obs = 4
+                fracs = [0.15, 0.42, 0.68, 0.85]
+            else:
+                # Modules 4 & 5: mostly earlier (forgetting) with one recent miss/review
+                n_obs = 3
+                fracs = [0.05, 0.25, 0.55]
+            for fr in fracs[:n_obs]:
+                jitter = rng.uniform(-0.03, 0.03)
+                ts = max(t_start, min(t_end, t_start + (fr + jitter) * span))
+                schedule.append((c, ts))
+
+        schedule.sort(key=lambda pair: pair[1])
+        for step, (concept, ts) in enumerate(schedule):
+            mod = (concept.module or "").strip()
+            ckey = f"{subj.id}:{concept.canonical_key}"
+            p_pred = model.predict(state, ckey, ts)
+
+            if mod in {"Module 1", "Module 2"}:
+                is_corr = rng.random() < max(0.85, p_pred)
+                hints_used = 1 if (not is_corr and rng.random() < 0.3) else 0
+            elif mod == "Module 3":
+                is_corr = rng.random() < (0.60 if step % 2 == 0 else p_pred)
+                hints_used = 1 if rng.random() < 0.35 else 0
+            else:
+                is_corr = rng.random() < min(0.35, p_pred * 0.7)
+                hints_used = rng.choice((1, 2)) if rng.random() < 0.65 else 0
+
+            score = 1.0 if is_corr else 0.0
+            confidence = rng.choice((4, 5)) if is_corr else rng.choice((1, 2, 3))
+            obs = AnswerObs(
+                student=str(prepared_user.id),
+                concept=ckey,
+                t=ts,
+                score=score,
+                correct=is_corr,
+                hints_used=hints_used,
+                source="EXAM_PRACTICE" if step % 4 == 0 else "QUIZ",
+                grader="DETERMINISTIC",
+            )
+            state = model.update(state, obs)
+            session.add(
+                AnswerEvent(
+                    id=uuid.uuid4(),
+                    user_id=prepared_user.id,
+                    subject_id=subj.id,
+                    concept_id=concept.id,
+                    source=obs.source,
+                    score=score,
+                    is_correct=is_corr,
+                    response_ms=rng.randint(2500, 18000),
+                    hints_used=hints_used,
+                    max_hint_level=hints_used,
+                    confidence=confidence,
+                    grader=obs.grader,
+                    created_at=datetime.fromtimestamp(ts, tz=timezone.utc),
+                )
+            )
+            events_inserted += 1
+            concepts_covered.add(concept.canonical_key)
+
+    await session.flush()
+    return {
+        "subject_code": subj.code,
+        "subject_id": str(subj.id),
+        "branch": branch,
+        "semester": semester,
+        "demo_users": [prepared_user.email, fresh_user.email],
+        "demo_password": DEMO_USER_PASSWORD,
+        "events_inserted": events_inserted,
+        "concepts_covered": len(concepts_covered) if events_inserted else len(concepts),
+        "pyq_items_inserted": 0,
+    }
+
+
+async def _async_main(
+    count: int,
+    subject_code: str,
+    seed: int,
+    *,
+    prepared_and_fresh: bool = False,
+) -> Dict[str, object]:
+    async with async_session_factory() as session:
+        if prepared_and_fresh:
+            summary = await seed_prepared_and_fresh_demo_accounts(
+                session, subject_code=subject_code, seed=seed
+            )
+        else:
+            summary = await seed_demo_students(
+                session, count=count, subject_code=subject_code, seed=seed
+            )
         await session.commit()
         return summary
 
@@ -390,13 +607,18 @@ def main() -> int:
         help="Required safety acknowledgement confirming the target database is a DEV database.",
     )
     parser.add_argument("--count", type=int, default=2, help="Number of demo students to ensure.")
-    parser.add_argument("--subject-code", default=DEFAULT_DEMO_SUBJECT_CODE, help="Dedicated demo subject code (must start with DEMO).")
+    parser.add_argument("--subject-code", default=DEFAULT_DEMO_SUBJECT_CODE, help="Subject code to seed (default DEMO101).")
+    parser.add_argument(
+        "--prepared-and-fresh",
+        action="store_true",
+        help="Seed demo_prepared@demo.padam.invalid (6 weeks synthetic history) and demo_fresh@demo.padam.invalid (0 events).",
+    )
     parser.add_argument("--seed", type=int, default=2026, help="PRNG seed.")
     args = parser.parse_args()
 
-    if not args.subject_code.strip().upper().startswith("DEMO"):
+    if not args.prepared_and_fresh and not args.subject_code.strip().upper().startswith("DEMO"):
         print(
-            f"SAFETY REFUSAL: Demo seeder CLI requires a dedicated DEMO* subject code (got {args.subject_code!r}).",
+            f"SAFETY REFUSAL: Standard demo seeder requires a DEMO* subject code unless --prepared-and-fresh is passed (got {args.subject_code!r}).",
             file=sys.stderr,
         )
         return 1
@@ -419,7 +641,14 @@ def main() -> int:
         print(f"SAFETY REFUSAL: {exc}", file=sys.stderr)
         return 1
 
-    summary = asyncio.run(_async_main(args.count, args.subject_code, args.seed))
+    summary = asyncio.run(
+        _async_main(
+            args.count,
+            args.subject_code,
+            args.seed,
+            prepared_and_fresh=args.prepared_and_fresh,
+        )
+    )
     print(
         "SYNTHETIC DEMO DATA SEEDED (NEVER REPORT AS REAL EVALUATION RESULTS):\n"
         f"  Subject:   {summary['subject_code']} ({summary['subject_id']})\n"
