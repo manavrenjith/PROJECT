@@ -15,15 +15,19 @@ import type {
   User,
 } from '../types';
 
-export function getDevDemoScenario(): 'new' | 'prepared' | null {
+export type DevDemoScenario = 'empty' | 'early' | 'prepared';
+
+export function getDevDemoScenario(): DevDemoScenario | null {
   if (!import.meta.env.DEV || typeof window === 'undefined') return null;
   const val = new URLSearchParams(window.location.search).get('scenario');
-  if (val === 'new' || val === 'prepared') return val;
+  if (val === 'empty' || val === 'early' || val === 'prepared') return val;
   return null;
 }
 
 export function getDevDemoUser(): User {
-  const isNew = getDevDemoScenario() === 'new' || isDevDemoEmptyState();
+  const sc = getDevDemoScenario();
+  const isEmpty = sc === 'empty' || isDevDemoEmptyState();
+  const isEarly = sc === 'early';
   return {
     id: 'u-1',
     username: 'Aarav',
@@ -31,8 +35,8 @@ export function getDevDemoUser(): User {
     role: 'student',
     active_semester: 'S3',
     branch: 'CSE',
-    total_points: isNew ? 0 : 420,
-    current_streak: isNew ? 0 : 6,
+    total_points: isEmpty ? 0 : isEarly ? 65 : 420,
+    current_streak: isEmpty ? 0 : isEarly ? 2 : 6,
     is_active: true,
     created_at: '2026-01-15T00:00:00Z',
   };
@@ -142,7 +146,9 @@ function isoDaysFromToday(days: number): string {
 }
 
 export function getDevDemoData(): DevDemoData {
-  const empty = isDevDemoEmptyState() || getDevDemoScenario() === 'new';
+  const sc = getDevDemoScenario();
+  const empty = isDevDemoEmptyState() || sc === 'empty';
+  const early = !empty && sc === 'early';
 
   const subjects: SubjectProgressItem[] = empty ? [] : [
     {
@@ -265,8 +271,8 @@ export function getDevDemoData(): DevDemoData {
             created_at: new Date().toISOString(),
           },
         ],
-    total_points: empty ? 0 : 420,
-    current_streak: empty ? 0 : 6,
+    total_points: empty ? 0 : early ? 65 : 420,
+    current_streak: empty ? 0 : early ? 2 : 6,
   };
 
   const weakTopics: DemoWeakTopic[] = empty
@@ -355,14 +361,14 @@ export function getDevDemoChatData(mode?: string | null): {
     {
       id: 'demo-chat-1',
       user_id: 'demo-user',
-      title: 'Arc consistency with an example',
+      title: 'AVL tree rotations with an example',
       created_at: now,
       updated_at: now,
     },
     {
       id: 'demo-chat-2',
       user_id: 'demo-user',
-      title: 'Alpha-Beta Pruning cutoff',
+      title: 'Infix to postfix conversion using stack',
       created_at: now,
       updated_at: now,
     },
@@ -374,7 +380,7 @@ export function getDevDemoChatData(mode?: string | null): {
         {
           id: 'demo-m1',
           role: 'user',
-          content: 'Explain arc consistency with an example',
+          content: 'Explain AVL tree rotations with an example',
           createdAt: now,
         },
         {
@@ -394,14 +400,14 @@ export function getDevDemoChatData(mode?: string | null): {
         {
           id: 'demo-m1',
           role: 'user',
-          content: 'Explain arc consistency with an example',
+          content: 'Explain AVL tree rotations with an example',
           createdAt: now,
         },
         {
           id: 'demo-m2-partial',
           role: 'assistant',
           content:
-            'Arc consistency ensures every value in a variable\'s domain has at least one valid partner in each connected variable\'s domain.\n\n### AC-3 Steps\n1. Initialize a queue with all directed arcs in the constraint graph.',
+            'An AVL tree is a self-balancing Binary Search Tree where the balance factor of every node stays in `{-1, 0, +1}`.\n\n### LL Rotation Steps\n1. Identify the lowest ancestor `y` with balance factor `+2`.',
           isGenerating: true,
           createdAt: now,
         },
@@ -412,16 +418,16 @@ export function getDevDemoChatData(mode?: string | null): {
     {
       id: 'demo-m1',
       role: 'user',
-      content: 'Explain arc consistency with an example',
+      content: 'Explain AVL tree rotations with an example',
       createdAt: now,
     },
     {
       id: 'demo-m2',
       role: 'assistant',
       content:
-        '### Arc Consistency (AC-3)\n\nArc consistency ensures every value in a variable\'s domain has at least one valid partner in each connected variable\'s domain. In a binary CSP with domain size `d` (where `|D_i| <= d`), `AC-3` reduces the search space via `revise(csp, xi, xj)` before backtracking begins.\n\n1. Initialize a queue with all directed arcs `(X_i, X_j)` from the constraint graph.\n2. Pop an arc `(X_i, X_j)` and remove values in `D_i` that have no consistent support in `D_j`.\n3. If any value is removed from `D_i`, re-enqueue all incoming neighbor arcs `(X_k, X_i)`.\n\nFor example, if `X` in `{1, 2, 3}`, `Y` in `{2, 4}`, and `Y = 2 * X`, then `X = 3` is pruned, leaving `D_X = {1, 2}`.\n\n```python\ndef ac3(csp):\n    # AC-3 enforces binary arc consistency across every directed constraint pair (Xi, Xj) in O(e * d^3) worst-case time.\n    queue = list(csp.arcs)\n    while queue:\n        xi, xj = queue.pop(0)\n        if revise(csp, xi, xj):\n            if not csp.domains[xi]:\n                return False\n            for xk in csp.neighbors[xi]:\n                if xk != xj:\n                    queue.append((xk, xi))\n    return True\n```',
+        '### AVL Tree Rotations\n\nAn AVL tree maintains balance by ensuring the balance factor `BF(node) = height(left) - height(right)` remains in `{-1, 0, +1}` after every insertion or deletion.\n\n1. **LL Rotation (Right Rotate)**: Triggered when a node is inserted into the left subtree of the left child.\n2. **RR Rotation (Left Rotate)**: Triggered when a node is inserted into the right subtree of the right child.\n3. **LR / RL Double Rotations**: Triggered on inner-subtree insertions.\n\nFor example, inserting `30, 20, 10` in order produces an LL imbalance at `30` (`BF = +2`). A single right rotation promotes `20` as the new root with `10` on the left and `30` on the right.\n\n```python\ndef right_rotate(y):\n    x = y.left\n    t2 = x.right\n    x.right = y\n    y.left = t2\n    return x\n```',
       sources: [
-        { title: 'CST401 Module 3 Notes', module: 'Module 3', page: 14 },
+        { title: 'CST201 Module 3 Notes', module: 'Module 3', page: 14 },
         { title: 'KTU May 2024 Question Paper', module: 'Module 3', page: 3 },
       ],
       createdAt: now,
@@ -429,14 +435,14 @@ export function getDevDemoChatData(mode?: string | null): {
     {
       id: 'demo-m3',
       role: 'user',
-      content: 'When does AC-3 fail?',
+      content: 'When is a double rotation needed?',
       createdAt: now,
     },
     {
       id: 'demo-m4',
       role: 'assistant',
       content:
-        'AC-3 fails and returns False as soon as any variable domain becomes empty during revision, which proves the CSP has no valid solution.',
+        'A double rotation (LR or RL) is needed when the newly inserted node falls in the inner subtree of the unbalanced ancestor — for example, left child of right child (RL).',
       createdAt: now,
     },
   ];
@@ -453,52 +459,52 @@ export function getDevDemoPracticeData(mode: string | null): {
       question_order: 1,
       question_type: 'MCQ' as const,
       question_text:
-        'Which heuristic selects the variable with the fewest legal values remaining in its domain?',
+        'Which rotation restores AVL balance when a node is inserted into the left subtree of the right child (RL case)?',
       options: [
-        'Degree heuristic',
-        'Minimum Remaining Values (MRV)',
-        'Least Constraining Value',
-        'Hill Climbing',
+        'Single Left (LL) rotation',
+        'Right-Left (RL) double rotation',
+        'Single Right (RR) rotation',
+        'Left-Right (LR) double rotation',
       ],
       possible_points: 4,
       source_type: 'PYQ' as const,
       exam_year: 2024,
       module: 'Module 3',
-      topic: 'Constraint Satisfaction Problems',
+      topic: 'AVL Tree Rotations',
     },
     {
       id: 'demo-q2',
       question_order: 2,
       question_type: 'SHORT_ANSWER' as const,
       question_text:
-        'Explain why arc consistency alone cannot solve all constraint satisfaction problems.',
+        'Explain why the worst-case search time in an unbalanced Binary Search Tree degrades to O(n).',
       possible_points: 6,
       source_type: 'SYLLABUS' as const,
       module: 'Module 3',
-      topic: 'Arc Consistency',
+      topic: 'Binary Search Trees',
     },
     {
       id: 'demo-q3',
       question_order: 3,
       question_type: 'SHORT_ANSWER' as const,
       question_text:
-        'If a binary CSP has n = 4 variables and domain size d = 3, what is the maximum number of directed arcs?',
+        'What is the maximum allowed absolute balance factor between the left and right subtrees of any node in an AVL tree?',
       possible_points: 4,
       source_type: 'SYLLABUS' as const,
       module: 'Module 3',
-      topic: 'AC-3 Complexity',
+      topic: 'AVL Tree Rotations',
     },
   ];
 
   const now = new Date().toISOString();
   const examPractice: ExamPractice = {
     id: 'demo-practice-1',
-    title: 'CST401 · Constraint Satisfaction Problems',
+    title: 'CST201 · Binary Search Trees & AVL',
     description: 'Practice questions from KTU syllabus and previous papers.',
-    subject_id: 'demo-cst401',
-    subject_code: 'CST401',
+    subject_id: 'demo-cst201',
+    subject_code: 'CST201',
     module: 'Module 3',
-    topic: 'Constraint Satisfaction Problems',
+    topic: 'AVL Tree Rotations',
     quiz_type: 'SUBJECT_PRACTICE',
     mode: 'SUBJECT_PRACTICE',
     status: 'PENDING',
@@ -518,14 +524,14 @@ export function getDevDemoPracticeData(mode: string | null): {
         question_order: 1,
         question_type: 'MCQ' as const,
         question_text: questions[0].question_text,
-        student_answer: 'Minimum Remaining Values (MRV)',
-        correct_answer: 'Minimum Remaining Values (MRV)',
+        student_answer: 'Right-Left (RL) double rotation',
+        correct_answer: 'Right-Left (RL) double rotation',
         is_correct: true,
         score: 1,
         earned_points: 4,
         possible_points: 4,
-        feedback: 'Correct! MRV fails fast by choosing the most constrained variable.',
-        explanation: 'MRV picks the variable with the smallest remaining domain.',
+        feedback: 'Correct! RL imbalances require a right rotation on the child followed by a left rotation on the ancestor.',
+        explanation: 'An RL double rotation restores both BST ordering and AVL balance.',
         source_type: 'PYQ' as const,
       },
       {
@@ -533,15 +539,15 @@ export function getDevDemoPracticeData(mode: string | null): {
         question_order: 2,
         question_type: 'SHORT_ANSWER' as const,
         question_text: questions[1].question_text,
-        student_answer: 'It only checks pairs of variables.',
+        student_answer: 'Sorted insertions make the tree skewed.',
         correct_answer:
-          'Arc consistency enforces only 2-consistency (binary pairs) and may miss global cycles.',
+          'Inserting keys in sorted order creates a skewed tree of height n - 1, so search traverses all n nodes.',
         is_correct: false,
         score: 0,
         earned_points: 0,
         possible_points: 6,
-        feedback: 'Incomplete: mention 2-consistency and multi-variable cycles.',
-        explanation: 'Higher-order cycles can remain inconsistent even when every arc is consistent.',
+        feedback: 'Incomplete: mention skewed height O(n) when keys arrive in sorted order.',
+        explanation: 'Without rebalancing, a BST can degenerate into a linked list of height n - 1.',
         source_type: 'SYLLABUS' as const,
         source_document: 'KTU May 2024 Question Paper',
       },
@@ -563,7 +569,7 @@ export function getDevDemoPracticeData(mode: string | null): {
       percentage: mode === 'correct' ? 100 : mode === 'incorrect' ? 0 : 50,
       earned_points: mode === 'incorrect' ? 0 : 4,
       new_streak: 6,
-      weak_topics: mode === 'correct' ? [] : ['Arc Consistency'],
+      weak_topics: mode === 'correct' ? [] : ['Binary Search Trees'],
       message: 'Session evaluated on the server.',
       results: filteredResults,
     };
@@ -591,13 +597,13 @@ export function getDevDemoBadgesData(): {
 
 export function getDevDemoLeaderboardData(): LeaderboardResponse {
   const entries = [
-    { rank: 1, user_id: 'u2', username: 'Diya', display_name: 'Diya', semester: 'S7', branch: 'CSE', total_points: 540, current_streak: 9, quizzes_completed: 16, accuracy_pct: 84, is_current_user: false },
-    { rank: 2, user_id: 'u-1', username: 'Aarav', display_name: 'Aarav', semester: 'S7', branch: 'CSE', total_points: 420, current_streak: 6, quizzes_completed: 12, accuracy_pct: 71, is_current_user: true },
-    { rank: 3, user_id: 'u3', username: 'Rohan', display_name: 'Rohan', semester: 'S7', branch: 'CSE', total_points: 380, current_streak: 4, quizzes_completed: 10, accuracy_pct: 68, is_current_user: false },
-    { rank: 4, user_id: 'u4', username: 'Meera', display_name: 'Meera', semester: 'S7', branch: 'CSE', total_points: 310, current_streak: 3, quizzes_completed: 8, accuracy_pct: 65, is_current_user: false },
+    { rank: 1, user_id: 'u2', username: 'Diya', display_name: 'Diya', semester: 'S3', branch: 'CSE', total_points: 540, current_streak: 9, quizzes_completed: 16, accuracy_pct: 84, is_current_user: false },
+    { rank: 2, user_id: 'u-1', username: 'Aarav', display_name: 'Aarav', semester: 'S3', branch: 'CSE', total_points: 420, current_streak: 6, quizzes_completed: 12, accuracy_pct: 71, is_current_user: true },
+    { rank: 3, user_id: 'u3', username: 'Rohan', display_name: 'Rohan', semester: 'S3', branch: 'CSE', total_points: 380, current_streak: 4, quizzes_completed: 10, accuracy_pct: 68, is_current_user: false },
+    { rank: 4, user_id: 'u4', username: 'Meera', display_name: 'Meera', semester: 'S3', branch: 'CSE', total_points: 310, current_streak: 3, quizzes_completed: 8, accuracy_pct: 65, is_current_user: false },
   ];
   return {
-    semester: 'S7',
+    semester: 'S3',
     branch: 'CSE',
     cohort_size: 24,
     top_entries: entries,
@@ -612,26 +618,26 @@ export function getDevDemoSubjectDetail(): {
 } {
   const now = new Date().toISOString();
   const subject = {
-    id: 'demo-cst401',
-    code: 'CST401',
-    name: 'Artificial Intelligence',
-    semester: 'S7',
+    id: 'demo-cst201',
+    code: 'CST201',
+    name: 'Data Structures',
+    semester: 'S3',
     branch: 'CSE',
     document_count: 2,
     created_at: now,
     updated_at: now,
     modules: [
-      { module: 'Module 1: Introduction & Intelligent Agents', topics: ['PEAS description', 'Agent architectures'] },
-      { module: 'Module 2: Problem Solving & Search', topics: ['BFS & DFS', 'A* heuristic search'] },
-      { module: 'Module 3: Constraint Satisfaction & Games', topics: ['Arc consistency', 'Alpha-beta pruning'] },
+      { module: 'Module 1: Asymptotic Analysis & Arrays', topics: ['Time & space complexity', 'Sparse matrices'] },
+      { module: 'Module 2: Stacks, Queues & Linked Lists', topics: ['Infix to postfix', 'Doubly linked lists'] },
+      { module: 'Module 3: Trees & Graphs', topics: ['AVL tree rotations', 'BFS & DFS traversal'] },
     ],
   };
   const detail: SubjectDetail = {
     subject: {
-      id: 'demo-cst401',
-      code: 'CST401',
-      name: 'Artificial Intelligence',
-      semester: 'S7',
+      id: 'demo-cst201',
+      code: 'CST201',
+      name: 'Data Structures',
+      semester: 'S3',
       branch: 'CSE',
     },
     statistics: {
@@ -649,10 +655,10 @@ export function getDevDemoSubjectDetail(): {
   const documents: AcademicDocument[] = [
     {
       id: 'doc-1',
-      subject_id: 'demo-cst401',
-      title: 'CST401 Module 3 Lecture Notes',
+      subject_id: 'demo-cst201',
+      title: 'CST201 Module 3 Lecture Notes',
       document_type: 'notes',
-      file_name: 'cst401_mod3.pdf',
+      file_name: 'cst201_mod3.pdf',
       file_url: '#',
       chunk_count: 42,
       processing_status: 'READY',
@@ -661,10 +667,10 @@ export function getDevDemoSubjectDetail(): {
     },
     {
       id: 'doc-2',
-      subject_id: 'demo-cst401',
-      title: 'CST401 May 2024 Question Paper',
+      subject_id: 'demo-cst201',
+      title: 'CST201 May 2024 Question Paper',
       document_type: 'pyq',
-      file_name: 'cst401_may2024.pdf',
+      file_name: 'cst201_may2024.pdf',
       file_url: '#',
       chunk_count: 18,
       processing_status: 'READY',
@@ -691,15 +697,15 @@ export function getDevDemoUnitTopics(
   const now = new Date().toISOString();
   if (unitNumber === '1') {
     return [
-      { topic: 'Intelligent Agents and Environments', module: mod, activity_count: 3, quiz_count: 2, average_quiz_percentage: 85, needs_review: false, last_activity_at: now },
-      { topic: 'Uninformed Search: BFS, DFS, and Iterative Deepening', module: mod, activity_count: 2, quiz_count: 1, average_quiz_percentage: 78, needs_review: false, last_activity_at: now },
-      { topic: 'Heuristic Search: A* and Admissibility', module: mod, activity_count: 0, quiz_count: 0, average_quiz_percentage: null, needs_review: false, last_activity_at: null },
+      { topic: 'Asymptotic Complexity & Big-O', module: mod, activity_count: 3, quiz_count: 2, average_quiz_percentage: 85, needs_review: false, last_activity_at: now },
+      { topic: 'Sparse Matrix Representation', module: mod, activity_count: 2, quiz_count: 1, average_quiz_percentage: 78, needs_review: false, last_activity_at: now },
+      { topic: 'Linear & Binary Search', module: mod, activity_count: 0, quiz_count: 0, average_quiz_percentage: null, needs_review: false, last_activity_at: null },
     ];
   }
   return [
-    { topic: 'Constraint Satisfaction Problems (CSP) Formulation', module: mod, activity_count: 4, quiz_count: 2, average_quiz_percentage: 82, needs_review: false, last_activity_at: now },
-    { topic: 'Arc Consistency (AC-3 Algorithm)', module: mod, activity_count: 2, quiz_count: 1, average_quiz_percentage: 68, needs_review: true, last_activity_at: now },
-    { topic: 'Backtracking Search with MRV and Forward Checking', module: mod, activity_count: 0, quiz_count: 0, average_quiz_percentage: null, needs_review: false, last_activity_at: null },
+    { topic: 'Binary Search Tree Operations', module: mod, activity_count: 4, quiz_count: 2, average_quiz_percentage: 82, needs_review: false, last_activity_at: now },
+    { topic: 'AVL Tree Rotations (LL, RR, LR, RL)', module: mod, activity_count: 2, quiz_count: 1, average_quiz_percentage: 68, needs_review: true, last_activity_at: now },
+    { topic: 'Tree Traversals (Inorder, Preorder, Postorder)', module: mod, activity_count: 0, quiz_count: 0, average_quiz_percentage: null, needs_review: false, last_activity_at: null },
   ];
 }
 

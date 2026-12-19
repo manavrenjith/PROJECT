@@ -46,7 +46,7 @@ export default function SubjectContext({
           aria-expanded={editing}
           onClick={() => setEditing((v) => !v)}
         >
-          {editing ? 'Cancel' : 'Change'}
+          {editing ? 'Cancel' : current ? 'Change' : 'Choose a subject'}
         </button>
       )}
       {editing && subjects.length > 0 && (

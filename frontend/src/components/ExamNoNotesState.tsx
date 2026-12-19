@@ -8,6 +8,15 @@ export interface ExamNoNotesStateProps {
   onUsePyqs?: () => void;
 }
 
+function normalizeModuleHeading(moduleLabel?: string): string {
+  if (!moduleLabel || !moduleLabel.trim()) return 'this module';
+  const trimmed = moduleLabel.trim();
+  const match = trimmed.match(/module\s*(\d+)/i);
+  if (match) return `Module ${match[1]}`;
+  if (/^\d+$/.test(trimmed)) return `Module ${trimmed}`;
+  return trimmed;
+}
+
 export default function ExamNoNotesState({
   moduleLabel,
   message,
@@ -15,10 +24,12 @@ export default function ExamNoNotesState({
   onPickAnotherModule,
   onUsePyqs,
 }: ExamNoNotesStateProps) {
+  const headingModule = normalizeModuleHeading(moduleLabel);
+  const heading = `No notes for ${headingModule} yet`;
   const copy =
     message ||
     (moduleLabel
-      ? `No notes have been loaded for ${moduleLabel} of this subject yet.`
+      ? `No notes have been loaded for ${headingModule} of this subject yet.`
       : 'No notes have been loaded for this module yet.');
 
   return (
@@ -26,6 +37,7 @@ export default function ExamNoNotesState({
       <div className="ui-empty-icon" aria-hidden="true">
         <Icon name="book" size={20} />
       </div>
+      <h3 style={{ margin: '0 0 6px', fontSize: 16 }}>{heading}</h3>
       <p className="ui-empty-message">{copy}</p>
       <div className="ui-empty-actions">
         <button type="button" className="primary-btn" onClick={onPickAnotherModule}>

@@ -92,7 +92,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try {
       if (import.meta.env.DEV && isDevDemoMode() && typeof window !== 'undefined') {
         const sp = new URLSearchParams(window.location.search);
-        if (sp.get('scenario') === 'new' || sp.get('no_subject') === '1') {
+        if (sp.get('no_subject') === '1') {
           return null;
         }
         const rawDemo = localStorage.getItem('ktu-active-subject');

@@ -68,6 +68,7 @@ export default function AuthModal() {
         background: 'var(--scrim)',
         backdropFilter: 'blur(16px)',
         padding: 20,
+        overflowY: 'auto',
       }}
       onClick={() => setAuthModalOpen(false)}
     >
@@ -75,10 +76,12 @@ export default function AuthModal() {
         style={{
           width: '100%',
           maxWidth: 420,
+          maxHeight: 'calc(100dvh - 40px)',
+          overflowY: 'auto',
           background: 'var(--panel2)',
           border: '1px solid var(--line)',
           borderRadius: 24,
-          padding: '32px 28px',
+          padding: '28px 24px',
           boxShadow: 'var(--shadow)',
           position: 'relative',
         }}
@@ -231,7 +234,7 @@ export default function AuthModal() {
                     style={{ width: '100%' }}
                   >
                     <option value="" disabled>
-                      Choose a semester
+                      Semester
                     </option>
                     {['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8'].map((sem) => (
                       <option key={sem} value={sem}>

@@ -14,6 +14,7 @@ import {
   getDevDemoChatData,
   getDevDemoData,
 } from '../mocks/demoDashboard';
+import { getMockSubjects } from '../mocks/adaptiveFixtures';
 import type { ChatMessage, ChatSession, ChatSourceItem, DashboardSummaryResponse } from '../types';
 
 export default function Assistant() {
@@ -24,6 +25,7 @@ export default function Assistant() {
       if (d?.subjects?.length) {
         return d.subjects.map((s) => ({ id: s.subject_id, code: s.subject_code, name: s.subject_name }));
       }
+      return getMockSubjects().items.map((s) => ({ id: s.id, code: s.code, name: s.name }));
     }
     return [];
   });
@@ -586,26 +588,27 @@ export default function Assistant() {
             ) : messages.length === 0 ? (
               <div className="assistant-empty-state">
                 <h2>What are you studying today?</h2>
-                {!activeSubject && (
+                {!activeSubject ? (
                   <p className="assistant-subject-prompt" role="status" data-testid="assistant-no-subject-prompt">
                     Choose a subject above to start asking questions.
                   </p>
+                ) : (
+                  <div className="assistant-starter-chips">
+                    {starterChips.map((chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        className="assistant-starter-chip"
+                        onClick={() => {
+                          setInput(chip);
+                          textareaRef.current?.focus();
+                        }}
+                      >
+                        {chip}
+                      </button>
+                    ))}
+                  </div>
                 )}
-                <div className="assistant-starter-chips">
-                  {starterChips.map((chip) => (
-                    <button
-                      key={chip}
-                      type="button"
-                      className="assistant-starter-chip"
-                      onClick={() => {
-                        setInput(chip);
-                        textareaRef.current?.focus();
-                      }}
-                    >
-                      {chip}
-                    </button>
-                  ))}
-                </div>
               </div>
             ) : (
               messages.map((m) => (

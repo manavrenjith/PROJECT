@@ -49,9 +49,15 @@ export default function AdaptiveStudy() {
   const [conceptsLoading, setConceptsLoading] = useState(false);
   const [conceptsError, setConceptsError] = useState<string | null>(null);
 
-  const [mockScenario, setMockScenarioState] = useState<'ok' | 'insufficient_evidence' | 'no_weights' | 'fallback'>('ok');
+  const [mockScenario, setMockScenarioState] = useState<
+    'ok' | 'empty' | 'insufficient_evidence' | 'no_weights' | 'fallback'
+  >('ok');
 
   const features = useAdaptiveFeatures({ subjectId: selectedSubjectId || undefined, probeRead: true });
+
+  useEffect(() => {
+    setSelectedSubjectId(activeSubject?.id || '');
+  }, [activeSubject?.id]);
 
   useEffect(() => {
     let cancelled = false;
@@ -73,8 +79,8 @@ export default function AdaptiveStudy() {
       setSubjects(demoList);
       if (activeSubject?.id && demoList.some((s) => s.id === activeSubject.id)) {
         setSelectedSubjectId(activeSubject.id);
-      } else if (demoList.length > 0 && !selectedSubjectId) {
-        setSelectedSubjectId(demoList[0].id);
+      } else if (!activeSubject?.id) {
+        setSelectedSubjectId('');
       }
       return;
     }
@@ -86,8 +92,8 @@ export default function AdaptiveStudy() {
         setSubjects(list);
         if (activeSubject?.id && list.some((s) => s.id === activeSubject.id)) {
           setSelectedSubjectId(activeSubject.id);
-        } else if (list.length > 0 && !selectedSubjectId) {
-          setSelectedSubjectId(list[0].id);
+        } else if (!activeSubject?.id) {
+          setSelectedSubjectId('');
         }
       })
       .catch(() => {
@@ -111,12 +117,19 @@ export default function AdaptiveStudy() {
 
     if (import.meta.env.DEV && isDevDemoMode()) {
       const sc = getDevDemoScenario();
-      const targetMock = sc === 'new' ? 'insufficient_evidence' : 'ok';
+      const targetMock =
+        sc === 'empty'
+          ? 'empty'
+          : sc === 'early'
+          ? 'insufficient_evidence'
+          : 'ok';
+      const matched = subjects.find((s) => s.id === selectedSubjectId) || activeSubject;
+      const subjectMeta = matched ? { code: matched.code, name: matched.name } : undefined;
       setMockScenario(targetMock);
       setMockScenarioState(targetMock);
-      setMastery(getMockMasterySummary(selectedSubjectId, storedExamDate));
-      setPlan(getMockAdaptivePlan(selectedSubjectId, minutesBudget, storedExamDate));
-      setConceptsData(getMockAdaptiveConcepts(selectedSubjectId, storedExamDate));
+      setMastery(getMockMasterySummary(selectedSubjectId, storedExamDate, subjectMeta));
+      setPlan(getMockAdaptivePlan(selectedSubjectId, minutesBudget, storedExamDate, subjectMeta));
+      setConceptsData(getMockAdaptiveConcepts(selectedSubjectId, storedExamDate, subjectMeta));
       return;
     }
 
@@ -217,7 +230,9 @@ export default function AdaptiveStudy() {
     navigate(`/practice?${query}`);
   }
 
-  async function handleMockScenarioChange(next: 'ok' | 'insufficient_evidence' | 'no_weights' | 'fallback') {
+  async function handleMockScenarioChange(
+    next: 'ok' | 'empty' | 'insufficient_evidence' | 'no_weights' | 'fallback'
+  ) {
     if (!IS_MOCK_API) return;
     const m = await import('../mocks/adaptiveFixtures');
     m.setMockScenario(next);
@@ -226,6 +241,7 @@ export default function AdaptiveStudy() {
 
   const demoAdaptiveActive = import.meta.env.DEV && isDevDemoMode();
   const anyEnabled = features.mastery || features.plan || features.concepts || demoAdaptiveActive;
+  const hasSelectedSubject = Boolean(selectedSubjectId);
 
   return (
     <div className="adaptive-page">
@@ -243,7 +259,7 @@ export default function AdaptiveStudy() {
             subjects={subjects.map((s) => ({ id: s.id, code: s.code, name: s.name }))}
             onChange={(sub) => {
               setActiveSubject(sub);
-              if (sub) setSelectedSubjectId(sub.id);
+              setSelectedSubjectId(sub?.id || '');
             }}
           />
           <Link to="/practice" className="outline-btn">
@@ -252,73 +268,88 @@ export default function AdaptiveStudy() {
         </div>
       </div>
 
-      {IS_MOCK_API && (
-        <div className="adaptive-mock-banner" role="region" aria-label="Synthetic mock mode controls">
-          <div>
-            <strong>SYNTHETIC MOCK MODE ACTIVE</strong> — Displaying offline fixture data (not real student records).
-          </div>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {(['ok', 'insufficient_evidence', 'no_weights', 'fallback'] as const).map((sc) => (
-              <button
-                key={sc}
-                type="button"
-                className={`adaptive-chip-btn ${mockScenario === sc ? 'active' : ''}`}
-                onClick={() => handleMockScenarioChange(sc)}
-              >
-                {sc}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {features.probedReadEndpoints && !anyEnabled ? (
-        <div className="adaptive-card" style={{ textAlign: 'center', padding: '36px 20px' }}>
-          <h2 style={{ margin: '0 0 8px', fontSize: 18 }}>Adaptive Mastery Is Not Enabled</h2>
-          <p style={{ margin: '0 0 18px', fontSize: 13, color: 'var(--muted)' }}>
-            This workspace currently has adaptive mastery and study plan flags turned off.
+      {!hasSelectedSubject ? (
+        <div
+          className="adaptive-card"
+          style={{ textAlign: 'center', padding: '36px 20px' }}
+          data-testid="adaptive-no-subject-prompt"
+        >
+          <h2 style={{ margin: '0 0 8px', fontSize: 18 }}>Choose a subject to view your study plan</h2>
+          <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>
+            Select a subject from the picker above to see projected exam mastery, daily priorities, and concept recall.
           </p>
-          <Link to="/progress" className="primary-btn">
-            Return to Progress
-          </Link>
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
-          {(features.mastery || demoAdaptiveActive) && (
-            <MasteryDashboardPanel
-              summary={mastery}
-              loading={masteryLoading}
-              error={masteryError}
-              storedExamDate={storedExamDate}
-              storageWarning={storageWarning}
-              onExamDateChange={handleExamDateChange}
-            />
+        <>
+          {IS_MOCK_API && (
+            <div className="adaptive-mock-banner" role="region" aria-label="Synthetic mock mode controls">
+              <div>
+                <strong>SYNTHETIC MOCK MODE ACTIVE</strong> — Displaying offline fixture data (not real student records).
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {(['ok', 'empty', 'insufficient_evidence', 'no_weights', 'fallback'] as const).map((sc) => (
+                  <button
+                    key={sc}
+                    type="button"
+                    className={`adaptive-chip-btn ${mockScenario === sc ? 'active' : ''}`}
+                    onClick={() => handleMockScenarioChange(sc)}
+                  >
+                    {sc}
+                  </button>
+                ))}
+              </div>
+            </div>
           )}
 
-          {(features.plan || demoAdaptiveActive) && (
-            <TodaysPlanPanel
-              plan={plan}
-              loading={planLoading}
-              error={planError}
-              minutesBudget={minutesBudget}
-              onMinutesChange={setMinutesBudget}
-              onStartItem={(item: AdaptivePlanItemResponse) =>
-                launchPractice(item.module, item.display_name, item.concept_id)
-              }
-            />
-          )}
+          {features.probedReadEndpoints && !anyEnabled ? (
+            <div className="adaptive-card" style={{ textAlign: 'center', padding: '36px 20px' }}>
+              <h2 style={{ margin: '0 0 8px', fontSize: 18 }}>Adaptive Mastery Is Not Enabled</h2>
+              <p style={{ margin: '0 0 18px', fontSize: 13, color: 'var(--muted)' }}>
+                This workspace currently has adaptive mastery and study plan flags turned off.
+              </p>
+              <Link to="/progress" className="primary-btn">
+                Return to Progress
+              </Link>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+              {(features.mastery || demoAdaptiveActive) && (
+                <MasteryDashboardPanel
+                  summary={mastery}
+                  loading={masteryLoading}
+                  error={masteryError}
+                  storedExamDate={storedExamDate}
+                  storageWarning={storageWarning}
+                  onExamDateChange={handleExamDateChange}
+                />
+              )}
 
-          {(features.concepts || demoAdaptiveActive) && (
-            <ConceptMapPanel
-              data={conceptsData}
-              loading={conceptsLoading}
-              error={conceptsError}
-              onStartConcept={(c: ConceptViewItem) =>
-                launchPractice(c.module, c.display_name, c.concept_id)
-              }
-            />
+              {(features.plan || demoAdaptiveActive) && (
+                <TodaysPlanPanel
+                  plan={plan}
+                  loading={planLoading}
+                  error={planError}
+                  minutesBudget={minutesBudget}
+                  onMinutesChange={setMinutesBudget}
+                  onStartItem={(item: AdaptivePlanItemResponse) =>
+                    launchPractice(item.module, item.display_name, item.concept_id)
+                  }
+                />
+              )}
+
+              {(features.concepts || demoAdaptiveActive) && (
+                <ConceptMapPanel
+                  data={conceptsData}
+                  loading={conceptsLoading}
+                  error={conceptsError}
+                  onStartConcept={(c: ConceptViewItem) =>
+                    launchPractice(c.module, c.display_name, c.concept_id)
+                  }
+                />
+              )}
+            </div>
           )}
-        </div>
+        </>
       )}
     </div>
   );

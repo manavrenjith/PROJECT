@@ -30,6 +30,7 @@ import {
   isDevDemoLoadingState,
   isDevDemoErrorState,
 } from '../mocks/demoDashboard';
+import { getMockExamAvailability } from '../mocks/adaptiveFixtures';
 import Skeleton from '../components/Skeleton';
 import ErrorState from '../components/ErrorState';
 import type {
@@ -314,7 +315,18 @@ export default function Practice() {
   const examElapsedMs = useRef<Record<string, number>>({});
   const examActiveTimer = useRef<{ qId: string; startedAt: number } | null>(null);
 
-  const [availability, setAvailability] = useState<ExamPracticeAvailability | null>(null);
+  const [availability, setAvailability] = useState<ExamPracticeAvailability | null>(() => {
+    if (import.meta.env.DEV && isDevDemoMode()) {
+      const avail = getMockExamAvailability(
+        paramSubjectId || activeSubject?.id || (demoSubjects ? demoSubjects[0]?.subject_id : '') || ''
+      );
+      if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('has_pyqs') === '0') {
+        return { ...avail, has_pyqs: false, available_years: [] };
+      }
+      return avail;
+    }
+    return null;
+  });
   const [loadingAvailability, setLoadingAvailability] = useState(false);
   const [weakTopics, setWeakTopics] = useState<ExamPracticeWeakTopic[]>([]);
   const [loadingWeakTopics, setLoadingWeakTopics] = useState(false);
@@ -544,6 +556,18 @@ export default function Practice() {
   }
 
   async function loadSubjectAvailability(subjectId: string) {
+    if (import.meta.env.DEV && isDevDemoMode()) {
+      const avail = getMockExamAvailability(subjectId);
+      const noPyqs = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('has_pyqs') === '0';
+      const resolved = noPyqs ? { ...avail, has_pyqs: false, available_years: [] } : avail;
+      setAvailability(resolved);
+      if (resolved.available_years.length > 0) {
+        setSelectedYear(resolved.available_years[0]);
+      } else {
+        setSelectedYear(undefined);
+      }
+      return;
+    }
     setLoadingAvailability(true);
     try {
       const avail = await api.examPractice.available(subjectId);
