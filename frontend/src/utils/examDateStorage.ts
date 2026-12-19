@@ -14,6 +14,17 @@ function isValidIsoDate(val: string | null): val is string {
   return Boolean(val && /^\d{4}-\d{2}-\d{2}$/.test(val));
 }
 
+export function formatExamDateCopy(isoDate: string): string {
+  if (!isValidIsoDate(isoDate)) return isoDate;
+  const parsed = new Date(`${isoDate}T00:00:00`);
+  if (Number.isNaN(parsed.getTime())) return isoDate;
+  return parsed.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
 export function readStoredExamDate(subjectId: string): ExamDateReadResult {
   if (!subjectId) return { date: null, storageOk: true };
   try {

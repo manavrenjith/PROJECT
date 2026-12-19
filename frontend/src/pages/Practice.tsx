@@ -1144,22 +1144,26 @@ export default function Practice() {
               />
             ) : (
               /* Case C: Exam Practice Configuration & Start Form */
-              noNotesInfo ? (
-                <ExamNoNotesState
-                  moduleLabel={noNotesInfo.module || selectedModule}
-                  message={noNotesInfo.message}
-                  hasPyqs={Boolean(availability?.has_pyqs)}
-                  onPickAnotherModule={() => {
-                    setNoNotesInfo(null);
-                    setExamMode('MODULE_PRACTICE');
-                  }}
-                  onUsePyqs={() => {
-                    setNoNotesInfo(null);
-                    setExamMode('PYQ_PRACTICE');
-                  }}
-                />
-              ) : (
               <div>
+                {noNotesInfo && (
+                  <ExamNoNotesState
+                    moduleLabel={noNotesInfo.module || selectedModule}
+                    hasPyqs={Boolean(availability?.has_pyqs)}
+                    pyqCount={availability?.available_years?.length || 0}
+                    onPickAnotherModule={() => {
+                      setExamMode('MODULE_PRACTICE');
+                      setTimeout(() => {
+                        const el = document.getElementById('practice-module-select');
+                        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        el?.focus();
+                      }, 0);
+                    }}
+                    onUsePyqs={() => {
+                      setNoNotesInfo(null);
+                      setExamMode('PYQ_PRACTICE');
+                    }}
+                  />
+                )}
                 <h3 style={{ margin: '0 0 18px', fontSize: 20 }}>Set up a session</h3>
 
                 {aiUnavailableError && (
@@ -1186,41 +1190,6 @@ export default function Practice() {
                     <p>{examError}</p>
                   </div>
                 )}
-
-                {/* Form Row 1: Subject Selection */}
-                <div style={{ marginBottom: '18px' }}>
-                  <label htmlFor="practice-subject-select" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
-                    Subject
-                  </label>
-                  <select
-                    id="practice-subject-select"
-                    value={selectedSubjectId}
-                    onChange={(e) => {
-                      const nextId = e.target.value;
-                      setSelectedSubjectId(nextId);
-                      const matched = subjects.find((s) => s.subject_id === nextId);
-                      if (matched) {
-                        setActiveSubject({
-                          id: matched.subject_id,
-                          code: matched.subject_code,
-                          name: matched.subject_name,
-                        });
-                      }
-                      setTargetConceptId('');
-                      setTargetConceptName('');
-                    }}
-                    style={{ width: '100%' }}
-                  >
-                    <option value="" disabled>
-                      Choose a subject
-                    </option>
-                    {subjects.map((s) => (
-                      <option key={s.subject_id} value={s.subject_id}>
-                        {s.subject_code} — {s.subject_name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
 
                 {/* Form Row 2: Practice Type / Mode Selector */}
                 <div style={{ marginBottom: '20px' }}>
@@ -1351,10 +1320,11 @@ export default function Practice() {
                 {/* 2. Module Mode Sub-controls */}
                 {examMode === 'MODULE_PRACTICE' && (
                   <div style={{ marginBottom: '20px' }}>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '6px' }}>
+                    <label htmlFor="practice-module-select" style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '6px' }}>
                       Target Module
                     </label>
                     <select
+                      id="practice-module-select"
                       value={selectedModule}
                       onChange={(e) => setSelectedModule(e.target.value)}
                       style={{
@@ -1472,7 +1442,6 @@ export default function Practice() {
                   );
                 })()}
               </div>
-              )
             )}
           </section>
 

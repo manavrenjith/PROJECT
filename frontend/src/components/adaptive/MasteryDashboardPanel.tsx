@@ -1,4 +1,5 @@
 import { Icon } from '../Icons';
+import { formatExamDateCopy } from '../../utils/examDateStorage';
 import type { MasterySummaryResponse } from '../../types';
 
 export interface MasteryDashboardPanelProps {
@@ -8,6 +9,7 @@ export interface MasteryDashboardPanelProps {
   storedExamDate: string | null;
   storageWarning: string | null;
   onExamDateChange: (nextDate: string | null) => void;
+  onStartPractice?: () => void;
 }
 
 export default function MasteryDashboardPanel({
@@ -17,6 +19,7 @@ export default function MasteryDashboardPanel({
   storedExamDate,
   storageWarning,
   onExamDateChange,
+  onStartPractice,
 }: MasteryDashboardPanelProps) {
   if (loading && !summary) {
     return (
@@ -54,6 +57,7 @@ export default function MasteryDashboardPanel({
 
   const minEvents = Math.max(1, summary.min_events_required || 20);
   const eventsDone = Math.max(0, summary.student_events_count || 0);
+  const isEmpty = isInsufficient && eventsDone === 0;
   const remainingEvents = Math.max(0, minEvents - eventsDone);
   const evidencePct = Math.min(100, Math.round((eventsDone / minEvents) * 100));
 
@@ -171,9 +175,17 @@ export default function MasteryDashboardPanel({
                   aria-valuemin={0}
                   aria-valuemax={minEvents}
                   aria-label="Answers needed to unlock projected exam score"
+                  style={{ background: 'var(--line)' }}
                 >
                   <div className="progress-fill" style={{ width: `${evidencePct}%`, background: 'var(--accent)' }} />
                 </div>
+                {isEmpty && onStartPractice && (
+                  <div style={{ marginTop: 14 }}>
+                    <button type="button" className="primary-btn" onClick={onStartPractice}>
+                      Start practice
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
@@ -215,7 +227,11 @@ export default function MasteryDashboardPanel({
             )}
           </div>
           <small id="exam-date-storage-note" style={{ display: 'block', marginTop: 6, fontSize: 11, color: 'var(--muted)' }}>
-            Stored in this browser only ({summary.assumed_exam_date ? `using assumed ${summary.exam_date}` : `set to ${summary.exam_date}`}).
+            Stored in this browser only (
+            {summary.assumed_exam_date
+              ? `using assumed ${formatExamDateCopy(summary.exam_date)}`
+              : `set to ${formatExamDateCopy(summary.exam_date)}`}
+            ).
           </small>
           {storageWarning && (
             <small role="status" style={{ display: 'block', marginTop: 4, fontSize: 11, color: 'var(--warning)' }}>
@@ -225,88 +241,90 @@ export default function MasteryDashboardPanel({
         </div>
       </div>
 
-      {/* Key Metrics Row */}
-      <div className="adaptive-metrics-grid">
-        <div className="adaptive-card">
-          <div className="adaptive-card-head">
-            <Icon name="flame" size={18} style={{ color: 'var(--warning)' }} />
-            <span>Review-Day Streak</span>
-          </div>
-          <div className="adaptive-metric-val">
-            {summary.streak.current_streak} <small>day{summary.streak.current_streak === 1 ? '' : 's'}</small>
-          </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
-            <span className="adaptive-pill warning">
-              {summary.streak.freezes_available} / 2 freezes ready
-            </span>
-            <span className="adaptive-pill muted">
-              {summary.streak.total_review_days} total review days
-            </span>
-          </div>
-          <p className="adaptive-subnote">
-            A review day counts when you answer at least one question on a concept whose predicted recall was below 80%. Earn 1 freeze per 7 review days (max 2).
-          </p>
-        </div>
-
-        <div className="adaptive-card">
-          <div className="adaptive-card-head">
-            <Icon name="zap" size={18} style={{ color: 'var(--muted)' }} />
-            <span>Mastery XP Today</span>
-          </div>
-          <div className="adaptive-metric-val">
-            {summary.mastery_xp_today} <small>/ {summary.daily_xp_cap} cap</small>
-          </div>
-          <div className="progress-track" style={{ height: 6, marginTop: 8 }}>
-            <div className="progress-fill" style={{ width: `${xpPct}%`, background: 'var(--accent)' }} />
-          </div>
-          <p className="adaptive-subnote">
-            {summary.mastery_xp_total} total mastery XP earned from learning gains (damped by hints).
-          </p>
-        </div>
-
-        <div className="adaptive-card">
-          <div className="adaptive-card-head">
-            <Icon name="award" size={18} style={{ color: 'var(--green)' }} />
-            <span>Mastered Concepts</span>
-          </div>
-          <div className="adaptive-metric-val">
-            {summary.mastered_concepts_count}
-          </div>
-          <p className="adaptive-subnote">
-            Concepts reaching mastery ≥ 90%, predicted recall ≥ 80%, and at least 5 logged answers.
-          </p>
-        </div>
-
-        <div className="adaptive-card">
-          <div className="adaptive-card-head">
-            <Icon name="target" size={18} style={{ color: 'var(--muted)' }} />
-            <span>Confidence Calibration</span>
-          </div>
-          {summary.calibration ? (
-            <>
+      {!isEmpty && (
+        <>
+          {/* Key Metrics Row */}
+          <div className="adaptive-metrics-grid">
+            <div className="adaptive-card">
+              <div className="adaptive-card-head">
+                <Icon name="flame" size={18} style={{ color: 'var(--muted)' }} />
+                <span>Review-Day Streak</span>
+              </div>
               <div className="adaptive-metric-val">
-                {Math.round(summary.calibration.score * 100)}%{' '}
-                <small>{summary.calibration.is_calibrated ? 'Calibrated' : 'Building'}</small>
+                {summary.streak.current_streak} <small>day{summary.streak.current_streak === 1 ? '' : 's'}</small>
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+                <span className={summary.streak.freezes_available > 0 ? 'adaptive-pill warning' : 'adaptive-pill muted'}>
+                  {summary.streak.freezes_available} / 2 freezes ready
+                </span>
+                <span className="adaptive-pill muted">
+                  {summary.streak.total_review_days} total review days
+                </span>
               </div>
               <p className="adaptive-subnote">
-                Calibration measures how closely your 1–5 confidence ratings match your actual accuracy over your last {summary.calibration.window_size} rated answers.
+                A review day counts when you answer at least one question on a concept whose predicted recall was below 80%. Earn 1 freeze per 7 review days (max 2).
               </p>
-            </>
-          ) : (
-            <>
-              <div className="adaptive-metric-val" style={{ fontSize: 16 }}>
-                Rate your confidence on {summary.calibration_min_rated} answers to see this
-              </div>
-              <p className="adaptive-subnote">
-                {summary.rated_answers_count} / {summary.calibration_min_rated} rated so far. Calibration measures how closely your 1–5 confidence ratings match your actual accuracy.
-              </p>
-            </>
-          )}
-        </div>
-      </div>
+            </div>
 
-      {/* Per-module breakdown + Recent Mastery Badges */}
-      <div className="adaptive-two-col">
+            <div className="adaptive-card">
+              <div className="adaptive-card-head">
+                <Icon name="zap" size={18} style={{ color: 'var(--muted)' }} />
+                <span>Mastery XP Today</span>
+              </div>
+              <div className="adaptive-metric-val">
+                {summary.mastery_xp_today} <small>/ {summary.daily_xp_cap} cap</small>
+              </div>
+              <div className="progress-track" style={{ height: 6, marginTop: 8 }}>
+                <div className="progress-fill" style={{ width: `${xpPct}%`, background: 'var(--accent)' }} />
+              </div>
+              <p className="adaptive-subnote">
+                {summary.mastery_xp_total} total mastery XP earned from learning gains (damped by hints).
+              </p>
+            </div>
+
+            <div className="adaptive-card">
+              <div className="adaptive-card-head">
+                <Icon name="award" size={18} style={{ color: 'var(--muted)' }} />
+                <span>Mastered Concepts</span>
+              </div>
+              <div className="adaptive-metric-val">
+                {summary.mastered_concepts_count}
+              </div>
+              <p className="adaptive-subnote">
+                Concepts reaching mastery ≥ 90%, predicted recall ≥ 80%, and at least 5 logged answers.
+              </p>
+            </div>
+
+            <div className="adaptive-card">
+              <div className="adaptive-card-head">
+                <Icon name="target" size={18} style={{ color: 'var(--muted)' }} />
+                <span>Confidence Calibration</span>
+              </div>
+              {summary.calibration ? (
+                <>
+                  <div className="adaptive-metric-val">
+                    {Math.round(summary.calibration.score * 100)}%{' '}
+                    <small>{summary.calibration.is_calibrated ? 'Calibrated' : 'Building'}</small>
+                  </div>
+                  <p className="adaptive-subnote">
+                    Calibration measures how closely your 1–5 confidence ratings match your actual accuracy over your last {summary.calibration.window_size} rated answers.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <div className="adaptive-metric-val" style={{ fontSize: 16 }}>
+                    Rate your confidence on {summary.calibration_min_rated} answers to see this
+                  </div>
+                  <p className="adaptive-subnote">
+                    {summary.rated_answers_count} / {summary.calibration_min_rated} rated so far. Calibration measures how closely your 1–5 confidence ratings match your actual accuracy.
+                  </p>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Per-module breakdown + Recent Mastery Badges */}
+          <div className="adaptive-two-col">
         {isOk && summary.per_module.length > 0 && (
           <div className="adaptive-card">
             <div className="adaptive-card-head" style={{ marginBottom: 12 }}>
@@ -399,7 +417,9 @@ export default function MasteryDashboardPanel({
             </div>
           )}
         </div>
-      </div>
+          </div>
+        </>
+      )}
     </section>
   );
 }

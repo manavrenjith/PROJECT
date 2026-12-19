@@ -413,33 +413,15 @@ export default function Assistant() {
   }, [chatsSheetOpen]);
 
   const starterChips = useMemo(() => {
-    const summary =
-      apiCache.peek<DashboardSummaryResponse>('dashboard_summary') ||
-      (import.meta.env.DEV && isDevDemoMode() ? getDevDemoData().summary : null);
-    const subjects = summary?.active_subjects || [];
-    if (subjects.length === 0) {
-      return [
-        'Explain a syllabus topic',
-        'Solve a previous question with me',
-        'Derive a formula step by step',
-      ];
-    }
-    const lowest = [...subjects].sort(
-      (a, b) => (a.topics_covered ?? a.topics_studied ?? 0) - (b.topics_covered ?? b.topics_studied ?? 0)
-    )[0];
-    const chips: string[] = [];
-    if (lowest) {
-      chips.push(`Explain ${lowest.subject_name}`);
-    }
-    const weakRec = summary?.overview?.recommendations?.[0];
-    if (weakRec) {
-      chips.push(`Practice ${weakRec}`);
-    }
-    if (lowest?.subject_code) {
-      chips.push(`Solve a ${lowest.subject_code} previous question with me`);
-    }
-    return chips.slice(0, 3);
-  }, []);
+    if (!activeSubject) return [];
+    const code = activeSubject.code;
+    const name = activeSubject.name;
+    return [
+      `Explain a key concept in ${code} (${name})`,
+      `Walk me through a worked ${code} example step by step`,
+      `Solve a ${code} previous question with me`,
+    ];
+  }, [activeSubject]);
 
   return (
     <div className="assistant-page">

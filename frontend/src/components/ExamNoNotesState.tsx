@@ -2,8 +2,8 @@ import { Icon } from './Icons';
 
 export interface ExamNoNotesStateProps {
   moduleLabel?: string;
-  message?: string;
   hasPyqs?: boolean;
+  pyqCount?: number;
   onPickAnotherModule: () => void;
   onUsePyqs?: () => void;
 }
@@ -19,33 +19,37 @@ function normalizeModuleHeading(moduleLabel?: string): string {
 
 export default function ExamNoNotesState({
   moduleLabel,
-  message,
   hasPyqs = false,
+  pyqCount = 0,
   onPickAnotherModule,
   onUsePyqs,
 }: ExamNoNotesStateProps) {
   const headingModule = normalizeModuleHeading(moduleLabel);
   const heading = `No notes for ${headingModule} yet`;
-  const copy =
-    message ||
-    (moduleLabel
-      ? `No notes have been loaded for ${headingModule} of this subject yet.`
-      : 'No notes have been loaded for this module yet.');
+  const effectivePaperCount = pyqCount > 0 ? pyqCount : 0;
+  const showPyqBtn = Boolean(hasPyqs && effectivePaperCount > 0 && onUsePyqs);
 
   return (
-    <div className="ui-empty-state" role="status" data-testid="exam-no-notes-state">
+    <div
+      className="ui-empty-state"
+      role="status"
+      data-testid="exam-no-notes-state"
+      style={{ alignItems: 'flex-start', textAlign: 'left', marginBottom: 20 }}
+    >
       <div className="ui-empty-icon" aria-hidden="true">
         <Icon name="book" size={20} />
       </div>
       <h3 style={{ margin: '0 0 6px', fontSize: 16 }}>{heading}</h3>
-      <p className="ui-empty-message">{copy}</p>
-      <div className="ui-empty-actions">
+      <p className="ui-empty-message" style={{ margin: '0 0 14px' }}>
+        Pick a module that has notes, or practise from past papers.
+      </p>
+      <div className="ui-empty-actions" style={{ justifyContent: 'flex-start' }}>
         <button type="button" className="primary-btn" onClick={onPickAnotherModule}>
           Pick another module
         </button>
-        {hasPyqs && onUsePyqs && (
+        {showPyqBtn && (
           <button type="button" className="outline-btn" onClick={onUsePyqs}>
-            Use PYQs
+            Use PYQs ({effectivePaperCount} {effectivePaperCount === 1 ? 'paper' : 'papers'})
           </button>
         )}
       </div>

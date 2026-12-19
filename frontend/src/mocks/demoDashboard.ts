@@ -28,13 +28,17 @@ export function getDevDemoUser(): User {
   const sc = getDevDemoScenario();
   const isEmpty = sc === 'empty' || isDevDemoEmptyState();
   const isEarly = sc === 'early';
+  const isIncomplete =
+    import.meta.env.DEV &&
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('profile_incomplete') === '1';
   return {
     id: 'u-1',
     username: 'Aarav',
     email: 'aarav@ktu.edu.in',
     role: 'student',
-    active_semester: 'S3',
-    branch: 'CSE',
+    active_semester: isIncomplete ? '' : 'S3',
+    branch: isIncomplete ? '' : 'CSE',
     total_points: isEmpty ? 0 : isEarly ? 65 : 420,
     current_streak: isEmpty ? 0 : isEarly ? 2 : 6,
     is_active: true,

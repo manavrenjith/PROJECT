@@ -4238,6 +4238,20 @@ summary:focus-visible {
   gap: 28px;
 }
 
+.adaptive-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 900px) {
+  .adaptive-header-actions {
+    flex-wrap: wrap;
+  }
+}
+
 .adaptive-section {
   display: flex;
   flex-direction: column;

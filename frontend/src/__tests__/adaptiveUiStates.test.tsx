@@ -7,10 +7,13 @@ import SubjectContext from '../components/SubjectContext';
 import ExamNoNotesState from '../components/ExamNoNotesState';
 import AiUnavailableNotice from '../components/AiUnavailableNotice';
 import AskedBeforeBadge from '../components/adaptive/AskedBeforeBadge';
+import MasteryDashboardPanel from '../components/adaptive/MasteryDashboardPanel';
+import AuthModal from '../components/AuthModal';
 import AdaptiveStudy from '../pages/AdaptiveStudy';
 import Assistant from '../pages/Assistant';
 import { ApiHttpError } from '../services/api';
 import { isModuleNotesUnavailableError } from '../utils/examPracticeErrors';
+import { formatExamDateCopy } from '../utils/examDateStorage';
 import {
   getMockMasterySummary,
   getMockAdaptivePlan,
@@ -88,16 +91,18 @@ test('isModuleNotesUnavailableError extracts structured 422 MODULE_NOTES_UNAVAIL
   assert.equal(isModuleNotesUnavailableError(new ApiHttpError(502, 'bad gateway')), null);
 });
 
-test('ExamNoNotesState renders Module N heading and shows Use PYQs only when hasPyqs is true', () => {
+test('ExamNoNotesState renders Module N heading and shows Use PYQs (N papers) only when pyqCount > 0', () => {
   const withoutPyqs = renderToStaticMarkup(
     <ExamNoNotesState
       moduleLabel="Module 4"
-      hasPyqs={false}
+      hasPyqs={true}
+      pyqCount={0}
       onPickAnotherModule={() => {}}
       onUsePyqs={() => {}}
     />
   );
   assert.match(withoutPyqs, /No notes for Module 4 yet/);
+  assert.match(withoutPyqs, /Pick a module that has notes, or practise from past papers\./);
   assert.match(withoutPyqs, /Pick another module/);
   assert.doesNotMatch(withoutPyqs, /Use PYQs/);
 
@@ -105,13 +110,14 @@ test('ExamNoNotesState renders Module N heading and shows Use PYQs only when has
     <ExamNoNotesState
       moduleLabel="Module 4"
       hasPyqs={true}
+      pyqCount={2}
       onPickAnotherModule={() => {}}
       onUsePyqs={() => {}}
     />
   );
   assert.match(withPyqs, /No notes for Module 4 yet/);
   assert.match(withPyqs, /Pick another module/);
-  assert.match(withPyqs, /Use PYQs/);
+  assert.match(withPyqs, /Use PYQs \(2 papers\)/);
 });
 
 test('AiUnavailableNotice renders alert message and Try again button', () => {
@@ -176,14 +182,84 @@ test('Adaptive empty scenario has 0 answers, 0 streak, and 0 XP', () => {
   setMockScenario('ok');
 });
 
-test('Demo fixtures use S3 CST201 subjects and contain no S7 CST401 references', () => {
+test('Demo fixtures use S3 CST201 subjects and contain no old S7 codes or Synthetic wording', () => {
   const chat = getDevDemoChatData();
   const practice = getDevDemoPracticeData(null);
   const detail = getDevDemoSubjectDetail();
   const leaderboard = getDevDemoLeaderboardData();
-  const blob = JSON.stringify({ chat, practice, detail, leaderboard });
-  assert.doesNotMatch(blob, /CST401|MCN401|CET415|CSL411/);
+  const mastery = getMockMasterySummary('demo-cst201');
+  const blob = JSON.stringify({ chat, practice, detail, leaderboard, mastery });
+  const oldCodesPattern = new RegExp(['CST401', 'MCN401', 'CET415', 'CSL411'].join('|'));
+  assert.doesNotMatch(blob, oldCodesPattern);
+  assert.doesNotMatch(blob, /Synthetic|simulated|\bmock\b/i);
   assert.equal(detail.subject.code, 'CST201');
   assert.equal(detail.subject.semester, 'S3');
   assert.equal(leaderboard.semester, 'S3');
+});
+
+test('formatExamDateCopy formats ISO dates as DD Mon YYYY', () => {
+  assert.equal(formatExamDateCopy('2026-12-27'), '27 Dec 2026');
+});
+
+test('MasteryDashboardPanel hides metric cards in empty scenario, shows Start practice, and uses neutral freeze chip at 0', () => {
+  setMockScenario('empty');
+  const emptySummary = getMockMasterySummary('demo-cst201');
+  const emptyHtml = renderToStaticMarkup(
+    <MasteryDashboardPanel
+      summary={emptySummary}
+      loading={false}
+      error={null}
+      storedExamDate={null}
+      storageWarning={null}
+      onExamDateChange={() => {}}
+      onStartPractice={() => {}}
+    />
+  );
+  assert.match(emptyHtml, /Start practice/);
+  assert.match(emptyHtml, /using assumed 27 Dec 2026/);
+  assert.doesNotMatch(emptyHtml, /Review-Day Streak/);
+  assert.doesNotMatch(emptyHtml, /Mastery XP Today/);
+
+  setMockScenario('insufficient_evidence');
+  const earlySummary = getMockMasterySummary('demo-cst201');
+  const earlyHtml = renderToStaticMarkup(
+    <MasteryDashboardPanel
+      summary={earlySummary}
+      loading={false}
+      error={null}
+      storedExamDate="2026-12-31"
+      storageWarning={null}
+      onExamDateChange={() => {}}
+    />
+  );
+  assert.match(earlyHtml, /Review-Day Streak/);
+  assert.match(earlyHtml, /adaptive-pill muted">0 \/ 2 freezes ready/);
+  setMockScenario('ok');
+});
+
+test('Assistant with activeSubject renders CST201 starter chips only', () => {
+  installMemoryStorage({
+    'ktu-active-subject': JSON.stringify({ id: 'demo-cst201', code: 'CST201', name: 'Data Structures' }),
+  });
+  const html = renderToStaticMarkup(
+    <MemoryRouter>
+      <AppProvider>
+        <Assistant />
+      </AppProvider>
+    </MemoryRouter>
+  );
+  assert.match(html, /CST201 · Data Structures/);
+  assert.match(html, /assistant-starter-chips/);
+  assert.match(html, /Explain a key concept in CST201/);
+  assert.doesNotMatch(html, /CST203/);
+});
+
+test('AuthModal can render without error when closed', () => {
+  installMemoryStorage();
+  const html = renderToStaticMarkup(
+    <AppProvider>
+      <AuthModal />
+    </AppProvider>
+  );
+  assert.equal(html, '');
 });

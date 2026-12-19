@@ -244,7 +244,7 @@ export default function PYQs() {
                 placeholder={
                   isNarrowSearch
                     ? 'Search by subject or code'
-                    : 'Search subjects by name or code (e.g., CST401, Artificial Intelligence)...'
+                    : 'Search subjects by name or code (e.g., CST201, Data Structures)...'
                 }
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}

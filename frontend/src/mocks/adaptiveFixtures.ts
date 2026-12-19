@@ -22,7 +22,7 @@ export type MockScenarioId = 'ok' | 'empty' | 'insufficient_evidence' | 'no_weig
 
 const MOCK_SUBJECT_ID = 'demo-cst201';
 const MOCK_SUBJECT_CODE = 'CST201';
-const MOCK_SUBJECT_NAME = 'Data Structures (Synthetic Demo)';
+const MOCK_SUBJECT_NAME = 'Data Structures';
 
 let currentScenario: MockScenarioId = 'ok';
 let mockHintGroundedMode = true;
@@ -68,7 +68,7 @@ export function getMockSubjects(): { items: AcademicSubject[]; total: number } {
         name: MOCK_SUBJECT_NAME,
         branch: 'CSE',
         semester: 'S3',
-        description: 'Synthetic mock subject for offline UI demo.',
+        description: 'Core computer science data structures course.',
         document_count: 3,
         created_at: '2026-11-01T09:00:00Z',
         updated_at: '2026-11-01T09:00:00Z',
@@ -227,7 +227,7 @@ export function getMockMasterySummary(
       { module: 'Module 3', projected_marks: 29.0, available_marks: 44.0, share: 0.6591, concept_count: 2 },
     ],
     uncertainty_note:
-      'Synthetic mock projection across 6 concepts weighted by 4 simulated past papers (34 logged answers).',
+      'Projection across 6 concepts weighted by 4 past papers (34 logged answers).',
     streak: {
       current_streak: 8,
       freezes_available: 1,
@@ -243,14 +243,14 @@ export function getMockMasterySummary(
       {
         id: 'CONCEPT_MASTERED',
         name: 'Concept Mastered',
-        description: 'Reached m >= 0.90 and predicted recall >= 0.80 with at least 5 logged answers.',
+        description: 'Reached 90% mastery with at least 5 logged answers.',
         rarity: 'RARE',
         unlocked_at: '2026-12-05T14:20:00Z',
       },
       {
         id: 'CALIBRATED',
         name: 'Well Calibrated',
-        description: 'Achieved strong confidence calibration over your last 20 rated answers.',
+        description: 'Strong confidence calibration over your last 20 rated answers.',
         rarity: 'RARE',
         unlocked_at: '2026-12-04T11:10:00Z',
       },
@@ -630,7 +630,7 @@ export function getMockHint(payload: HintRequestPayload): HintResponse {
     citations: [
       {
         document_id: 'demo-doc-1',
-        document_title: 'CST201 Data Structures Lecture Notes (Synthetic)',
+        document_title: 'CST201 Data Structures Lecture Notes',
         subject_code: MOCK_SUBJECT_CODE,
         module: 'Module 3',
         page: 14,
@@ -687,8 +687,8 @@ export function getMockExamPractice(req?: ExamPracticeGenerateRequest): ExamPrac
 
   return {
     id: 'demo-ep-1',
-    title: `CST201 ${activeModule} Synthetic Practice`,
-    description: 'Offline mock practice session for UI demonstration.',
+    title: `CST201 ${activeModule} Practice`,
+    description: 'Guided practice session from your syllabus and past papers.',
     subject_id: MOCK_SUBJECT_ID,
     subject_code: MOCK_SUBJECT_CODE,
     module: activeModule,
@@ -771,7 +771,7 @@ export function getMockExamSubmitResult(answers: Array<{ question_id: string; an
     correct_answers: score,
     percentage: (score / 2) * 100,
     weak_topics: score < 2 ? ['AVL Tree Rotations'] : [],
-    message: 'Synthetic mock grading complete.',
+    message: 'Practice grading complete.',
     earned_points: score * 12,
     streak_bonus: 0,
     new_streak: 5,
@@ -818,8 +818,8 @@ export function getMockExamSubmitResult(answers: Array<{ question_id: string; an
 export function getMockTodayQuiz(): Quiz {
   return {
     id: 'demo-quiz-1',
-    title: 'CST201 Daily Knowledge Check (Synthetic)',
-    description: 'Offline mock knowledge check.',
+    title: 'CST201 Daily Knowledge Check',
+    description: 'Quick daily knowledge check.',
     subject_code: MOCK_SUBJECT_CODE,
     subject_name: MOCK_SUBJECT_NAME,
     module: 'Module 2',
@@ -859,7 +859,7 @@ export function getMockQuizSubmitResult(answers: Array<{ question_id: string; an
     correct_answers: ok ? 1 : 0,
     percentage: ok ? 100 : 0,
     weak_topics: ok ? [] : ['Stack & Queue Applications'],
-    message: 'Synthetic mock quiz evaluation complete.',
+    message: 'Quiz evaluation complete.',
     earned_points: ok ? 20 : 0,
     streak_bonus: 0,
     new_streak: 5,
@@ -887,7 +887,7 @@ export function getMockDailyTask(): DailyTask {
   return {
     id: 'demo-task-1',
     user_id: 'demo-user-0001',
-    title: 'Review AVL Tree Rotations (Synthetic)',
+    title: 'Review AVL Tree Rotations',
     description: 'Practice single and double rotations for height-balanced trees.',
     task_type: 'REVIEW',
     subject_id: MOCK_SUBJECT_ID,
@@ -908,10 +908,10 @@ export function getMockDailyTaskVerificationQuiz(): DailyTaskVerificationQuizRes
     quiz_id: 'demo-dt-quiz-1',
     task_id: 'demo-task-1',
     title: 'Verification Test: AVL Tree Rotations',
-    description: 'Synthetic verification quiz.',
+    description: 'Quick verification quiz.',
     question_count: 1,
     estimated_minutes: 5,
-    message: 'Synthetic verification test ready.',
+    message: 'Verification test ready.',
     questions: [
       {
         id: 'demo-dt-q1',
@@ -943,7 +943,7 @@ export function getMockDailyTaskVerificationResult(
     passing_threshold: 70,
     weak_concepts: ok ? [] : ['AVL Tree Rotations'],
     earned_points: ok ? 15 : 0,
-    message: ok ? 'Verification passed (synthetic).' : 'Verification needs review (synthetic).',
+    message: ok ? 'Verification passed.' : 'Verification needs review.',
     results: [
       {
         question_id: 'demo-dt-q1',

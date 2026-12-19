@@ -173,17 +173,18 @@ export default function Dashboard() {
     }
   }
 
-  // Nearest upcoming exam date across current semester subjects (or dev demo fixture)
+  // Nearest upcoming exam date across current semester subjects (using same padam_exam_date_ source)
   const nearestExam = useMemo(() => {
-    if (demoData) return demoData.examCountdown;
-    if (!subjects.length) return null;
+    const list = demoData ? demoData.subjects : subjects;
+    if (!list.length) return demoData ? demoData.examCountdown : null;
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     let best: { days: number; label: string } | null = null;
-    for (const s of subjects) {
+    for (const s of list) {
       const stored = readStoredExamDate(s.subject_id);
-      if (!stored.date) continue;
-      const target = new Date(`${stored.date}T00:00:00`);
+      const iso = stored.date || (demoData ? demoData.examDatesBySubjectId[s.subject_id] : null);
+      if (!iso) continue;
+      const target = new Date(`${iso}T00:00:00`);
       if (Number.isNaN(target.getTime())) continue;
       const diffDays = Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
       if (diffDays < 0) continue;
@@ -324,7 +325,7 @@ export default function Dashboard() {
       {/* 1. Header */}
       <header className="home-header">
         <span className="home-eyebrow">
-          {weekday} · {formatSemesterNumber(semester)}
+          {semester ? `${weekday} · ${formatSemesterNumber(semester)}` : weekday}
         </span>
         <h1>
           {greeting}, {firstName}

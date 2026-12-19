@@ -67,7 +67,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
   const demoUser = import.meta.env.DEV && isDevDemoMode() ? getDevDemoUser() : null;
   const [semester, setSemester] = useState(() =>
-    demoUser ? `${demoUser.active_semester} ${demoUser.branch || 'CSE'}` : 'S7 CSE'
+    demoUser
+      ? demoUser.active_semester && demoUser.branch
+        ? `${demoUser.active_semester} ${demoUser.branch}`
+        : ''
+      : 'S7 CSE'
   );
   const [points, setPoints] = useState(() => {
     if (demoUser) return demoUser.total_points ?? 0;
@@ -306,13 +310,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const needsCourseSetup = (() => {
-    if (import.meta.env.DEV && isDevDemoMode() && typeof window !== 'undefined') {
-      const sp = new URLSearchParams(window.location.search);
-      if (sp.get('profile_incomplete') === '1') return true;
-    }
-    return Boolean(user && (!user.branch?.trim() || !user.active_semester?.trim()));
-  })();
+  const needsCourseSetup = Boolean(user && (!user.branch?.trim() || !user.active_semester?.trim()));
 
   const value = useMemo(
     () => ({

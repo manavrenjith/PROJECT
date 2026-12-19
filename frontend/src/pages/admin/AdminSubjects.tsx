@@ -311,7 +311,7 @@ export default function AdminSubjects() {
                 <label style={{ display: 'block', fontSize: 11, color: 'var(--muted)', marginBottom: 6 }}>KTU Course Code</label>
                 <input
                   type="text"
-                  placeholder="e.g. CS701 or CST401"
+                  placeholder="e.g. CST201 or CST203"
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
                   required

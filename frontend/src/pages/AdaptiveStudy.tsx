@@ -107,7 +107,11 @@ export default function AdaptiveStudy() {
   useEffect(() => {
     if (!selectedSubjectId) return;
     const stored = readStoredExamDate(selectedSubjectId);
-    setStoredExamDate(stored.date);
+    let resolved = stored.date;
+    if (!resolved && import.meta.env.DEV && isDevDemoMode()) {
+      resolved = getDevDemoData().examDatesBySubjectId[selectedSubjectId] || null;
+    }
+    setStoredExamDate(resolved);
     setStorageWarning(stored.storageOk ? null : 'Could not access browser storage; using session state.');
   }, [selectedSubjectId]);
 
@@ -254,7 +258,7 @@ export default function AdaptiveStudy() {
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <div className="adaptive-header-actions">
           <SubjectContext
             subjects={subjects.map((s) => ({ id: s.id, code: s.code, name: s.name }))}
             onChange={(sub) => {
@@ -282,9 +286,9 @@ export default function AdaptiveStudy() {
       ) : (
         <>
           {IS_MOCK_API && (
-            <div className="adaptive-mock-banner" role="region" aria-label="Synthetic mock mode controls">
+            <div className="adaptive-mock-banner" role="region" aria-label="Offline preview mode controls">
               <div>
-                <strong>SYNTHETIC MOCK MODE ACTIVE</strong> — Displaying offline fixture data (not real student records).
+                <strong>OFFLINE PREVIEW MODE</strong> — Displaying offline preview data.
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 {(['ok', 'empty', 'insufficient_evidence', 'no_weights', 'fallback'] as const).map((sc) => (
@@ -321,10 +325,11 @@ export default function AdaptiveStudy() {
                   storedExamDate={storedExamDate}
                   storageWarning={storageWarning}
                   onExamDateChange={handleExamDateChange}
+                  onStartPractice={() => launchPractice()}
                 />
               )}
 
-              {(features.plan || demoAdaptiveActive) && (
+              {mockScenario !== 'empty' && (features.plan || demoAdaptiveActive) && (
                 <TodaysPlanPanel
                   plan={plan}
                   loading={planLoading}
@@ -337,7 +342,7 @@ export default function AdaptiveStudy() {
                 />
               )}
 
-              {(features.concepts || demoAdaptiveActive) && (
+              {mockScenario !== 'empty' && (features.concepts || demoAdaptiveActive) && (
                 <ConceptMapPanel
                   data={conceptsData}
                   loading={conceptsLoading}

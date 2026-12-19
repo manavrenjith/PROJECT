@@ -746,7 +746,7 @@ export default function AdminRagAnalytics() {
                     <input
                       type="text"
                       className="input-field"
-                      placeholder="e.g. MCN401"
+                      placeholder="e.g. CST201"
                       value={newSubject}
                       onChange={(e) => setNewSubject(e.target.value)}
                       style={{ width: '100%' }}

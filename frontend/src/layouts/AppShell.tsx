@@ -213,7 +213,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             <span className="sidebar-avatar" aria-hidden="true">{initials}</span>
             <span className="sidebar-user-meta">
               <b>{user?.username || 'Student'}</b>
-              {user?.role !== 'admin' && <small>{semester}</small>}
+              {user?.role !== 'admin' && semester && <small>{semester}</small>}
             </span>
           </button>
         )}
@@ -225,8 +225,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
         <button ref={menuBtnRef} className="mobile-menu" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="Open menu"><Icon name="menu"/></button>
         <div className="top-actions">
           {IS_MOCK_API && (
-            <span className="adaptive-pill warning" title="Running with synthetic offline fixtures">
-              MOCK MODE
+            <span className="adaptive-pill muted" title="Running with offline preview data">
+              OFFLINE PREVIEW
             </span>
           )}
           {user?.role === 'admin' && (
