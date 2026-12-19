@@ -14,6 +14,7 @@ await mkdir(tmpDir, { recursive: true });
 const entryPoints = [
   path.join(frontendRoot, 'src', '__tests__', 'adaptive.test.tsx'),
   path.join(frontendRoot, 'src', '__tests__', 'adminMetrics.test.ts'),
+  path.join(frontendRoot, 'src', '__tests__', 'adaptiveUiStates.test.tsx'),
 ];
 
 try {

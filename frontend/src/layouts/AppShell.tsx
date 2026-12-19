@@ -8,6 +8,7 @@ import AuthModal from '../components/AuthModal';
 import PointHistoryModal from '../components/PointHistoryModal';
 import NotificationPopover from '../components/NotificationPopover';
 import { useAdaptiveFeatures } from '../hooks/useAdaptiveFeatures';
+import { isDevDemoMode } from '../mocks/demoDashboard';
 import { IS_MOCK_API } from '../services/api';
 
 const nav = [
@@ -33,9 +34,13 @@ function preloadRoute(to: string) {
 }
 
 export default function AppShell({ children }: { children: ReactNode }) {
-  const { theme, toggleTheme, sidebarOpen, setSidebarOpen, semester, user, isAuthenticated, authLoading, setAuthModalOpen, points, setPointHistoryOpen } = useApp();
+  const { theme, toggleTheme, sidebarOpen, setSidebarOpen, semester, user, isAuthenticated, authLoading, setAuthModalOpen, needsCourseSetup, points, setPointHistoryOpen } = useApp();
   const adaptiveFlags = useAdaptiveFeatures({ probeRead: true });
-  const showAdaptiveNav = adaptiveFlags.mastery || adaptiveFlags.plan || adaptiveFlags.concepts;
+  const showAdaptiveNav =
+    adaptiveFlags.mastery ||
+    adaptiveFlags.plan ||
+    adaptiveFlags.concepts ||
+    (import.meta.env.DEV && isDevDemoMode());
   const navigate = useNavigate();
   const location = useLocation();
   const isAssistant = location.pathname === '/assistant';
@@ -208,7 +213,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             <span className="sidebar-avatar" aria-hidden="true">{initials}</span>
             <span className="sidebar-user-meta">
               <b>{user?.username || 'Student'}</b>
-              {user?.role !== 'admin' && <small>{semester}</small>}
+              {user?.role !== 'admin' && semester && <small>{semester}</small>}
             </span>
           </button>
         )}
@@ -220,8 +225,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
         <button ref={menuBtnRef} className="mobile-menu" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="Open menu"><Icon name="menu"/></button>
         <div className="top-actions">
           {IS_MOCK_API && (
-            <span className="adaptive-pill warning" title="Running with synthetic offline fixtures">
-              MOCK MODE
+            <span className="adaptive-pill muted" title="Running with offline preview data">
+              OFFLINE PREVIEW
             </span>
           )}
           {user?.role === 'admin' && (
@@ -258,7 +263,26 @@ export default function AppShell({ children }: { children: ReactNode }) {
           )}
         </div>
       </header>
-      <div id="main-content" tabIndex={-1} className={`page-content ${isAssistant ? 'page-content-assistant' : ''}`}>{children}</div>
+      <div id="main-content" tabIndex={-1} className={`page-content ${isAssistant ? 'page-content-assistant' : ''}`}>
+        {needsCourseSetup && (
+          <div className="profile-setup-banner" role="status" data-testid="profile-setup-banner">
+            <div className="profile-setup-banner-copy">
+              <Icon name="alert" size={16} />
+              <span>
+                {!user?.branch?.trim() && !user?.active_semester?.trim()
+                  ? 'Add your branch and semester so KTU AI shows the right subjects.'
+                  : !user?.active_semester?.trim()
+                  ? 'Add your semester so KTU AI shows the right subjects.'
+                  : 'Add your branch so KTU AI shows the right subjects.'}
+              </span>
+            </div>
+            <Link to="/settings" className="outline-btn profile-setup-banner-link">
+              Complete profile
+            </Link>
+          </div>
+        )}
+        {children}
+      </div>
     </main>
     <AuthModal />
     <PointHistoryModal />

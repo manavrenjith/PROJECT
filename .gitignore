@@ -54,4 +54,5 @@ evaluation/scheduler_sim_confirmation1/
 evaluation/pilot/
 evaluation/bank_triage/
 evaluation/audit/
+content/
 *.log

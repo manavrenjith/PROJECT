@@ -4,14 +4,23 @@ import { useApp } from '../store/AppContext';
 import { Icon } from '../components/Icons';
 import Page from '../components/Page';
 import PageHeader from '../components/PageHeader';
+import SubjectContext from '../components/SubjectContext';
 import Segmented from '../components/Segmented';
 import Chip from '../components/Chip';
 import ExamPracticeTargetingNotice from '../components/adaptive/ExamPracticeTargetingNotice';
 import QuestionSourceBadge from '../components/adaptive/QuestionSourceBadge';
+import AskedBeforeBadge from '../components/adaptive/AskedBeforeBadge';
 import QuestionTutorControls from '../components/adaptive/QuestionTutorControls';
 import { useAdaptiveFeatures } from '../hooks/useAdaptiveFeatures';
 import { api, apiCache } from '../services/api';
-import { formatExamPracticeGenerateError } from '../utils/examPracticeErrors';
+import {
+  EXAM_PRACTICE_QUALITY_ERROR_MESSAGE,
+  formatExamPracticeGenerateError,
+  isModuleNotesUnavailableError,
+  type ModuleNotesUnavailableInfo,
+} from '../utils/examPracticeErrors';
+import ExamNoNotesState from '../components/ExamNoNotesState';
+import AiUnavailableNotice from '../components/AiUnavailableNotice';
 import {
   isDevDemoMode,
   getDevDemoData,
@@ -21,6 +30,7 @@ import {
   isDevDemoLoadingState,
   isDevDemoErrorState,
 } from '../mocks/demoDashboard';
+import { getMockExamAvailability } from '../mocks/adaptiveFixtures';
 import Skeleton from '../components/Skeleton';
 import ErrorState from '../components/ErrorState';
 import type {
@@ -217,7 +227,7 @@ function formatHistoryMode(mode: string, sourceType?: string | null): string {
 }
 
 export default function Practice() {
-  const { refreshPoints, setPointHistoryOpen } = useApp();
+  const { refreshPoints, setPointHistoryOpen, activeSubject, setActiveSubject } = useApp();
   const [searchParams] = useSearchParams();
   const [unlockedBadgeModal, setUnlockedBadgeModal] = useState<any>(null);
 
@@ -272,14 +282,21 @@ export default function Practice() {
     demoSubjects || initialSubjects
   );
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>(
-    paramSubjectId || (demoSubjects ? demoSubjects[0]?.subject_id : '') || initialSubjects[0]?.subject_id || ''
+    paramSubjectId || activeSubject?.id || (demoSubjects ? demoSubjects[0]?.subject_id : '') || initialSubjects[0]?.subject_id || ''
   );
   const [examMode, setExamMode] = useState<ExamPracticeMode>(
     paramMode && ['PYQ_PRACTICE', 'SUBJECT_PRACTICE', 'MODULE_PRACTICE', 'WEAK_TOPIC_PRACTICE'].includes(paramMode)
       ? paramMode
+      : typeof window !== 'undefined' && isDevDemoMode() && new URLSearchParams(window.location.search).get('no_notes') === '1'
+      ? 'MODULE_PRACTICE'
       : 'SUBJECT_PRACTICE'
   );
-  const [selectedModule, setSelectedModule] = useState<string>(paramModule || 'Module 1');
+  const [selectedModule, setSelectedModule] = useState<string>(
+    paramModule ||
+      (typeof window !== 'undefined' && isDevDemoMode() && new URLSearchParams(window.location.search).get('no_notes') === '1'
+        ? 'Module 4'
+        : 'Module 1')
+  );
   const [selectedWeakTopic, setSelectedWeakTopic] = useState<string>('');
   const [targetConceptId, setTargetConceptId] = useState<string>(paramConceptId);
   const [targetConceptName, setTargetConceptName] = useState<string>(paramTopic);
@@ -305,7 +322,18 @@ export default function Practice() {
   const examElapsedMs = useRef<Record<string, number>>({});
   const examActiveTimer = useRef<{ qId: string; startedAt: number } | null>(null);
 
-  const [availability, setAvailability] = useState<ExamPracticeAvailability | null>(null);
+  const [availability, setAvailability] = useState<ExamPracticeAvailability | null>(() => {
+    if (import.meta.env.DEV && isDevDemoMode()) {
+      const avail = getMockExamAvailability(
+        paramSubjectId || activeSubject?.id || (demoSubjects ? demoSubjects[0]?.subject_id : '') || ''
+      );
+      if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('has_pyqs') === '0') {
+        return { ...avail, has_pyqs: false, available_years: [] };
+      }
+      return avail;
+    }
+    return null;
+  });
   const [loadingAvailability, setLoadingAvailability] = useState(false);
   const [weakTopics, setWeakTopics] = useState<ExamPracticeWeakTopic[]>([]);
   const [loadingWeakTopics, setLoadingWeakTopics] = useState(false);
@@ -322,6 +350,27 @@ export default function Practice() {
     demoPractice?.examResult || null
   );
   const [examError, setExamError] = useState<string | null>(null);
+  const [noNotesInfo, setNoNotesInfo] = useState<ModuleNotesUnavailableInfo | null>(() => {
+    if (import.meta.env.DEV && isDevDemoMode() && typeof window !== 'undefined') {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get('no_notes') === '1') {
+        return {
+          module: 'Module 4',
+          message: 'No notes have been loaded for Module 4 of this subject yet.',
+        };
+      }
+    }
+    return null;
+  });
+  const [aiUnavailableError, setAiUnavailableError] = useState<string | null>(() => {
+    if (import.meta.env.DEV && isDevDemoMode() && typeof window !== 'undefined') {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get('ai_error') === '1') {
+        return EXAM_PRACTICE_QUALITY_ERROR_MESSAGE;
+      }
+    }
+    return null;
+  });
   const [confirmUnanswered, setConfirmUnanswered] = useState(false);
   const [confirmQuizUnanswered, setConfirmQuizUnanswered] = useState(false);
   const [expandedResultIds, setExpandedResultIds] = useState<Record<string, boolean>>(() => {
@@ -374,6 +423,12 @@ export default function Practice() {
   useEffect(() => {
     loadSubjects();
   }, []);
+
+  useEffect(() => {
+    if (activeSubject?.id && subjects.some((s) => s.subject_id === activeSubject.id)) {
+      setSelectedSubjectId(activeSubject.id);
+    }
+  }, [activeSubject?.id, subjects]);
 
   useEffect(() => {
     if (selectedSubjectId) {
@@ -508,6 +563,18 @@ export default function Practice() {
   }
 
   async function loadSubjectAvailability(subjectId: string) {
+    if (import.meta.env.DEV && isDevDemoMode()) {
+      const avail = getMockExamAvailability(subjectId);
+      const noPyqs = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('has_pyqs') === '0';
+      const resolved = noPyqs ? { ...avail, has_pyqs: false, available_years: [] } : avail;
+      setAvailability(resolved);
+      if (resolved.available_years.length > 0) {
+        setSelectedYear(resolved.available_years[0]);
+      } else {
+        setSelectedYear(undefined);
+      }
+      return;
+    }
     setLoadingAvailability(true);
     try {
       const avail = await api.examPractice.available(subjectId);
@@ -559,6 +626,8 @@ export default function Practice() {
 
     setGeneratingExam(true);
     setExamError(null);
+    setNoNotesInfo(null);
+    setAiUnavailableError(null);
     try {
       const practice = await api.examPractice.generate({
         subject_id: selectedSubjectId,
@@ -580,8 +649,13 @@ export default function Practice() {
       setExamHintsUsed({});
       examElapsedMs.current = {};
       setExamResult(null);
-    } catch (err: any) {
-      setExamError(formatExamPracticeGenerateError(err));
+    } catch (err: unknown) {
+      const noNotes = isModuleNotesUnavailableError(err);
+      if (noNotes) {
+        setNoNotesInfo(noNotes);
+      } else {
+        setAiUnavailableError(formatExamPracticeGenerateError(err));
+      }
     } finally {
       setGeneratingExam(false);
     }
@@ -761,7 +835,18 @@ export default function Practice() {
         title="Practice"
         description="Questions from KTU papers and your syllabus."
         actions={
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+            <SubjectContext
+              subjects={subjects.map((s) => ({
+                id: s.subject_id,
+                code: s.subject_code,
+                name: s.subject_name,
+              }))}
+              onChange={(sub) => {
+                setActiveSubject(sub);
+                if (sub) setSelectedSubjectId(sub.id);
+              }}
+            />
             <button
               type="button"
               onClick={() => setPointHistoryOpen(true)}
@@ -861,6 +946,20 @@ export default function Practice() {
                       <QuestionSourceBadge
                         questionSource={currentExamQuestion.question_source}
                         sessionSource={examPractice.question_source}
+                      />
+                      <AskedBeforeBadge
+                        appearedCount={
+                          (currentExamQuestion as { appeared_in_papers?: number }).appeared_in_papers ??
+                          (import.meta.env.DEV && isDevDemoMode() && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('asked_before') === '1'
+                            ? 3
+                            : undefined)
+                        }
+                        totalPapersCount={
+                          (currentExamQuestion as { total_papers?: number }).total_papers ??
+                          (import.meta.env.DEV && isDevDemoMode() && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('asked_before') === '1'
+                            ? 5
+                            : undefined)
+                        }
                       />
                       {currentExamQuestion.source_type === 'PYQ' ? (
                         <Chip>
@@ -1053,7 +1152,36 @@ export default function Practice() {
             ) : (
               /* Case C: Exam Practice Configuration & Start Form */
               <div>
+                {noNotesInfo && (
+                  <ExamNoNotesState
+                    moduleLabel={noNotesInfo.module || selectedModule}
+                    hasPyqs={Boolean(availability?.has_pyqs)}
+                    pyqCount={availability?.available_years?.length || 0}
+                    onPickAnotherModule={() => {
+                      setExamMode('MODULE_PRACTICE');
+                      setTimeout(() => {
+                        const el = document.getElementById('practice-module-select');
+                        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        el?.focus();
+                      }, 0);
+                    }}
+                    onUsePyqs={() => {
+                      setNoNotesInfo(null);
+                      setExamMode('PYQ_PRACTICE');
+                    }}
+                  />
+                )}
                 <h3 style={{ margin: '0 0 18px', fontSize: 20 }}>Set up a session</h3>
+
+                {aiUnavailableError && (
+                  <AiUnavailableNotice
+                    message={aiUnavailableError}
+                    retrying={generatingExam}
+                    onTryAgain={() => {
+                      handleGenerateExam();
+                    }}
+                  />
+                )}
 
                 {examError && (
                   <div
@@ -1069,32 +1197,6 @@ export default function Practice() {
                     <p>{examError}</p>
                   </div>
                 )}
-
-                {/* Form Row 1: Subject Selection */}
-                <div style={{ marginBottom: '18px' }}>
-                  <label htmlFor="practice-subject-select" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
-                    Subject
-                  </label>
-                  <select
-                    id="practice-subject-select"
-                    value={selectedSubjectId}
-                    onChange={(e) => {
-                      setSelectedSubjectId(e.target.value);
-                      setTargetConceptId('');
-                      setTargetConceptName('');
-                    }}
-                    style={{ width: '100%' }}
-                  >
-                    <option value="" disabled>
-                      Choose a subject
-                    </option>
-                    {subjects.map((s) => (
-                      <option key={s.subject_id} value={s.subject_id}>
-                        {s.subject_code} — {s.subject_name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
 
                 {/* Form Row 2: Practice Type / Mode Selector */}
                 <div style={{ marginBottom: '20px' }}>
@@ -1225,15 +1327,22 @@ export default function Practice() {
                 {/* 2. Module Mode Sub-controls */}
                 {examMode === 'MODULE_PRACTICE' && (
                   <div style={{ marginBottom: '20px' }}>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '6px' }}>
+                    <label htmlFor="practice-module-select" style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '6px' }}>
                       Target Module
                     </label>
                     <select
+                      id="practice-module-select"
                       value={selectedModule}
-                      onChange={(e) => setSelectedModule(e.target.value)}
+                      onChange={(e) => {
+                        const nextMod = e.target.value;
+                        setSelectedModule(nextMod);
+                        if (noNotesInfo && nextMod !== (noNotesInfo.module || 'Module 4')) {
+                          setNoNotesInfo(null);
+                        }
+                      }}
                       style={{
                         width: '100%',
-                        background: 'var(--panel3)',
+                        backgroundColor: 'var(--panel3)',
                         border: '1px solid var(--line)',
                         color: 'var(--text)',
                         padding: '12px 14px',
@@ -1244,7 +1353,9 @@ export default function Practice() {
                     >
                       {['Module 1', 'Module 2', 'Module 3', 'Module 4', 'Module 5'].map((m) => (
                         <option key={m} value={m}>
-                          {m}
+                          {noNotesInfo && m === (noNotesInfo.module || 'Module 4')
+                            ? `${m} — No notes yet`
+                            : m}
                         </option>
                       ))}
                     </select>
@@ -1265,7 +1376,7 @@ export default function Practice() {
                         onChange={(e) => setSelectedWeakTopic(e.target.value)}
                         style={{
                           width: '100%',
-                          background: 'var(--panel3)',
+                          backgroundColor: 'var(--panel3)',
                           border: '1px solid var(--line)',
                           color: 'var(--text)',
                           padding: '12px 14px',
@@ -1322,14 +1433,21 @@ export default function Practice() {
                     examMode === 'PYQ_PRACTICE' &&
                     (!availability?.has_pyqs || availability.available_years.length === 0);
                   const missingWeak = examMode === 'WEAK_TOPIC_PRACTICE' && weakTopics.length === 0;
-                  const isDisabled = generatingExam || !selectedSubjectId || missingPyqs || missingWeak;
+                  const missingNotesForSelected =
+                    Boolean(noNotesInfo) &&
+                    examMode === 'MODULE_PRACTICE' &&
+                    selectedModule === (noNotesInfo?.module || 'Module 4');
+                  const isDisabled =
+                    generatingExam || !selectedSubjectId || missingPyqs || missingWeak || missingNotesForSelected;
                   const reason = !selectedSubjectId
                     ? 'Choose a subject to start.'
-                    : missingPyqs
-                      ? 'No previous-year papers available for this subject.'
-                      : missingWeak
-                        ? 'No weak topics flagged for this subject yet.'
-                        : null;
+                    : missingNotesForSelected
+                      ? 'Choose a module that has notes, or switch to PYQs.'
+                      : missingPyqs
+                        ? 'No previous-year papers available for this subject.'
+                        : missingWeak
+                          ? 'No weak topics flagged for this subject yet.'
+                          : null;
                   return (
                     <div>
                       <button

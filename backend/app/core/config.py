@@ -153,6 +153,19 @@ class Settings(BaseSettings):
         default=4,
         description="Maximum number of validated chunks sent in the LLM context",
     )
+    GROUNDING_EXCLUDE_DOCUMENT_TYPES: str = Field(
+        default="syllabus,pyq,question_paper",
+        description="Comma-separated document_type values excluded from non-PYQ grounding retrieval",
+    )
+
+    @property
+    def excluded_grounding_document_types(self) -> List[str]:
+        """Return normalized lowercase document_type exclusions for non-PYQ grounding."""
+        return [
+            item.strip().lower()
+            for item in (self.GROUNDING_EXCLUDE_DOCUMENT_TYPES or "").split(",")
+            if item.strip()
+        ]
 
     # Phase 5 - LLM Integration & Chat Assistant
     LLM_PROVIDER: str = Field(

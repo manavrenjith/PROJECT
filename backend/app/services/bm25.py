@@ -175,6 +175,12 @@ class BM25Service:
         for key, val in filters.items():
             if val is None or val == "":
                 continue
+            if key == "exclude_document_types":
+                excluded = {str(x).strip().lower() for x in val if str(x).strip()}
+                doc_type = str(metadata.get("document_type", "")).strip().lower()
+                if doc_type and doc_type in excluded:
+                    return False
+                continue
             meta_val = metadata.get(key)
             if meta_val is None:
                 if key == "subject":
@@ -193,8 +199,11 @@ class BM25Service:
                 if str(meta_val).strip().lower() != str(val).strip().lower():
                     return False
             elif key == "module":
-                meta_mod = str(meta_val).strip().lower()
-                target_mod = str(val).strip().lower()
+                from app.services.structure_detector import get_structure_detector
+
+                det = get_structure_detector()
+                meta_mod = str(det.normalize_module_str(meta_val)).strip().lower()
+                target_mod = str(det.normalize_module_str(val)).strip().lower()
                 if meta_mod != target_mod and target_mod not in meta_mod:
                     return False
             elif key == "document_id":

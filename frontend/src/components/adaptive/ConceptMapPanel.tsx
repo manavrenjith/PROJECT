@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../Icons';
+import { formatExamDateCopy } from '../../utils/examDateStorage';
 import type { AdaptiveConceptsResponse, ConceptViewItem } from '../../types';
 
 export interface ConceptMapPanelProps {
@@ -88,12 +89,6 @@ function ForgettingCurveSvg({
         aria-label={`Forgetting curve for ${concept.display_name} over ${horizonDays} days`}
       >
         <title>{`Predicted recall if you do not practise: ${concept.display_name}`}</title>
-        <defs>
-          <linearGradient id="curveFill" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.28" />
-            <stop offset="100%" stopColor="var(--accent)" stopOpacity="0.02" />
-          </linearGradient>
-        </defs>
 
         {/* Horizontal gridlines */}
         {[0, 0.5, 0.8, 1.0].map((val) => {
@@ -146,7 +141,7 @@ function ForgettingCurveSvg({
         </text>
 
         {/* Area & Curve */}
-        <polygon points={areaPoints} fill="url(#curveFill)" />
+        <polygon points={areaPoints} fill="var(--tint)" fillOpacity={0.45} />
         <polyline
           fill="none"
           stroke="var(--accent)"
@@ -217,7 +212,7 @@ function ForgettingCurveSvg({
             fill="var(--green)"
             fontWeight="700"
           >
-            Exam ({examDate}): {Math.round(concept.p_exam * 100)}%
+            Exam ({formatExamDateCopy(examDate)}): {Math.round(concept.p_exam * 100)}%
           </text>
         </g>
       </svg>
@@ -260,20 +255,25 @@ export default function ConceptMapPanel({
     return Array.from(groups.entries()).sort((a, b) => a[0].localeCompare(b[0]));
   }, [data, sortBy]);
 
+  const lowestRecallConcept = useMemo(() => {
+    if (!data?.concepts?.length) return null;
+    return [...data.concepts].sort((a, b) => a.predicted_recall_now - b.predicted_recall_now)[0];
+  }, [data]);
+
   const selectedConcept = useMemo(() => {
     if (!data?.concepts?.length) return null;
     return (
       data.concepts.find((c) => c.concept_key === selectedKey) ||
-      groupedModules[0]?.[1]?.[0] ||
+      lowestRecallConcept ||
       data.concepts[0]
     );
-  }, [data, selectedKey, groupedModules]);
+  }, [data, selectedKey, lowestRecallConcept]);
 
   useEffect(() => {
     if (data?.concepts?.length && !data.concepts.some((c) => c.concept_key === selectedKey)) {
-      setSelectedKey(groupedModules[0]?.[1]?.[0]?.concept_key || data.concepts[0].concept_key);
+      setSelectedKey(lowestRecallConcept?.concept_key || data.concepts[0].concept_key);
     }
-  }, [data, groupedModules, selectedKey]);
+  }, [data, lowestRecallConcept, selectedKey]);
 
   return (
     <section className="adaptive-section" aria-labelledby="concept-map-heading">
@@ -376,7 +376,11 @@ export default function ConceptMapPanel({
                       ? `${selectedConcept.evidence_count} logged answer${selectedConcept.evidence_count === 1 ? '' : 's'}`
                       : 'No practice history yet (using prior)'}
                     {selectedConcept.last_practiced_at
-                      ? ` · Last practiced ${new Date(selectedConcept.last_practiced_at).toLocaleDateString()}`
+                      ? ` · Last practised ${new Date(selectedConcept.last_practiced_at).toLocaleDateString('en-GB', {
+                          day: 'numeric',
+                          month: 'short',
+                          year: 'numeric',
+                        })}`
                       : ''}
                   </div>
                 </div>

@@ -131,6 +131,7 @@ class DocumentChunker:
         resolved_subject_name: str,
         base_topic: str,
         extra_metadata: Optional[Dict[str, Any]],
+        force_module: bool = False,
     ) -> List[DocumentChunkData]:
         """Chunk PPTX slides preserving slide boundaries, inheriting modules, and avoiding tiny fragments."""
         result: List[DocumentChunkData] = []
@@ -207,7 +208,7 @@ class DocumentChunker:
                 fallback_topic=active_topic,
             )
             # If a new module is detected on this slide, flush any pending slides and update active module
-            if detected.module and str(detected.module) != str(active_module):
+            if not force_module and detected.module and str(detected.module) != str(active_module):
                 if current_slides:
                     flush_current_chunk(len(result))
                 active_module = detected.module
@@ -299,6 +300,7 @@ class DocumentChunker:
         extra_metadata: Optional[Dict[str, Any]] = None,
         pages: Optional[List[Any]] = None,
         source_type: Optional[str] = None,
+        force_module: bool = False,
     ) -> List[DocumentChunkData]:
         """Split document full text into contextual chunks equipped with STAIR metadata.
 
@@ -359,6 +361,7 @@ class DocumentChunker:
                 resolved_subject_name=resolved_subject_name,
                 base_topic=topic or (extra_metadata.get("topic", "") if extra_metadata else ""),
                 extra_metadata=extra_metadata,
+                force_module=force_module,
             )
             if chunks:
                 logger.info(
@@ -405,12 +408,16 @@ class DocumentChunker:
                 fallback_module=active_module,
                 fallback_topic=active_topic,
             )
-            if detected.module:
+            if not force_module and detected.module:
                 active_module = detected.module
             if detected.topic:
                 active_topic = detected.topic
 
-            chunk_module = detected.module if str(detected.module) else active_module
+            chunk_module = (
+                doc_module
+                if force_module
+                else (detected.module if str(detected.module) else active_module)
+            )
             chunk_topic = detected.topic or active_topic or ""
 
             # Check if chunk text contains Slide N: header

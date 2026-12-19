@@ -9,6 +9,7 @@ import EmptyState from '../components/EmptyState';
 import ErrorState from '../components/ErrorState';
 import { api, apiCache } from '../services/api';
 import { useSubject } from '../hooks/useSubject';
+import { readStoredExamDate, writeStoredExamDate, formatExamDateCopy } from '../utils/examDateStorage';
 import {
   isDevDemoMode,
   isDevDemoLoadingState,
@@ -28,6 +29,18 @@ export default function SubjectDetails() {
   const demoEmpty = import.meta.env.DEV && isDevDemoEmptyState();
   const demoDetail =
     demoEnabled && !demoLoading && !demoError ? getDevDemoSubjectDetail() : null;
+  const [examDate, setExamDate] = useState<string | null>(() =>
+    id ? readStoredExamDate(id).date : null
+  );
+  const [editingExamDate, setEditingExamDate] = useState(false);
+  const [draftExamDate, setDraftExamDate] = useState<string>(() => examDate || '');
+
+  useEffect(() => {
+    if (!id) return;
+    const stored = readStoredExamDate(id).date;
+    setExamDate(stored);
+    setDraftExamDate(stored || '');
+  }, [id]);
   const { subject: hookedSubject, loading: subjectLoading, error: subjectError } = useSubject(
     demoEnabled ? undefined : id
   );
@@ -194,6 +207,46 @@ export default function SubjectDetails() {
           >
             Practice questions
           </button>
+        </div>
+
+        <div className="subject-exam-date-row" data-testid="subject-exam-date-row">
+          <div className="subject-exam-date-meta">
+            <span className="subject-exam-date-value">
+              {examDate ? `Exam date: ${formatExamDateCopy(examDate)}` : 'No exam date set'}
+            </span>
+            <span className="exam-date-device-note">Saved on this device only.</span>
+          </div>
+          {editingExamDate ? (
+            <div className="subject-exam-date-editor">
+              <input
+                type="date"
+                aria-label="Exam date"
+                value={draftExamDate}
+                onChange={(e) => setDraftExamDate(e.target.value)}
+              />
+              <button
+                type="button"
+                className="outline-btn"
+                onClick={() => {
+                  if (id && draftExamDate) {
+                    writeStoredExamDate(id, draftExamDate);
+                    setExamDate(draftExamDate);
+                  }
+                  setEditingExamDate(false);
+                }}
+              >
+                Save
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="outline-btn"
+              onClick={() => setEditingExamDate(true)}
+            >
+              {examDate ? 'Change exam date' : 'Set exam date'}
+            </button>
+          )}
         </div>
       </section>
 

@@ -200,8 +200,7 @@ class ExamPracticeService:
                     return False
 
                 mod_filtered = [c for c in chunks if _matches_target_mod(c)]
-                if mod_filtered:
-                    chunks = mod_filtered
+                return mod_filtered
 
         return chunks
 
@@ -496,6 +495,11 @@ class ExamPracticeService:
                 if mode == "PYQ_PRACTICE"
                 else f"{subject.code} {subject.name} {concept_terms} {target_module or ''}".strip()
             )
+            excluded_doc_types = (
+                active_settings.excluded_grounding_document_types
+                if mode != "PYQ_PRACTICE"
+                else None
+            )
             concept_chunks = await self.retrieval.search(
                 query=concept_query,
                 subject_code=subject.code,
@@ -503,6 +507,7 @@ class ExamPracticeService:
                 branch=branch,
                 semester=semester,
                 document_type="pyq" if mode == "PYQ_PRACTICE" else None,
+                exclude_document_types=excluded_doc_types,
                 top_k=6,
                 db_session=db,
             )
@@ -553,6 +558,11 @@ class ExamPracticeService:
             if cached_entry and (now_ts - cached_entry[0] < 300):
                 retrieved_chunks = cached_entry[1]
             else:
+                excluded_doc_types = (
+                    active_settings.excluded_grounding_document_types
+                    if mode != "PYQ_PRACTICE"
+                    else None
+                )
                 retrieved_chunks = await self.retrieval.search(
                     query=search_query,
                     subject_code=subject.code,
@@ -560,6 +570,7 @@ class ExamPracticeService:
                     branch=branch,
                     semester=semester,
                     document_type="pyq" if mode == "PYQ_PRACTICE" else None,
+                    exclude_document_types=excluded_doc_types,
                     top_k=6,
                     db_session=db,
                 )
@@ -577,13 +588,18 @@ class ExamPracticeService:
                         if pyq_doc_used:
                             dc_stmt = dc_stmt.where(DocumentChunk.document_id == pyq_doc_used.id)
                     else:
-                        dc_stmt = dc_stmt.where(AcademicDocument.document_type.notin_(["pyq", "question_paper"]))
+                        if excluded_doc_types:
+                            dc_stmt = dc_stmt.where(
+                                func.lower(AcademicDocument.document_type).notin_(excluded_doc_types)
+                            )
+                        else:
+                            dc_stmt = dc_stmt.where(AcademicDocument.document_type.notin_(["pyq", "question_paper"]))
                         if target_module:
-                            mod_match = re.search(r"\b([1-5])\b", target_module)
+                            mod_match = re.search(r"\b([1-6])\b", target_module)
                             if mod_match:
                                 num = mod_match.group(1)
                                 dc_stmt = dc_stmt.where(
-                                    (func.cast(DocumentChunk.metadata_json, String).ilike(f"%{num}%"))
+                                    (func.cast(DocumentChunk.metadata_json, String).ilike(f"%Module {num}%"))
                                     | (AcademicDocument.title.ilike(f"%module{num}%"))
                                     | (AcademicDocument.title.ilike(f"%module {num}%"))
                                     | (AcademicDocument.title.ilike(f"%mod {num}%"))
@@ -614,7 +630,25 @@ class ExamPracticeService:
                         ]
 
                 if retrieved_chunks:
+                    retrieved_chunks = self._filter_retrieved_chunks(
+                        retrieved_chunks, subject.code, target_module, mode
+                    )
+                if retrieved_chunks:
                     self._context_cache[cache_key] = (now_ts, retrieved_chunks)
+
+            if not retrieved_chunks and target_module and mode != "PYQ_PRACTICE":
+                from app.services.structure_detector import get_structure_detector
+
+                norm_mod = str(get_structure_detector().normalize_module_str(target_module)) or target_module
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail={
+                        "code": "MODULE_NOTES_UNAVAILABLE",
+                        "message": f"No notes have been loaded for {norm_mod} of this subject yet.",
+                        "subject_code": subject.code,
+                        "module": norm_mod,
+                    },
+                )
 
             # 5B. Topic Grounding Validation: verify requested topic exists in academic material
             if target_topic and target_topic.strip():

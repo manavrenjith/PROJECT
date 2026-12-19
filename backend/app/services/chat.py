@@ -312,11 +312,22 @@ class ChatService:
             conversation_history=session.messages,
         )
 
+        subject_code = (
+            request.subject_code.strip().upper()
+            if getattr(request, "subject_code", None) and request.subject_code.strip()
+            else None
+        )
+
+        from app.core.config import get_settings
+
+        excluded_doc_types = get_settings().excluded_grounding_document_types
         t0 = time.perf_counter()
         retrieved_chunks = await self.retrieval.search(
             query=search_query,
             branch=branch,
             semester=semester,
+            subject_code=subject_code,
+            exclude_document_types=excluded_doc_types,
             top_k=4,
             db_session=db,
         )
@@ -532,11 +543,22 @@ class ChatService:
                 conversation_history=session.messages,
             )
 
+            subject_code = (
+                request.subject_code.strip().upper()
+                if getattr(request, "subject_code", None) and request.subject_code.strip()
+                else None
+            )
+
+            from app.core.config import get_settings
+
+            excluded_doc_types = get_settings().excluded_grounding_document_types
             t0 = time.perf_counter()
             retrieved_chunks = await self.retrieval.search(
                 query=search_query,
                 branch=branch,
                 semester=semester,
+                subject_code=subject_code,
+                exclude_document_types=excluded_doc_types,
                 top_k=4,
                 db_session=db,
             )

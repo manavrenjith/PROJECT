@@ -7,13 +7,13 @@ import { isDevDemoMode } from '../mocks/demoDashboard';
 import type { PointHistoryItem } from '../types';
 
 const DEMO_POINT_HISTORY: PointHistoryItem[] = [
-  { id: 'dh-1', category: 'QUIZ', activity_label: 'Subject Practice Completed', description: 'CST401 · Constraint Satisfaction Problems', points: 25, running_balance: 420, created_at: new Date().toISOString() },
-  { id: 'dh-2', category: 'TASK', activity_label: 'Daily Focus Completed', description: 'Module 3 · Arc Consistency review', points: 15, running_balance: 395, created_at: new Date(Date.now() - 3600 * 1000 * 5).toISOString() },
-  { id: 'dh-3', category: 'QUIZ', activity_label: 'Knowledge Check Completed', description: 'MCN401 · HAZOP Risk Matrix', points: 20, running_balance: 380, created_at: new Date(Date.now() - 86400000).toISOString() },
+  { id: 'dh-1', category: 'QUIZ', activity_label: 'Subject Practice Completed', description: 'CST201 · AVL Tree Rotations', points: 25, running_balance: 420, created_at: new Date().toISOString() },
+  { id: 'dh-2', category: 'TASK', activity_label: 'Daily Focus Completed', description: 'Module 3 · Binary Search Trees review', points: 15, running_balance: 395, created_at: new Date(Date.now() - 3600 * 1000 * 5).toISOString() },
+  { id: 'dh-3', category: 'QUIZ', activity_label: 'Knowledge Check Completed', description: 'CST203 · Karnaugh Map Minimization', points: 20, running_balance: 380, created_at: new Date(Date.now() - 86400000).toISOString() },
   { id: 'dh-4', category: 'BADGE', activity_label: 'Badge Unlocked: Consistent Learner', description: '5-day study streak milestone', points: 50, running_balance: 360, created_at: new Date(Date.now() - 86400000).toISOString() },
-  { id: 'dh-5', category: 'PYQ', activity_label: 'PYQ Paper Session', description: 'CST401 · May 2024 Regular', points: 30, running_balance: 310, created_at: new Date(Date.now() - 86400000 * 2).toISOString() },
-  { id: 'dh-6', category: 'QUIZ', activity_label: 'Weak Topic Remediation', description: 'CSL411 · Intermediate Code Generation', points: 25, running_balance: 280, created_at: new Date(Date.now() - 86400000 * 3).toISOString() },
-  { id: 'dh-7', category: 'TASK', activity_label: 'Daily Focus Completed', description: 'CET415 · EIA Screening & Scoping', points: 15, running_balance: 255, created_at: new Date(Date.now() - 86400000 * 4).toISOString() },
+  { id: 'dh-5', category: 'PYQ', activity_label: 'PYQ Paper Session', description: 'CST201 · May 2024 Regular', points: 30, running_balance: 310, created_at: new Date(Date.now() - 86400000 * 2).toISOString() },
+  { id: 'dh-6', category: 'QUIZ', activity_label: 'Weak Topic Remediation', description: 'CST205 · Polymorphism & Interfaces', points: 25, running_balance: 280, created_at: new Date(Date.now() - 86400000 * 3).toISOString() },
+  { id: 'dh-7', category: 'TASK', activity_label: 'Daily Focus Completed', description: 'CSL201 · Binary Search Tree Lab', points: 15, running_balance: 255, created_at: new Date(Date.now() - 86400000 * 4).toISOString() },
   { id: 'dh-8', category: 'STREAK', activity_label: 'Streak Bonus', description: '3 consecutive study days', points: 20, running_balance: 240, created_at: new Date(Date.now() - 86400000 * 5).toISOString() },
 ];
 

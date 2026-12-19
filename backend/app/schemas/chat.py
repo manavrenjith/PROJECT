@@ -21,6 +21,10 @@ class ChatRequest(BaseModel):
 
     message: str = Field(..., min_length=1, description="Student academic query or prompt")
     session_id: Optional[str] = Field(None, description="UUID of existing session, or null for new chat")
+    subject_code: Optional[str] = Field(
+        None,
+        description="Optional KTU subject code to scope retrieval (e.g. 'CST201')",
+    )
     stream: bool = Field(default=False, description="Flag requesting Server-Sent Events (SSE) token streaming")
 
 

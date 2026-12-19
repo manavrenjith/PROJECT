@@ -358,6 +358,9 @@ def main() -> None:
         help="Import valid rows even when some rows fail validation, listing skipped rows.",
     )
     args = parser.parse_args()
+    from scripts._target_guard import guard_target
+
+    guard_target(write=not args.dry_run)
     summary = asyncio.run(
         import_pyq_csv(args.csv_path, dry_run=args.dry_run, allow_partial=args.allow_partial)
     )

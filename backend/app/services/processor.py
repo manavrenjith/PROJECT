@@ -83,6 +83,7 @@ class DocumentProcessor:
         document_id: UUID,
         job_id: Optional[UUID] = None,
         session: Optional[AsyncSession] = None,
+        module_override: Optional[int] = None,
     ) -> DocumentProcessingJob:
         """Run the end-to-end document processing pipeline.
 
@@ -94,6 +95,10 @@ class DocumentProcessor:
         Returns:
             DocumentProcessingJob: Updated processing job record.
         """
+        if module_override is not None:
+            if isinstance(module_override, bool) or not isinstance(module_override, int) or not (1 <= module_override <= 6):
+                raise ValueError("module_override must be an integer between 1 and 6.")
+
         if not await acquire_document_lock(document_id):
             logger.warning(
                 f"[Pipeline] Document {document_id} is already actively being processed. Rejecting concurrent run."
@@ -102,10 +107,10 @@ class DocumentProcessor:
 
         try:
             if session is not None:
-                return await self._execute_pipeline(document_id, job_id, session)
+                return await self._execute_pipeline(document_id, job_id, session, module_override=module_override)
 
             async with async_session_factory() as db_session:
-                return await self._execute_pipeline(document_id, job_id, db_session)
+                return await self._execute_pipeline(document_id, job_id, db_session, module_override=module_override)
         finally:
             await release_document_lock(document_id)
 
@@ -114,6 +119,7 @@ class DocumentProcessor:
         document_id: UUID,
         job_id: Optional[UUID],
         session: AsyncSession,
+        module_override: Optional[int] = None,
     ) -> DocumentProcessingJob:
         # 1. Retrieve or create processing job
         job: Optional[DocumentProcessingJob] = None
@@ -199,7 +205,11 @@ class DocumentProcessor:
             subject_full = f"{subject_code} - {subject_name}".strip(" -")
             branch = document.subject.branch if document.subject else "KTU"
             semester = document.subject.semester if document.subject else "S7"
-            module_num = extract_module_number(document.title, document.file_name)
+            module_num = (
+                module_override
+                if module_override is not None
+                else extract_module_number(document.title, document.file_name)
+            )
 
             # 7. Chunking with STAIR metadata
             resolved_source_type = extraction.source_type or source_type
@@ -227,6 +237,7 @@ class DocumentProcessor:
                 extra_metadata=extra_meta,
                 pages=extraction.pages,
                 source_type=resolved_source_type,
+                force_module=(module_override is not None),
             )
 
             if not chunks:

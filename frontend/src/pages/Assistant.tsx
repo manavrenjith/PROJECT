@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useApp } from '../store/AppContext';
+import { useApp, type ActiveSubject } from '../store/AppContext';
 import { Icon } from '../components/Icons';
 import Chip from '../components/Chip';
 import MarkdownContent from '../components/MarkdownContent';
 import PageHeader from '../components/PageHeader';
+import SubjectContext from '../components/SubjectContext';
+import AiUnavailableNotice from '../components/AiUnavailableNotice';
 import { api, apiCache } from '../services/api';
 import {
   isDevDemoMode,
@@ -12,10 +14,21 @@ import {
   getDevDemoChatData,
   getDevDemoData,
 } from '../mocks/demoDashboard';
+import { getMockSubjects } from '../mocks/adaptiveFixtures';
 import type { ChatMessage, ChatSession, ChatSourceItem, DashboardSummaryResponse } from '../types';
 
 export default function Assistant() {
-  const { user } = useApp();
+  const { user, activeSubject } = useApp();
+  const [subjectOptions, setSubjectOptions] = useState<ActiveSubject[]>(() => {
+    if (import.meta.env.DEV && isDevDemoMode()) {
+      const d = getDevDemoData();
+      if (d?.subjects?.length) {
+        return d.subjects.map((s) => ({ id: s.subject_id, code: s.subject_code, name: s.subject_name }));
+      }
+      return getMockSubjects().items.map((s) => ({ id: s.id, code: s.code, name: s.name }));
+    }
+    return [];
+  });
   const demoChatParam = import.meta.env.DEV && isDevDemoMode() ? getDevDemoChatParam() : null;
   const demoChatData = useMemo(() => {
     if (demoChatParam === '1' || demoChatParam === 'streaming' || demoChatParam === 'partial') {
@@ -34,6 +47,18 @@ export default function Assistant() {
   const [isOffline, setIsOffline] = useState(() =>
     typeof navigator !== 'undefined' ? !navigator.onLine : false
   );
+  const [aiError, setAiError] = useState<{ message: string; prompt: string } | null>(() => {
+    if (import.meta.env.DEV && isDevDemoMode() && typeof window !== 'undefined') {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get('ai_error') === '1') {
+        return {
+          message: 'Assistant is temporarily unavailable. Please check your connection and try again.',
+          prompt: 'Explain deadlock prevention in operating systems',
+        };
+      }
+    }
+    return null;
+  });
   const [chatsSheetOpen, setChatsSheetOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
@@ -101,6 +126,22 @@ export default function Assistant() {
       setInput(`Explain ${params.get('topic')}`);
     }
   }, [params]);
+
+  useEffect(() => {
+    if (import.meta.env.DEV && isDevDemoMode()) return;
+    let cancelled = false;
+    api.academic
+      .getSubjects()
+      .then((res) => {
+        if (cancelled) return;
+        const list = (res.items || []).map((s) => ({ id: s.id, code: s.code, name: s.name }));
+        setSubjectOptions(list);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Load chat sessions on mount or when user authentication changes
   useEffect(() => {
@@ -238,9 +279,10 @@ export default function Assistant() {
     }
   }
 
-  async function send() {
-    const text = input.trim();
-    if (!text || loading) return;
+  async function send(overridePrompt?: string) {
+    const text = (typeof overridePrompt === 'string' ? overridePrompt : input).trim();
+    if (!text || loading || !activeSubject) return;
+    setAiError(null);
 
     // 1. Immediately create and append stable user message
     const userMsg: ChatMessage = {
@@ -319,18 +361,12 @@ export default function Assistant() {
         loadSessions();
       },
       (error: Error) => {
-        // Graceful error handling: replace generating placeholder with clear error message
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantMsgId
-              ? {
-                  ...m,
-                  content: `Error generating response: ${error.message || 'Please check your connection and try again.'}`,
-                  isGenerating: false,
-                }
-              : m
-          )
-        );
+        // Remove empty placeholder and show calm inline retry notice
+        setMessages((prev) => prev.filter((m) => m.id !== assistantMsgId || Boolean(m.content)));
+        setAiError({
+          message: error.message || 'Assistant is temporarily unavailable. Please check your connection and try again.',
+          prompt: text,
+        });
         setLoading(false);
       },
       abortController.signal
@@ -377,33 +413,15 @@ export default function Assistant() {
   }, [chatsSheetOpen]);
 
   const starterChips = useMemo(() => {
-    const summary =
-      apiCache.peek<DashboardSummaryResponse>('dashboard_summary') ||
-      (import.meta.env.DEV && isDevDemoMode() ? getDevDemoData().summary : null);
-    const subjects = summary?.active_subjects || [];
-    if (subjects.length === 0) {
-      return [
-        'Explain a syllabus topic',
-        'Solve a previous question with me',
-        'Derive a formula step by step',
-      ];
-    }
-    const lowest = [...subjects].sort(
-      (a, b) => (a.topics_covered ?? a.topics_studied ?? 0) - (b.topics_covered ?? b.topics_studied ?? 0)
-    )[0];
-    const chips: string[] = [];
-    if (lowest) {
-      chips.push(`Explain ${lowest.subject_name}`);
-    }
-    const weakRec = summary?.overview?.recommendations?.[0];
-    if (weakRec) {
-      chips.push(`Practice ${weakRec}`);
-    }
-    if (lowest?.subject_code) {
-      chips.push(`Solve a ${lowest.subject_code} previous question with me`);
-    }
-    return chips.slice(0, 3);
-  }, []);
+    if (!activeSubject) return [];
+    const code = activeSubject.code;
+    const name = activeSubject.name;
+    return [
+      `Explain a key concept in ${code} (${name})`,
+      `Walk me through a worked ${code} example step by step`,
+      `Solve a ${code} previous question with me`,
+    ];
+  }, [activeSubject]);
 
   return (
     <div className="assistant-page">
@@ -411,7 +429,8 @@ export default function Assistant() {
         title="Assistant"
         description="Answers come from your KTU syllabus and papers."
         actions={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <SubjectContext subjects={subjectOptions} />
             {isOffline && (
               <span className="assistant-offline-chip">
                 <Icon name="help" size={14} />
@@ -551,21 +570,27 @@ export default function Assistant() {
             ) : messages.length === 0 ? (
               <div className="assistant-empty-state">
                 <h2>What are you studying today?</h2>
-                <div className="assistant-starter-chips">
-                  {starterChips.map((chip) => (
-                    <button
-                      key={chip}
-                      type="button"
-                      className="assistant-starter-chip"
-                      onClick={() => {
-                        setInput(chip);
-                        textareaRef.current?.focus();
-                      }}
-                    >
-                      {chip}
-                    </button>
-                  ))}
-                </div>
+                {!activeSubject ? (
+                  <p className="assistant-subject-prompt" role="status" data-testid="assistant-no-subject-prompt">
+                    Choose a subject above to start asking questions.
+                  </p>
+                ) : (
+                  <div className="assistant-starter-chips">
+                    {starterChips.map((chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        className="assistant-starter-chip"
+                        onClick={() => {
+                          setInput(chip);
+                          textareaRef.current?.focus();
+                        }}
+                      >
+                        {chip}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             ) : (
               messages.map((m) => (
@@ -652,6 +677,17 @@ export default function Assistant() {
                 </div>
               ))
             )}
+            {aiError && (
+              <div style={{ marginTop: 12 }}>
+                <AiUnavailableNotice
+                  message={aiError.message}
+                  retrying={loading}
+                  onTryAgain={() => {
+                    send(aiError.prompt);
+                  }}
+                />
+              </div>
+            )}
             <div ref={bottom} />
           </div>
           <div className="sr-only" aria-live="polite">
@@ -686,10 +722,14 @@ export default function Assistant() {
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
-                  if (!loading) send();
+                  if (!loading && activeSubject) send();
                 }
               }}
-              placeholder="Ask anything about your KTU subjects..."
+              placeholder={
+                activeSubject
+                  ? 'Ask anything about your KTU subjects...'
+                  : 'Choose a subject above before sending...'
+              }
               rows={1}
             />
             {loading ? (
@@ -705,8 +745,8 @@ export default function Assistant() {
               <button
                 type="button"
                 className="round-send"
-                onClick={send}
-                disabled={!input.trim()}
+                onClick={() => send()}
+                disabled={!activeSubject || !input.trim()}
                 aria-label="Send message"
               >
                 <Icon name="send" size={18} />

@@ -262,6 +262,9 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true", help="Do not persist generated drafts.")
     parser.add_argument("--seed", type=int, default=42, help="Deterministic PRNG seed.")
     args = parser.parse_args()
+    from scripts._target_guard import guard_target
+
+    guard_target(write=not args.dry_run)
 
     res = asyncio.run(_async_main(args))
     print(json.dumps(res, indent=2))

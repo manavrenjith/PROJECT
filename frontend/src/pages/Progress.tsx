@@ -109,7 +109,12 @@ export default function Progress() {
       setOverview(demoData.overview);
       setSubjects(demoData.subjects);
       setDailyActivity(demoData.dailyActivity);
-      setExamDates(demoData.examDatesBySubjectId);
+      const mergedDates: Record<string, string> = { ...demoData.examDatesBySubjectId };
+      for (const s of demoData.subjects) {
+        const res = readStoredExamDate(s.subject_id);
+        if (res.date) mergedDates[s.subject_id] = res.date;
+      }
+      setExamDates(mergedDates);
       setLoading(false);
       setError(null);
       return;
@@ -368,20 +373,24 @@ export default function Progress() {
                 </div>
               </div>
             ))}
-            {subjectsWithoutDate.length > 0 && (
-              <div className="progress-list-row goal-quiet-row">
+            {subjectsWithoutDate.length > 0 ? (
+              <div className="progress-list-row goal-quiet-row" data-testid="progress-exam-date-note">
                 <span className="goal-quiet-text">
-                  {subjectsWithoutDate.length} subject{subjectsWithoutDate.length === 1 ? '' : 's'} without an exam date
+                  {subjectsWithoutDate.length} subject{subjectsWithoutDate.length === 1 ? '' : 's'} without an exam date · Saved on this device only.
                 </span>
                 <button type="button" className="outline-btn" onClick={openExamPicker}>
                   Set an exam date
                 </button>
               </div>
+            ) : (
+              <div className="progress-list-row goal-quiet-row" data-testid="progress-exam-date-note">
+                <span className="goal-quiet-text">Saved on this device only.</span>
+              </div>
             )}
           </div>
         ) : (
           <div className="home-empty-box">
-            <p>Add an exam date to see how many topics a week you need.</p>
+            <p>Add an exam date to see how many topics a week you need. Saved on this device only.</p>
             {subjects.length > 0 && (
               <button type="button" className="outline-btn" onClick={openExamPicker}>
                 Set an exam date

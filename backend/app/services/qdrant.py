@@ -156,12 +156,16 @@ class QdrantService:
             point_id = str(uuid.uuid5(uuid.NAMESPACE_DNS, f"{doc_id}_{chunk_idx}"))
 
             # Full STAIR metadata payload
+            from app.services.structure_detector import get_structure_detector
+
+            raw_mod = chunk.metadata.get("module", "")
+            norm_mod = str(get_structure_detector().normalize_module_str(raw_mod)) if raw_mod else ""
             payload: Dict[str, Any] = {
                 "branch": chunk.metadata.get("branch", ""),
                 "semester": chunk.metadata.get("semester", ""),
                 "subject_code": chunk.metadata.get("subject_code", ""),
                 "subject_name": chunk.metadata.get("subject_name", ""),
-                "module": str(chunk.metadata.get("module", "")),
+                "module": norm_mod,
                 "topic": chunk.metadata.get("topic", ""),
                 "document_type": chunk.metadata.get("document_type", ""),
                 "document_id": doc_id,
@@ -222,6 +226,7 @@ class QdrantService:
                 return []
 
             must_conditions: List[FieldCondition] = []
+            must_not_conditions: List[FieldCondition] = []
             if filters:
                 branch = filters.get("branch")
                 if branch:
@@ -255,9 +260,13 @@ class QdrantService:
 
                 module = filters.get("module")
                 if module:
-                    must_conditions.append(
-                        FieldCondition(key="module", match=MatchValue(value=str(module).strip()))
-                    )
+                    from app.services.structure_detector import get_structure_detector
+
+                    norm_mod = str(get_structure_detector().normalize_module_str(module)).strip()
+                    if norm_mod:
+                        must_conditions.append(
+                            FieldCondition(key="module", match=MatchValue(value=norm_mod))
+                        )
 
                 document_id = filters.get("document_id")
                 if document_id:
@@ -271,7 +280,23 @@ class QdrantService:
                         FieldCondition(key="subject", match=MatchValue(value=str(subject).strip()))
                     )
 
-            q_filter = Filter(must=must_conditions) if must_conditions else None
+                exclude_doc_types = filters.get("exclude_document_types")
+                if exclude_doc_types:
+                    for dt in exclude_doc_types:
+                        dt_clean = str(dt).strip().lower()
+                        if dt_clean:
+                            must_not_conditions.append(
+                                FieldCondition(key="document_type", match=MatchValue(value=dt_clean))
+                            )
+
+            q_filter = (
+                Filter(
+                    must=must_conditions or None,
+                    must_not=must_not_conditions or None,
+                )
+                if (must_conditions or must_not_conditions)
+                else None
+            )
 
             # Support modern query_points API or fallback to search if present
             if hasattr(self.client, "query_points"):

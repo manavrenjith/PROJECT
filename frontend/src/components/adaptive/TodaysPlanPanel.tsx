@@ -78,7 +78,7 @@ export default function TodaysPlanPanel({
         <>
           {plan.fallback_used && (
             <div className="adaptive-info-banner" role="status" data-testid="plan-fallback-banner">
-              <Icon name="lightbulb" size={17} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+              <Icon name="lightbulb" size={17} style={{ color: 'var(--muted)', flexShrink: 0 }} />
               <div>
                 <strong>Using the standard recommendations until you have more history.</strong>
                 {plan.reason && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>{plan.reason}</div>}
@@ -148,7 +148,7 @@ export default function TodaysPlanPanel({
 
                       <button
                         type="button"
-                        className="primary-btn"
+                        className={idx === 0 ? 'primary-btn' : 'outline-btn'}
                         onClick={() => onStartItem(item)}
                         style={{ padding: '8px 14px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                       >
