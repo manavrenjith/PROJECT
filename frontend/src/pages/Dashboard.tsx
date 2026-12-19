@@ -301,21 +301,21 @@ export default function Dashboard() {
       id: 'syllabus',
       label: isNarrow ? 'Syllabus' : 'Syllabus covered',
       value: coveredPct !== null ? `${coveredPct}%` : '—',
-      hint: coveredPct === null ? 'Open a subject to begin' : null,
+      hint: coveredPct === null ? (needsCourseSetup ? 'Complete your profile' : 'Open a subject to begin') : null,
       tip: 'Share of topics completed across all subjects in your current semester.',
     },
     {
       id: 'accuracy',
       label: isNarrow ? 'Accuracy' : 'Practice accuracy',
       value: accuracyPct !== null ? `${accuracyPct}%` : '—',
-      hint: accuracyPct === null ? 'No practice yet' : null,
+      hint: accuracyPct === null ? (needsCourseSetup ? 'Complete your profile' : 'No practice yet') : null,
       tip: 'Percentage of correct answers across your attempted practice questions.',
     },
     {
       id: 'streak',
       label: isNarrow ? 'Streak' : 'Study streak',
       value: streak > 0 ? `${streak} day${streak === 1 ? '' : 's'}` : '—',
-      hint: streak === 0 ? 'Study today to start one' : null,
+      hint: streak === 0 ? (needsCourseSetup ? 'Complete your profile' : 'Study today to start one') : null,
       tip: 'Consecutive days with recorded study, practice, or assistant activity.',
     },
   ];
@@ -455,9 +455,6 @@ export default function Dashboard() {
         ) : needsCourseSetup ? (
           <div className="home-empty-box">
             <p>Complete your profile so KTU AI shows the right subjects.</p>
-            <Link to="/settings" className="outline-btn">
-              Complete profile
-            </Link>
           </div>
         ) : (
           <div className="home-empty-box">

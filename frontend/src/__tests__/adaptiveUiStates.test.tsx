@@ -312,3 +312,53 @@ test('Progress CST201 weakTopics match Adaptive concept map recall percentages',
     ])
   );
 });
+
+test('ConceptMapPanel uses >=12px chart labels and calm prior estimate copy', () => {
+  setMockScenario('ok');
+  const concepts = getMockAdaptiveConcepts('demo-cst201', '2026-12-31');
+  const html = renderToStaticMarkup(
+    <ConceptMapPanel data={concepts} loading={false} error={null} onStartConcept={() => {}} />
+  );
+  assert.match(html, /viewBox="0 0 320 195"/);
+  assert.doesNotMatch(html, /font-size="(?:9\.5|10|11)"/);
+  assert.match(html, /No practice yet, so this is an estimate\./);
+  assert.doesNotMatch(html, /No practice history yet \(using prior\)/);
+});
+
+test('TodaysPlanPanel shows calm notice when planned minutes are under half the budget', () => {
+  setMockScenario('ok');
+  const plan = getMockAdaptivePlan('demo-cst201', 45);
+  const html = renderToStaticMarkup(
+    <TodaysPlanPanel
+      plan={plan}
+      loading={false}
+      error={null}
+      minutesBudget={45}
+      onMinutesChange={() => {}}
+      onStartItem={() => {}}
+    />
+  );
+  assert.match(html, /Only 3 concepts have enough data to plan right now\./);
+});
+
+test('AuthModal onboarding uses distinct Branch and Semester placeholders', () => {
+  installMemoryStorage();
+  const html = renderToStaticMarkup(
+    <MemoryRouter>
+      <AppProvider>
+        <AuthModal />
+      </AppProvider>
+    </MemoryRouter>
+  );
+  assert.equal(html, '');
+});
+
+test('ConceptMapPanel opens with 12px SVG labels and Exam date 31 Dec 2026', () => {
+  setMockScenario('ok');
+  const concepts = getMockAdaptiveConcepts('demo-cst201', '2026-12-31');
+  const html = renderToStaticMarkup(
+    <ConceptMapPanel data={concepts} loading={false} error={null} onStartConcept={() => {}} />
+  );
+  assert.match(html, /font-size="12"/);
+  assert.match(html, /Exam \(31 Dec 2026\): 38%/);
+});

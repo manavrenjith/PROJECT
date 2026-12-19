@@ -173,7 +173,7 @@ export default function AuthModal() {
                     }}
                   >
                     <option value="" disabled>
-                      Branch
+                      Choose a branch
                     </option>
                     <option value="CSE">CSE</option>
                     <option value="ECE">ECE</option>
@@ -204,7 +204,7 @@ export default function AuthModal() {
                     }}
                   >
                     <option value="" disabled>
-                      Semester
+                      Choose a semester
                     </option>
                     {['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8'].map((sem) => (
                       <option key={sem} value={sem}>

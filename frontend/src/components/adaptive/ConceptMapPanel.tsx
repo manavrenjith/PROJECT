@@ -47,12 +47,12 @@ function ForgettingCurveSvg({
   reviewThreshold: number;
   examDate: string;
 }) {
-  const width = 440;
-  const height = 210;
-  const padL = 42;
-  const padR = 18;
-  const padT = 18;
-  const padB = 34;
+  const width = 320;
+  const height = 195;
+  const padL = 40;
+  const padR = 14;
+  const padT = 28;
+  const padB = 28;
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
   const maxDay = Math.max(1, horizonDays);
@@ -106,10 +106,10 @@ function ForgettingCurveSvg({
                 strokeDasharray={isThreshold ? '4 4' : undefined}
               />
               <text
-                x={padL - 8}
-                y={y + 3.5}
+                x={padL - 6}
+                y={y + 4}
                 textAnchor="end"
-                fontSize="10"
+                fontSize="12"
                 fill={isThreshold ? 'var(--warning)' : 'var(--muted)'}
               >
                 {Math.round(val * 100)}%
@@ -122,7 +122,7 @@ function ForgettingCurveSvg({
         {xTicks.map((d) => (
           <g key={d}>
             <line x1={xFor(d)} x2={xFor(d)} y1={padT} y2={padT + plotH} stroke="var(--line)" strokeWidth="0.6" />
-            <text x={xFor(d)} y={height - 10} textAnchor="middle" fontSize="10" fill="var(--muted)">
+            <text x={xFor(d)} y={height - 8} textAnchor="middle" fontSize="12" fill="var(--muted)">
               {d === 0 ? 'Today' : `+${d}d`}
             </text>
           </g>
@@ -131,9 +131,9 @@ function ForgettingCurveSvg({
         {/* Threshold label */}
         <text
           x={width - padR - 4}
-          y={threshY - 5}
+          y={threshY - 6}
           textAnchor="end"
-          fontSize="9.5"
+          fontSize="12"
           fill="var(--warning)"
           fontWeight="600"
         >
@@ -174,9 +174,9 @@ function ForgettingCurveSvg({
             />
             <text
               x={Math.min(width - padR - 4, Math.max(padL + 34, xFor(dueDay as number)))}
-              y={Math.max(padT + 12, (dueDay === 0 ? yFor(firstPt.recall) : threshY) - 10)}
+              y={Math.max(padT + 14, (dueDay === 0 ? yFor(firstPt.recall) : threshY) - 10)}
               textAnchor="middle"
-              fontSize="9.5"
+              fontSize="12"
               fill="var(--warning)"
               fontWeight="700"
             >
@@ -206,9 +206,9 @@ function ForgettingCurveSvg({
           />
           <text
             x={examMarkerX - 4}
-            y={padT + 11}
+            y={padT - 8}
             textAnchor="end"
-            fontSize="9.5"
+            fontSize="12"
             fill="var(--green)"
             fontWeight="700"
           >
@@ -374,7 +374,7 @@ export default function ConceptMapPanel({
                   <div style={{ fontSize: 12, color: 'var(--muted)' }}>
                     {selectedConcept.has_history
                       ? `${selectedConcept.evidence_count} logged answer${selectedConcept.evidence_count === 1 ? '' : 's'}`
-                      : 'No practice history yet (using prior)'}
+                      : 'No practice yet, so this is an estimate.'}
                     {selectedConcept.last_practiced_at
                       ? ` · Last practised ${new Date(selectedConcept.last_practiced_at).toLocaleDateString('en-GB', {
                           day: 'numeric',
