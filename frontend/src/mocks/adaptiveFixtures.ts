@@ -114,7 +114,7 @@ export function getMockMasterySummary(
       projected_share: null,
       per_module: [],
       uncertainty_note:
-        'No answer events recorded in this subject yet (minimum 20 required for a reliable projected exam score). Start practicing to unlock your projection.',
+        'No answer events recorded in this subject yet (minimum 20 required for a reliable projected exam score). Start practising to unlock your projection.',
       streak: {
         current_streak: 0,
         freezes_available: 0,
@@ -149,7 +149,7 @@ export function getMockMasterySummary(
       projected_share: null,
       per_module: [],
       uncertainty_note:
-        'Only 8 answer events recorded in this subject (minimum 20 required for a reliable projected exam score). Keep practicing to unlock your projection.',
+        'Only 8 answer events recorded in this subject (minimum 20 required for a reliable projected exam score). Keep practising to unlock your projection.',
       streak: {
         current_streak: 2,
         freezes_available: 0,

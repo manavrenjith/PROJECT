@@ -9,7 +9,7 @@ import EmptyState from '../components/EmptyState';
 import ErrorState from '../components/ErrorState';
 import { api, apiCache } from '../services/api';
 import { useSubject } from '../hooks/useSubject';
-import { readStoredExamDate, writeStoredExamDate } from '../utils/examDateStorage';
+import { readStoredExamDate, writeStoredExamDate, formatExamDateCopy } from '../utils/examDateStorage';
 import {
   isDevDemoMode,
   isDevDemoLoadingState,
@@ -212,7 +212,7 @@ export default function SubjectDetails() {
         <div className="subject-exam-date-row" data-testid="subject-exam-date-row">
           <div className="subject-exam-date-meta">
             <span className="subject-exam-date-value">
-              {examDate ? `Exam date: ${examDate}` : 'No exam date set'}
+              {examDate ? `Exam date: ${formatExamDateCopy(examDate)}` : 'No exam date set'}
             </span>
             <span className="exam-date-device-note">Saved on this device only.</span>
           </div>

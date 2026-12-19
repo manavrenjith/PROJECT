@@ -38,7 +38,7 @@ export function getDevDemoUser(): User {
     email: 'aarav@ktu.edu.in',
     role: 'student',
     active_semester: isIncomplete ? '' : 'S3',
-    branch: isIncomplete ? '' : 'CSE',
+    branch: 'CSE',
     total_points: isEmpty ? 0 : isEarly ? 65 : 420,
     current_streak: isEmpty ? 0 : isEarly ? 2 : 6,
     is_active: true,
@@ -62,7 +62,7 @@ export function getDevDemoNotifications(): NotificationListResponse {
       {
         id: 'n-2',
         title: '6-day study streak reached',
-        message: 'Keep practicing today to maintain your S3 CSE streak.',
+        message: 'Keep practising today to maintain your S3 CSE streak.',
         type: 'streak',
         is_read: false,
         created_at: new Date(now - 3600 * 1000 * 5).toISOString(),
@@ -151,7 +151,11 @@ function isoDaysFromToday(days: number): string {
 
 export function getDevDemoData(): DevDemoData {
   const sc = getDevDemoScenario();
-  const empty = isDevDemoEmptyState() || sc === 'empty';
+  const isIncomplete =
+    import.meta.env.DEV &&
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('profile_incomplete') === '1';
+  const empty = isDevDemoEmptyState() || sc === 'empty' || isIncomplete;
   const early = !empty && sc === 'early';
 
   const subjects: SubjectProgressItem[] = empty ? [] : [
@@ -284,24 +288,24 @@ export function getDevDemoData(): DevDemoData {
     : [
       {
         id: 'wt-1',
-        topic: 'AVL Tree Rotations',
-        subject_code: 'CST201',
-        mastery: 28,
-        to: '/practice?topic=AVL%20Tree%20Rotations',
-      },
-      {
-        id: 'wt-2',
         topic: 'Karnaugh Map Minimization',
         subject_code: 'CST203',
         mastery: 36,
         to: '/practice?topic=Karnaugh%20Map%20Minimization',
       },
       {
-        id: 'wt-3',
-        topic: 'Dijkstra Shortest Path',
+        id: 'wt-2',
+        topic: 'Infix to Postfix',
         subject_code: 'CST201',
-        mastery: 44,
-        to: '/practice?topic=Dijkstra%20Shortest%20Path',
+        mastery: 38,
+        to: '/practice?topic=Infix%20to%20Postfix',
+      },
+      {
+        id: 'wt-3',
+        topic: 'Binary Search Trees',
+        subject_code: 'CST201',
+        mastery: 42,
+        to: '/practice?topic=Binary%20Search%20Trees',
       },
       {
         id: 'wt-4',
@@ -309,6 +313,13 @@ export function getDevDemoData(): DevDemoData {
         subject_code: 'CST205',
         mastery: 52,
         to: '/practice?topic=Polymorphism%20%26%20Interfaces',
+      },
+      {
+        id: 'wt-5',
+        topic: 'Stack & Queue Applications',
+        subject_code: 'CST201',
+        mastery: 56,
+        to: '/practice?topic=Stack%20%26%20Queue%20Applications',
       },
     ];
 

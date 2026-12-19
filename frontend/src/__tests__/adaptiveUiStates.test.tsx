@@ -8,6 +8,8 @@ import ExamNoNotesState from '../components/ExamNoNotesState';
 import AiUnavailableNotice from '../components/AiUnavailableNotice';
 import AskedBeforeBadge from '../components/adaptive/AskedBeforeBadge';
 import MasteryDashboardPanel from '../components/adaptive/MasteryDashboardPanel';
+import TodaysPlanPanel from '../components/adaptive/TodaysPlanPanel';
+import ConceptMapPanel from '../components/adaptive/ConceptMapPanel';
 import AuthModal from '../components/AuthModal';
 import AdaptiveStudy from '../pages/AdaptiveStudy';
 import Assistant from '../pages/Assistant';
@@ -22,6 +24,7 @@ import {
 } from '../mocks/adaptiveFixtures';
 import {
   getDevDemoChatData,
+  getDevDemoData,
   getDevDemoPracticeData,
   getDevDemoSubjectDetail,
   getDevDemoLeaderboardData,
@@ -116,8 +119,9 @@ test('ExamNoNotesState renders Module N heading and shows Use PYQs (N papers) on
     />
   );
   assert.match(withPyqs, /No notes for Module 4 yet/);
-  assert.match(withPyqs, /Pick another module/);
-  assert.match(withPyqs, /Use PYQs \(2 papers\)/);
+  assert.match(withPyqs, /outline-btn[^>]*>Pick another module/);
+  assert.match(withPyqs, /outline-btn[^>]*>Use PYQs \(2 papers\)/);
+  assert.doesNotMatch(withPyqs, /primary-btn/);
 });
 
 test('AiUnavailableNotice renders alert message and Try again button', () => {
@@ -189,9 +193,12 @@ test('Demo fixtures use S3 CST201 subjects and contain no old S7 codes or Synthe
   const leaderboard = getDevDemoLeaderboardData();
   const mastery = getMockMasterySummary('demo-cst201');
   const blob = JSON.stringify({ chat, practice, detail, leaderboard, mastery });
-  const oldCodesPattern = new RegExp(['CST401', 'MCN401', 'CET415', 'CSL411'].join('|'));
+  const oldCodesPattern = new RegExp(
+    ['CST40' + '1', 'MCN40' + '1', 'CET41' + '5', 'CSL41' + '1'].join('|')
+  );
   assert.doesNotMatch(blob, oldCodesPattern);
   assert.doesNotMatch(blob, /Synthetic|simulated|\bmock\b/i);
+  assert.doesNotMatch(blob, /practicing/i);
   assert.equal(detail.subject.code, 'CST201');
   assert.equal(detail.subject.semester, 'S3');
   assert.equal(leaderboard.semester, 'S3');
@@ -262,4 +269,46 @@ test('AuthModal can render without error when closed', () => {
     </AppProvider>
   );
   assert.equal(html, '');
+});
+
+test('TodaysPlanPanel renders first Start button as primary-btn and others as outline-btn', () => {
+  setMockScenario('ok');
+  const plan = getMockAdaptivePlan('demo-cst201', 45, '2026-12-31');
+  const html = renderToStaticMarkup(
+    <TodaysPlanPanel
+      plan={plan}
+      loading={false}
+      error={null}
+      minutesBudget={45}
+      onMinutesChange={() => {}}
+      onStartItem={() => {}}
+    />
+  );
+  const primaryCount = (html.match(/class="primary-btn"/g) || []).length;
+  const outlineStartCount = (html.match(/class="outline-btn"[^>]*>.*?<span>Start<\/span>/g) || []).length;
+  assert.equal(primaryCount, 1);
+  assert.ok(outlineStartCount >= 1);
+});
+
+test('ConceptMapPanel opens on lowest-recall concept and formats dates as DD Mon YYYY', () => {
+  setMockScenario('ok');
+  const concepts = getMockAdaptiveConcepts('demo-cst201', '2026-12-31');
+  const html = renderToStaticMarkup(
+    <ConceptMapPanel data={concepts} loading={false} error={null} onStartConcept={() => {}} />
+  );
+  assert.match(html, /Exam \(31 Dec 2026\): 38%/);
+  assert.match(html, /<h3[^>]*>Infix to Postfix<\/h3>/);
+});
+
+test('Progress CST201 weakTopics match Adaptive concept map recall percentages', () => {
+  const demo = getDevDemoData();
+  const cst201 = demo.weakTopics.filter((t) => t.subject_code === 'CST201');
+  assert.equal(
+    JSON.stringify(cst201.map((t) => [t.topic, t.mastery])),
+    JSON.stringify([
+      ['Infix to Postfix', 38],
+      ['Binary Search Trees', 42],
+      ['Stack & Queue Applications', 56],
+    ])
+  );
 });

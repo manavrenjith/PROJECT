@@ -44,7 +44,7 @@ export default function ExamNoNotesState({
         Pick a module that has notes, or practise from past papers.
       </p>
       <div className="ui-empty-actions" style={{ justifyContent: 'flex-start' }}>
-        <button type="button" className="primary-btn" onClick={onPickAnotherModule}>
+        <button type="button" className="outline-btn" onClick={onPickAnotherModule}>
           Pick another module
         </button>
         {showPyqBtn && (

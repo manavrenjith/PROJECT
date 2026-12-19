@@ -41,7 +41,7 @@ function formatModuleTitle(module?: string | null, topic?: string | null): strin
 }
 
 export default function Dashboard() {
-  const { user, semester } = useApp();
+  const { user, semester, needsCourseSetup } = useApp();
   const navigate = useNavigate();
 
   const demoMode = import.meta.env.DEV && isDevDemoMode();
@@ -338,7 +338,8 @@ export default function Dashboard() {
         <>
 
       {/* 2. Hero */}
-      {loading ? (
+      {!needsCourseSetup && (
+        loading ? (
         <section className="home-hero" aria-label="Loading current study topic">
           <div className="home-hero-body" style={{ flex: 1 }}>
             <div className="skeleton-block" style={{ width: 160, height: 12 }} />
@@ -370,6 +371,7 @@ export default function Dashboard() {
             {hero.ctaLabel}
           </Link>
         </section>
+      )
       )}
 
       {/* 3. Ask Bar */}
@@ -449,6 +451,13 @@ export default function Dashboard() {
             {subjects.map((s) => (
               <SubjectProgressRow key={s.subject_id} subject={s} />
             ))}
+          </div>
+        ) : needsCourseSetup ? (
+          <div className="home-empty-box">
+            <p>Complete your profile so KTU AI shows the right subjects.</p>
+            <Link to="/settings" className="outline-btn">
+              Complete profile
+            </Link>
           </div>
         ) : (
           <div className="home-empty-box">

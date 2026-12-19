@@ -152,7 +152,7 @@ export default function MasteryDashboardPanel({
               {isOk
                 ? `about ${approxScore} marks (${sharePct}% of available marks)`
                 : isInsufficient
-                ? 'Keep practicing to unlock your projected score'
+                ? 'Keep practising to unlock your projected score'
                 : 'Past-paper weights unavailable for this subject'}
             </h2>
 

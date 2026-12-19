@@ -287,9 +287,16 @@ export default function Practice() {
   const [examMode, setExamMode] = useState<ExamPracticeMode>(
     paramMode && ['PYQ_PRACTICE', 'SUBJECT_PRACTICE', 'MODULE_PRACTICE', 'WEAK_TOPIC_PRACTICE'].includes(paramMode)
       ? paramMode
+      : typeof window !== 'undefined' && isDevDemoMode() && new URLSearchParams(window.location.search).get('no_notes') === '1'
+      ? 'MODULE_PRACTICE'
       : 'SUBJECT_PRACTICE'
   );
-  const [selectedModule, setSelectedModule] = useState<string>(paramModule || 'Module 1');
+  const [selectedModule, setSelectedModule] = useState<string>(
+    paramModule ||
+      (typeof window !== 'undefined' && isDevDemoMode() && new URLSearchParams(window.location.search).get('no_notes') === '1'
+        ? 'Module 4'
+        : 'Module 1')
+  );
   const [selectedWeakTopic, setSelectedWeakTopic] = useState<string>('');
   const [targetConceptId, setTargetConceptId] = useState<string>(paramConceptId);
   const [targetConceptName, setTargetConceptName] = useState<string>(paramTopic);
@@ -1326,10 +1333,16 @@ export default function Practice() {
                     <select
                       id="practice-module-select"
                       value={selectedModule}
-                      onChange={(e) => setSelectedModule(e.target.value)}
+                      onChange={(e) => {
+                        const nextMod = e.target.value;
+                        setSelectedModule(nextMod);
+                        if (noNotesInfo && nextMod !== (noNotesInfo.module || 'Module 4')) {
+                          setNoNotesInfo(null);
+                        }
+                      }}
                       style={{
                         width: '100%',
-                        background: 'var(--panel3)',
+                        backgroundColor: 'var(--panel3)',
                         border: '1px solid var(--line)',
                         color: 'var(--text)',
                         padding: '12px 14px',
@@ -1340,7 +1353,9 @@ export default function Practice() {
                     >
                       {['Module 1', 'Module 2', 'Module 3', 'Module 4', 'Module 5'].map((m) => (
                         <option key={m} value={m}>
-                          {m}
+                          {noNotesInfo && m === (noNotesInfo.module || 'Module 4')
+                            ? `${m} — No notes yet`
+                            : m}
                         </option>
                       ))}
                     </select>
@@ -1361,7 +1376,7 @@ export default function Practice() {
                         onChange={(e) => setSelectedWeakTopic(e.target.value)}
                         style={{
                           width: '100%',
-                          background: 'var(--panel3)',
+                          backgroundColor: 'var(--panel3)',
                           border: '1px solid var(--line)',
                           color: 'var(--text)',
                           padding: '12px 14px',
@@ -1418,14 +1433,21 @@ export default function Practice() {
                     examMode === 'PYQ_PRACTICE' &&
                     (!availability?.has_pyqs || availability.available_years.length === 0);
                   const missingWeak = examMode === 'WEAK_TOPIC_PRACTICE' && weakTopics.length === 0;
-                  const isDisabled = generatingExam || !selectedSubjectId || missingPyqs || missingWeak;
+                  const missingNotesForSelected =
+                    Boolean(noNotesInfo) &&
+                    examMode === 'MODULE_PRACTICE' &&
+                    selectedModule === (noNotesInfo?.module || 'Module 4');
+                  const isDisabled =
+                    generatingExam || !selectedSubjectId || missingPyqs || missingWeak || missingNotesForSelected;
                   const reason = !selectedSubjectId
                     ? 'Choose a subject to start.'
-                    : missingPyqs
-                      ? 'No previous-year papers available for this subject.'
-                      : missingWeak
-                        ? 'No weak topics flagged for this subject yet.'
-                        : null;
+                    : missingNotesForSelected
+                      ? 'Choose a module that has notes, or switch to PYQs.'
+                      : missingPyqs
+                        ? 'No previous-year papers available for this subject.'
+                        : missingWeak
+                          ? 'No weak topics flagged for this subject yet.'
+                          : null;
                   return (
                     <div>
                       <button

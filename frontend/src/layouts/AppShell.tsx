@@ -268,7 +268,13 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <div className="profile-setup-banner" role="status" data-testid="profile-setup-banner">
             <div className="profile-setup-banner-copy">
               <Icon name="alert" size={16} />
-              <span>Add your branch and semester so KTU AI shows the right subjects.</span>
+              <span>
+                {!user?.branch?.trim() && !user?.active_semester?.trim()
+                  ? 'Add your branch and semester so KTU AI shows the right subjects.'
+                  : !user?.active_semester?.trim()
+                  ? 'Add your semester so KTU AI shows the right subjects.'
+                  : 'Add your branch so KTU AI shows the right subjects.'}
+              </span>
             </div>
             <Link to="/settings" className="outline-btn profile-setup-banner-link">
               Complete profile

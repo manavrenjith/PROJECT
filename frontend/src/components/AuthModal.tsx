@@ -163,7 +163,7 @@ export default function AuthModal() {
                     required
                     style={{
                       width: '100%',
-                      background: 'var(--panel3)',
+                      backgroundColor: 'var(--panel3)',
                       border: '1px solid var(--line)',
                       borderRadius: 12,
                       padding: '12px 14px',
@@ -194,7 +194,7 @@ export default function AuthModal() {
                     required
                     style={{
                       width: '100%',
-                      background: 'var(--panel3)',
+                      backgroundColor: 'var(--panel3)',
                       border: '1px solid var(--line)',
                       borderRadius: 12,
                       padding: '12px 14px',

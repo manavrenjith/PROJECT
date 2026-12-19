@@ -148,7 +148,7 @@ export default function TodaysPlanPanel({
 
                       <button
                         type="button"
-                        className="primary-btn"
+                        className={idx === 0 ? 'primary-btn' : 'outline-btn'}
                         onClick={() => onStartItem(item)}
                         style={{ padding: '8px 14px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                       >

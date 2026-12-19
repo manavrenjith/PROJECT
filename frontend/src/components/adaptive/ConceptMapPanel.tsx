@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../Icons';
+import { formatExamDateCopy } from '../../utils/examDateStorage';
 import type { AdaptiveConceptsResponse, ConceptViewItem } from '../../types';
 
 export interface ConceptMapPanelProps {
@@ -211,7 +212,7 @@ function ForgettingCurveSvg({
             fill="var(--green)"
             fontWeight="700"
           >
-            Exam ({examDate}): {Math.round(concept.p_exam * 100)}%
+            Exam ({formatExamDateCopy(examDate)}): {Math.round(concept.p_exam * 100)}%
           </text>
         </g>
       </svg>
@@ -254,20 +255,25 @@ export default function ConceptMapPanel({
     return Array.from(groups.entries()).sort((a, b) => a[0].localeCompare(b[0]));
   }, [data, sortBy]);
 
+  const lowestRecallConcept = useMemo(() => {
+    if (!data?.concepts?.length) return null;
+    return [...data.concepts].sort((a, b) => a.predicted_recall_now - b.predicted_recall_now)[0];
+  }, [data]);
+
   const selectedConcept = useMemo(() => {
     if (!data?.concepts?.length) return null;
     return (
       data.concepts.find((c) => c.concept_key === selectedKey) ||
-      groupedModules[0]?.[1]?.[0] ||
+      lowestRecallConcept ||
       data.concepts[0]
     );
-  }, [data, selectedKey, groupedModules]);
+  }, [data, selectedKey, lowestRecallConcept]);
 
   useEffect(() => {
     if (data?.concepts?.length && !data.concepts.some((c) => c.concept_key === selectedKey)) {
-      setSelectedKey(groupedModules[0]?.[1]?.[0]?.concept_key || data.concepts[0].concept_key);
+      setSelectedKey(lowestRecallConcept?.concept_key || data.concepts[0].concept_key);
     }
-  }, [data, groupedModules, selectedKey]);
+  }, [data, lowestRecallConcept, selectedKey]);
 
   return (
     <section className="adaptive-section" aria-labelledby="concept-map-heading">
@@ -370,7 +376,11 @@ export default function ConceptMapPanel({
                       ? `${selectedConcept.evidence_count} logged answer${selectedConcept.evidence_count === 1 ? '' : 's'}`
                       : 'No practice history yet (using prior)'}
                     {selectedConcept.last_practiced_at
-                      ? ` · Last practiced ${new Date(selectedConcept.last_practiced_at).toLocaleDateString()}`
+                      ? ` · Last practised ${new Date(selectedConcept.last_practiced_at).toLocaleDateString('en-GB', {
+                          day: 'numeric',
+                          month: 'short',
+                          year: 'numeric',
+                        })}`
                       : ''}
                   </div>
                 </div>
