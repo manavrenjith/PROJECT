@@ -4238,6 +4238,20 @@ summary:focus-visible {
   gap: 28px;
 }
 
+.adaptive-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 900px) {
+  .adaptive-header-actions {
+    flex-wrap: wrap;
+  }
+}
+
 .adaptive-section {
   display: flex;
   flex-direction: column;
@@ -4459,6 +4473,7 @@ summary:focus-visible {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
+  align-items: start;
 }
 
 .adaptive-plan-card {
@@ -7595,6 +7610,145 @@ summary:focus-visible {
   -webkit-box-orient: vertical;
   overflow: hidden;
   margin-top: 2px;
+}
+
+.subject-context {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.subject-context-btn {
+  min-height: 36px;
+  padding: 6px 14px;
+  font-size: 13px;
+}
+
+.subject-context-select {
+  min-height: 44px;
+  padding: 0 36px 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+  max-width: 260px;
+}
+
+.assistant-subject-prompt {
+  margin: 0 0 16px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.ui-empty-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ai-unavailable-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.ai-unavailable-copy {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--danger);
+  flex: 1 1 240px;
+}
+
+.ai-unavailable-copy svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.ai-unavailable-retry {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.profile-setup-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  max-width: 960px;
+  margin: 0 auto 20px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.profile-setup-banner-copy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.profile-setup-banner-copy svg {
+  color: var(--warning);
+  flex-shrink: 0;
+}
+
+.profile-setup-banner-link {
+  white-space: nowrap;
+}
+
+.exam-date-device-note {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.subject-exam-date-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.subject-exam-date-meta {
+  display: grid;
+  gap: 2px;
+}
+
+.subject-exam-date-value {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.subject-exam-date-editor {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 /* ========================================================================== */

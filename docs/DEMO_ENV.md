@@ -21,7 +21,14 @@ A clean, repeatable local Docker environment (`Postgres 16` + `Qdrant`) isolated
 ## 2. Starting Backend & Frontend Against `padam_demo`
 
 ### Backend (PowerShell)
-Run in a fresh PowerShell terminal from the repository root (`backend/.env` stays untouched):
+**One-command launcher (recommended):**
+```powershell
+.\backend\scripts\demo_env.ps1 up
+.\backend\scripts\demo_backend.ps1
+```
+`demo_backend.ps1` verifies `padam-demo-pg16` and `padam-demo-qdrant` are running, refuses if `DATABASE_URL` is non-localhost, exports the `padam_demo` URLs + Groq settings from `backend/.env` (without printing secrets), enables `ENABLE_ANSWER_EVENT_LOGGING`, `ENABLE_ADAPTIVE_PLAN`, `ENABLE_MASTERY_GAMIFICATION`, `ENABLE_HINT_TUTOR`, and `ENABLE_CONCEPT_TARGETED_PRACTICE`, keeps `ENABLE_ADAPTIVE_EXPERIMENTS=false`, prints `TARGET: 127.0.0.1:5435/padam_demo, qdrant 127.0.0.1:6335`, and starts `uvicorn` on `127.0.0.1:8000`.
+
+Manual equivalent in a fresh PowerShell terminal from the repository root (`backend/.env` stays untouched):
 
 ```powershell
 .\backend\scripts\demo_env.ps1 up

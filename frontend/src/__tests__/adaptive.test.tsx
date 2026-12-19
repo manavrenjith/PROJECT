@@ -231,7 +231,7 @@ test('MasteryDashboardPanel renders progress bar and hides projected score when 
 
   assert.match(html, /data-testid="insufficient-evidence-progress"/);
   assert.match(html, /13 more answers to unlock your projected score/);
-  assert.match(html, /7 \/ 20 answers/);
+  assert.match(html, /7 of 20 answers/);
   assert.doesNotMatch(html, /data-testid="projected-score-value"/);
   assert.doesNotMatch(html, /about 78/);
 });

@@ -158,9 +158,9 @@ export default function QuestionTutorControls({
                 type="button"
                 className="adaptive-chip-btn"
                 onClick={() => handleMockGroundedToggle(mockUngrounded)}
-                title="Toggle synthetic grounded vs ungrounded hint response"
+                title="Toggle grounded vs ungrounded hint preview"
               >
-                Mock hint: {mockUngrounded ? 'Ungrounded' : 'Grounded'}
+                Hint preview: {mockUngrounded ? 'Ungrounded' : 'Grounded'}
               </button>
             )}
           </div>

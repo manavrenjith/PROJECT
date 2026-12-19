@@ -21,7 +21,7 @@ function walk(dir) {
   return results;
 }
 
-const MAX_ADAPTIVE_SKIPPED = 2;
+const MAX_ADAPTIVE_SKIPPED = 0;
 const offenders = [];
 let skippedAdaptiveCount = 0;
 
@@ -52,9 +52,8 @@ for (const file of walk(srcDir)) {
     if (all.length > 0) {
       if (isAdaptive) {
         skippedAdaptiveCount += all.length;
-      } else {
-        offenders.push(`${rel}:${i + 1}: ${all.join(', ')} | ${line.trim()}`);
       }
+      offenders.push(`${rel}:${i + 1}: ${all.join(', ')} | ${line.trim()}`);
     }
   }
 }
