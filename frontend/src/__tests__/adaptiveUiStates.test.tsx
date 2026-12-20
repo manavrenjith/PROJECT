@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { AppProvider } from '../store/AppContext';
@@ -385,4 +387,21 @@ test('ConceptMapPanel opens with 12px SVG labels and Exam date 31 Dec 2026', () 
   );
   assert.match(html, /font-size="12"/);
   assert.match(html, /Exam \(31 Dec 2026\): 38%/);
+});
+
+test('AuthModal Branch and Semester selects use Select placeholder and ui-select has padding-right >= 36px', () => {
+  const authModalSrc = readFileSync(resolve('src/components/AuthModal.tsx'), 'utf8');
+  const selectMatches = authModalSrc.match(/<option value="" disabled>\s*Select\s*<\/option>/g) || [];
+  assert.equal(selectMatches.length, 2);
+  assert.doesNotMatch(authModalSrc, /Choose a branch|Choose a semester/);
+  assert.match(authModalSrc, /id="auth-branch-select"\s+className="ui-select"/);
+  assert.match(authModalSrc, /id="auth-semester-select"\s+className="ui-select"/);
+
+  const css = readFileSync(resolve('src/styles.css'), 'utf8');
+  const uiSelectBlock = css.match(/\.ui-select\s*\{([^}]*)\}/);
+  assert.ok(uiSelectBlock, 'Missing .ui-select rule in styles.css');
+  const paddingMatch = uiSelectBlock[1].match(/padding:\s*\d+px\s+(\d+)px\s+\d+px\s+\d+px/);
+  assert.ok(paddingMatch, 'Missing 4-value padding on .ui-select');
+  assert.ok(Number(paddingMatch[1]) >= 36, `Expected padding-right >= 36px, got ${paddingMatch[1]}px`);
+  assert.match(uiSelectBlock[1], /text-overflow:\s*ellipsis/);
 });
