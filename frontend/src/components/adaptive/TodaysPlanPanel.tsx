@@ -100,14 +100,11 @@ export default function TodaysPlanPanel({
             </div>
           )}
 
-          {!plan.fallback_used &&
-            plan.minutes_budget > 0 &&
-            plan.minutes_used < plan.minutes_budget / 2 &&
-            plan.items.length > 0 && (
-              <p data-testid="plan-partial-notice" style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--muted)' }}>
-                Only {plan.items.length} {plan.items.length === 1 ? 'concept has' : 'concepts have'} enough data to plan right now.
-              </p>
-            )}
+          {!plan.fallback_used && plan.items.length > 0 && plan.reason && (
+            <p data-testid="plan-reason" style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--muted)' }}>
+              {plan.reason}
+            </p>
+          )}
 
           {plan.items.length === 0 ? (
             <div className="adaptive-card">

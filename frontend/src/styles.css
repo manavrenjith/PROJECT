@@ -6555,6 +6555,28 @@ summary:focus-visible {
   color: var(--muted);
 }
 
+.quiz-badge-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  row-gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.quiz-badge-wrap .ui-chip,
+.asked-before-chip {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
+}
+
+.asked-before-chip svg {
+  flex-shrink: 0;
+}
+
 .practice-question-text {
   font-family: var(--font-serif);
   font-weight: 600;

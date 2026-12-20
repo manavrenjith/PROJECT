@@ -325,12 +325,12 @@ test('ConceptMapPanel uses >=12px chart labels and calm prior estimate copy', ()
   assert.doesNotMatch(html, /No practice history yet \(using prior\)/);
 });
 
-test('TodaysPlanPanel shows calm notice when planned minutes are under half the budget', () => {
+test('TodaysPlanPanel keeps planned-minutes chip without invented partial-data note, and shows plan.reason verbatim when present', () => {
   setMockScenario('ok');
   const plan = getMockAdaptivePlan('demo-cst201', 45);
-  const html = renderToStaticMarkup(
+  const htmlWithoutReason = renderToStaticMarkup(
     <TodaysPlanPanel
-      plan={plan}
+      plan={{ ...plan, reason: null }}
       loading={false}
       error={null}
       minutesBudget={45}
@@ -338,7 +338,31 @@ test('TodaysPlanPanel shows calm notice when planned minutes are under half the 
       onStartItem={() => {}}
     />
   );
-  assert.match(html, /Only 3 concepts have enough data to plan right now\./);
+  assert.match(htmlWithoutReason, /18 \/ 45 min planned/);
+  assert.doesNotMatch(htmlWithoutReason, /enough data to plan right now/);
+  assert.doesNotMatch(htmlWithoutReason, /plan-reason/);
+
+  const htmlWithReason = renderToStaticMarkup(
+    <TodaysPlanPanel
+      plan={{ ...plan, reason: 'Remaining concepts lack tagged PYQ weights.' }}
+      loading={false}
+      error={null}
+      minutesBudget={45}
+      onMinutesChange={() => {}}
+      onStartItem={() => {}}
+    />
+  );
+  assert.match(htmlWithReason, /data-testid="plan-reason"/);
+  assert.match(htmlWithReason, /Remaining concepts lack tagged PYQ weights\./);
+});
+
+test('AskedBeforeBadge renders ui-chip and asked-before-chip classes with wrappable span', () => {
+  const html = renderToStaticMarkup(
+    <AskedBeforeBadge appearedCount={3} totalPapersCount={5} />
+  );
+  assert.match(html, /class="ui-chip asked-before-chip"/);
+  assert.match(html, /data-testid="asked-before-badge"/);
+  assert.match(html, /<span>This type of question appeared in 3 of 5 past papers<\/span>/);
 });
 
 test('AuthModal onboarding uses distinct Branch and Semester placeholders', () => {
