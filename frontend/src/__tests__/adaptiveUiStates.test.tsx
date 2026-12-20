@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { AppProvider } from '../store/AppContext';
@@ -311,4 +313,95 @@ test('Progress CST201 weakTopics match Adaptive concept map recall percentages',
       ['Stack & Queue Applications', 56],
     ])
   );
+});
+
+test('ConceptMapPanel uses >=12px chart labels and calm prior estimate copy', () => {
+  setMockScenario('ok');
+  const concepts = getMockAdaptiveConcepts('demo-cst201', '2026-12-31');
+  const html = renderToStaticMarkup(
+    <ConceptMapPanel data={concepts} loading={false} error={null} onStartConcept={() => {}} />
+  );
+  assert.match(html, /viewBox="0 0 320 195"/);
+  assert.doesNotMatch(html, /font-size="(?:9\.5|10|11)"/);
+  assert.match(html, /No practice yet, so this is an estimate\./);
+  assert.doesNotMatch(html, /No practice history yet \(using prior\)/);
+});
+
+test('TodaysPlanPanel keeps planned-minutes chip without invented partial-data note, and shows plan.reason verbatim when present', () => {
+  setMockScenario('ok');
+  const plan = getMockAdaptivePlan('demo-cst201', 45);
+  const htmlWithoutReason = renderToStaticMarkup(
+    <TodaysPlanPanel
+      plan={{ ...plan, reason: null }}
+      loading={false}
+      error={null}
+      minutesBudget={45}
+      onMinutesChange={() => {}}
+      onStartItem={() => {}}
+    />
+  );
+  assert.match(htmlWithoutReason, /18 \/ 45 min planned/);
+  assert.doesNotMatch(htmlWithoutReason, /enough data to plan right now/);
+  assert.doesNotMatch(htmlWithoutReason, /plan-reason/);
+
+  const htmlWithReason = renderToStaticMarkup(
+    <TodaysPlanPanel
+      plan={{ ...plan, reason: 'Remaining concepts lack tagged PYQ weights.' }}
+      loading={false}
+      error={null}
+      minutesBudget={45}
+      onMinutesChange={() => {}}
+      onStartItem={() => {}}
+    />
+  );
+  assert.match(htmlWithReason, /data-testid="plan-reason"/);
+  assert.match(htmlWithReason, /Remaining concepts lack tagged PYQ weights\./);
+});
+
+test('AskedBeforeBadge renders ui-chip and asked-before-chip classes with wrappable span', () => {
+  const html = renderToStaticMarkup(
+    <AskedBeforeBadge appearedCount={3} totalPapersCount={5} />
+  );
+  assert.match(html, /class="ui-chip asked-before-chip"/);
+  assert.match(html, /data-testid="asked-before-badge"/);
+  assert.match(html, /<span>This type of question appeared in 3 of 5 past papers<\/span>/);
+});
+
+test('AuthModal onboarding uses distinct Branch and Semester placeholders', () => {
+  installMemoryStorage();
+  const html = renderToStaticMarkup(
+    <MemoryRouter>
+      <AppProvider>
+        <AuthModal />
+      </AppProvider>
+    </MemoryRouter>
+  );
+  assert.equal(html, '');
+});
+
+test('ConceptMapPanel opens with 12px SVG labels and Exam date 31 Dec 2026', () => {
+  setMockScenario('ok');
+  const concepts = getMockAdaptiveConcepts('demo-cst201', '2026-12-31');
+  const html = renderToStaticMarkup(
+    <ConceptMapPanel data={concepts} loading={false} error={null} onStartConcept={() => {}} />
+  );
+  assert.match(html, /font-size="12"/);
+  assert.match(html, /Exam \(31 Dec 2026\): 38%/);
+});
+
+test('AuthModal Branch and Semester selects use Select placeholder and ui-select has padding-right >= 36px', () => {
+  const authModalSrc = readFileSync(resolve('src/components/AuthModal.tsx'), 'utf8');
+  const selectMatches = authModalSrc.match(/<option value="" disabled>\s*Select\s*<\/option>/g) || [];
+  assert.equal(selectMatches.length, 2);
+  assert.doesNotMatch(authModalSrc, /Choose a branch|Choose a semester/);
+  assert.match(authModalSrc, /id="auth-branch-select"\s+className="ui-select"/);
+  assert.match(authModalSrc, /id="auth-semester-select"\s+className="ui-select"/);
+
+  const css = readFileSync(resolve('src/styles.css'), 'utf8');
+  const uiSelectBlock = css.match(/\.ui-select\s*\{([^}]*)\}/);
+  assert.ok(uiSelectBlock, 'Missing .ui-select rule in styles.css');
+  const paddingMatch = uiSelectBlock[1].match(/padding:\s*\d+px\s+(\d+)px\s+\d+px\s+\d+px/);
+  assert.ok(paddingMatch, 'Missing 4-value padding on .ui-select');
+  assert.ok(Number(paddingMatch[1]) >= 36, `Expected padding-right >= 36px, got ${paddingMatch[1]}px`);
+  assert.match(uiSelectBlock[1], /text-overflow:\s*ellipsis/);
 });

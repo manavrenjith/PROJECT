@@ -100,6 +100,12 @@ export default function TodaysPlanPanel({
             </div>
           )}
 
+          {!plan.fallback_used && plan.items.length > 0 && plan.reason && (
+            <p data-testid="plan-reason" style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--muted)' }}>
+              {plan.reason}
+            </p>
+          )}
+
           {plan.items.length === 0 ? (
             <div className="adaptive-card">
               <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>

@@ -151,29 +151,23 @@ export default function AuthModal() {
           {mode === 'register' && (
             <div style={{ display: 'grid', gap: 10 }} data-testid="onboarding-course-step">
               <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink)' }}>Your course</div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 10 }}>
+                <div style={{ minWidth: 0 }}>
                   <label htmlFor="auth-branch-select" style={{ display: 'block', fontSize: 11, color: 'var(--muted)', marginBottom: 6 }}>
                     Branch
                   </label>
                   <select
                     id="auth-branch-select"
+                    className="ui-select"
                     value={branch}
                     onChange={(e) => setBranch(e.target.value)}
                     required
                     style={{
-                      width: '100%',
-                      backgroundColor: 'var(--panel3)',
-                      border: '1px solid var(--line)',
-                      borderRadius: 12,
-                      padding: '12px 14px',
                       color: branch ? 'var(--text)' : 'var(--muted)',
-                      fontSize: 13,
-                      outline: 'none',
                     }}
                   >
                     <option value="" disabled>
-                      Branch
+                      Select
                     </option>
                     <option value="CSE">CSE</option>
                     <option value="ECE">ECE</option>
@@ -183,28 +177,22 @@ export default function AuthModal() {
                     <option value="IT">IT</option>
                   </select>
                 </div>
-                <div>
+                <div style={{ minWidth: 0 }}>
                   <label htmlFor="auth-semester-select" style={{ display: 'block', fontSize: 11, color: 'var(--muted)', marginBottom: 6 }}>
                     Semester
                   </label>
                   <select
                     id="auth-semester-select"
+                    className="ui-select"
                     value={courseSemester}
                     onChange={(e) => setCourseSemester(e.target.value)}
                     required
                     style={{
-                      width: '100%',
-                      backgroundColor: 'var(--panel3)',
-                      border: '1px solid var(--line)',
-                      borderRadius: 12,
-                      padding: '12px 14px',
                       color: courseSemester ? 'var(--text)' : 'var(--muted)',
-                      fontSize: 13,
-                      outline: 'none',
                     }}
                   >
                     <option value="" disabled>
-                      Semester
+                      Select
                     </option>
                     {['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8'].map((sem) => (
                       <option key={sem} value={sem}>
